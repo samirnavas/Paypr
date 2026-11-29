@@ -174,12 +174,9 @@ class _StatementPreviewScreenState
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to export PDF: $e'),
-            backgroundColor: AppColors.payableRed,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to export PDF: $e')));
       }
     } finally {
       if (mounted) {
@@ -253,10 +250,7 @@ class _StatementPreviewScreenState
         debugPrint('Web WhatsApp launch fallback failed: $webErr');
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Could not open WhatsApp: $e'),
-              backgroundColor: AppColors.payableRed,
-            ),
+            SnackBar(content: Text('Could not open WhatsApp: $e')),
           );
         }
       }
@@ -288,11 +282,17 @@ class _StatementPreviewScreenState
         title: AppStrings.statementPreview,
         body: partyAsync.when(
           loading: () => const Center(child: CupertinoActivityIndicator()),
-          error: (err, _) => Center(child: Text('Could not load the statement. Reopen it to retry.')),
+          error: (err, _) => Center(
+            child: Text('Could not load the statement. Reopen it to retry.'),
+          ),
           data: (party) {
             return entriesAsync.when(
               loading: () => const Center(child: CupertinoActivityIndicator()),
-              error: (err, _) => Center(child: Text('Could not load the statement. Reopen it to retry.')),
+              error: (err, _) => Center(
+                child: Text(
+                  'Could not load the statement. Reopen it to retry.',
+                ),
+              ),
               data: (allEntries) {
                 final now = DateTime.now();
                 final thirtyDaysAgo = now.subtract(const Duration(days: 30));
@@ -453,8 +453,12 @@ class _StatementPreviewScreenState
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
                                             color: isGave
-                                                ? AppColors.payableRed
-                                                : AppColors.textMutedLight,
+                                                ? Theme.of(
+                                                    context,
+                                                  ).colorScheme.adjustment
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
                                           ),
                                         ),
                                       ),
@@ -473,8 +477,12 @@ class _StatementPreviewScreenState
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
                                             color: !isGave
-                                                ? AppColors.receivableGreen
-                                                : AppColors.textMutedLight,
+                                                ? Theme.of(
+                                                    context,
+                                                  ).colorScheme.transfer
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
                                           ),
                                         ),
                                       ),

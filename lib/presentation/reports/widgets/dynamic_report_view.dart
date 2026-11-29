@@ -20,10 +20,7 @@ import '../../providers/reporting_providers.dart';
 class DynamicReportView extends ConsumerStatefulWidget {
   final String reportId;
 
-  const DynamicReportView({
-    super.key,
-    required this.reportId,
-  });
+  const DynamicReportView({super.key, required this.reportId});
 
   @override
   ConsumerState<DynamicReportView> createState() => _DynamicReportViewState();
@@ -44,21 +41,21 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Exported Excel CSV: ${file.path.split(RegExp(r"[\\/]")).last}'),
-            backgroundColor: AppColors.receivableGreen,
+            content: Text(
+              'Exported Excel CSV: ${file.path.split(RegExp(r"[\\/]")).last}',
+            ),
           ),
         );
         // ignore: deprecated_member_use
-        await Share.shareXFiles([XFile(file.path)], text: report.metadata.title);
+        await Share.shareXFiles([
+          XFile(file.path),
+        ], text: report.metadata.title);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to export CSV: $e'),
-            backgroundColor: AppColors.payableRed,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to export CSV: $e')));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -70,18 +67,12 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
     setState(() => _isExporting = true);
     try {
       final company = ref.read(activeCompanyProvider);
-      await ReportExportService.printReport(
-        report: report,
-        company: company,
-      );
+      await ReportExportService.printReport(report: report, company: company);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to print PDF: $e'),
-            backgroundColor: AppColors.payableRed,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to print PDF: $e')));
       }
     } finally {
       if (mounted) setState(() => _isExporting = false);
@@ -107,7 +98,7 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
             child: Text(
               'Could not generate this report. Try adjusting the filters.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.payableRed),
+              style: TextStyle(color: Theme.of(context).colorScheme.expense),
             ),
           ),
         ),
@@ -119,14 +110,18 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
             IconButton(
               tooltip: 'Export to Excel (CSV)',
               icon: Icon(
-                AdaptiveThemeHelper.isIos(context) ? CupertinoIcons.table : Icons.table_view_rounded,
+                AdaptiveThemeHelper.isIos(context)
+                    ? CupertinoIcons.table
+                    : Icons.table_view_rounded,
               ),
               onPressed: _isExporting ? null : () => _exportDynamicCsv(report),
             ),
             IconButton(
               tooltip: 'Print / Save PDF',
               icon: Icon(
-                AdaptiveThemeHelper.isIos(context) ? CupertinoIcons.printer : Icons.print_rounded,
+                AdaptiveThemeHelper.isIos(context)
+                    ? CupertinoIcons.printer
+                    : Icons.print_rounded,
               ),
               onPressed: _isExporting ? null : () => _printDynamicPdf(report),
             ),
@@ -140,20 +135,21 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                     ? LiquidGlassContainer(
                         padding: const EdgeInsets.all(16),
                         borderRadius: 18,
-                        child: _buildReportHeaderContent(report),
+                        child: _buildReportHeaderContent(context, report),
                       )
                     : Container(
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surfaceContainerLow,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                                  alpha: isDark ? 0.35 : 0.5,
-                                ),
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withValues(alpha: isDark ? 0.35 : 0.5),
                           ),
                         ),
-                        child: _buildReportHeaderContent(report),
+                        child: _buildReportHeaderContent(context, report),
                       ),
               ),
 
@@ -161,15 +157,23 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
               if (report.summary.isNotEmpty)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: report.summary.entries.map((entry) {
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
@@ -180,7 +184,9 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -202,15 +208,21 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
               // Dynamic Table
               Expanded(
                 child: report.rows.isEmpty
-                    ? const Center(child: Text('No data found for this report.'))
+                    ? const Center(
+                        child: Text('No data found for this report.'),
+                      )
                     : SingleChildScrollView(
                         scrollDirection: Axis.vertical,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: DataTable(
                             headingRowColor: WidgetStateProperty.all(
-                              Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4),
+                              Theme.of(context).colorScheme.primaryContainer
+                                  .withValues(alpha: 0.4),
                             ),
                             columns: report.columns.map((c) {
                               return DataColumn(
@@ -228,7 +240,10 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                                 cells: report.columns.map((c) {
                                   final val = r.get(c.key)?.toString() ?? '';
                                   return DataCell(
-                                    Text(val, style: const TextStyle(fontSize: 12)),
+                                    Text(
+                                      val,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
                                   );
                                 }).toList(),
                               );
@@ -247,9 +262,8 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                       : Theme.of(context).colorScheme.surfaceContainer,
                   border: Border(
                     top: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                            alpha: isDark ? 0.35 : 0.5,
-                          ),
+                      color: Theme.of(context).colorScheme.outlineVariant
+                          .withValues(alpha: isDark ? 0.35 : 0.5),
                     ),
                   ),
                 ),
@@ -257,20 +271,27 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                   children: [
                     Expanded(
                       child: AdaptiveButton(
-                        onPressed: _isExporting ? () {} : () => _exportDynamicCsv(report),
+                        onPressed: _isExporting
+                            ? () {}
+                            : () => _exportDynamicCsv(report),
                         type: AdaptiveButtonType.secondary,
                         height: 48,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              AdaptiveThemeHelper.isIos(context) ? CupertinoIcons.table : Icons.table_view_rounded,
+                              AdaptiveThemeHelper.isIos(context)
+                                  ? CupertinoIcons.table
+                                  : Icons.table_view_rounded,
                               size: 18,
                             ),
                             const SizedBox(width: 8),
                             const Text(
                               'Export Excel (CSV)',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
@@ -279,16 +300,19 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: AdaptiveButton(
-                        onPressed: _isExporting ? () {} : () => _printDynamicPdf(report),
+                        onPressed: _isExporting
+                            ? () {}
+                            : () => _printDynamicPdf(report),
                         type: AdaptiveButtonType.primary,
                         height: 48,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              AdaptiveThemeHelper.isIos(context) ? CupertinoIcons.printer : Icons.print_rounded,
+                              AdaptiveThemeHelper.isIos(context)
+                                  ? CupertinoIcons.printer
+                                  : Icons.print_rounded,
                               size: 18,
-                              color: Colors.white,
                             ),
                             const SizedBox(width: 8),
                             const Text(
@@ -296,7 +320,6 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
                               ),
                             ),
                           ],
@@ -313,7 +336,7 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
     );
   }
 
-  Widget _buildReportHeaderContent(ReportData report) {
+  Widget _buildReportHeaderContent(BuildContext context, ReportData report) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -329,25 +352,24 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.primaryBlue.withValues(alpha: 0.12),
+                color: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 report.metadata.category.displayName,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primaryBlue,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        Text(
-          report.metadata.description,
-          style: AppTypography.bodySmall,
-        ),
+        Text(report.metadata.description, style: AppTypography.bodySmall),
         const Divider(height: 20),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -25,10 +25,9 @@ class EntryTypeSwitcher extends StatelessWidget {
       decoration: BoxDecoration(
         color: isIos
             ? CupertinoColors.systemGrey5
-            : Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest
-                .withValues(alpha: 0.5),
+            : Theme.of(
+                context,
+              ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(14),
       ),
       padding: const EdgeInsets.all(4),
@@ -43,12 +42,16 @@ class EntryTypeSwitcher extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: isGave ? AppColors.payableRed : Colors.transparent,
+                  color: isGave
+                      ? Theme.of(context).colorScheme.adjustment
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: isGave
                       ? [
                           BoxShadow(
-                            color: AppColors.payableRed.withValues(alpha: 0.3),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.adjustment.withValues(alpha: 0.3),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -62,7 +65,7 @@ class EntryTypeSwitcher extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: isGave
-                          ? Colors.white
+                          ? Theme.of(context).colorScheme.onFinancial
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -79,12 +82,16 @@ class EntryTypeSwitcher extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: !isGave ? AppColors.receivableGreen : Colors.transparent,
+                  color: !isGave
+                      ? Theme.of(context).colorScheme.transfer
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: !isGave
                       ? [
                           BoxShadow(
-                            color: AppColors.receivableGreen.withValues(alpha: 0.3),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.transfer.withValues(alpha: 0.3),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -98,7 +105,7 @@ class EntryTypeSwitcher extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: !isGave
-                          ? Colors.white
+                          ? Theme.of(context).colorScheme.onFinancial
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),

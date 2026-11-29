@@ -50,7 +50,10 @@ class SyncSettingsSheet extends ConsumerWidget {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('Sync & storage', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Sync & storage',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const AdaptiveSyncIndicator(),
           ],
         ),
@@ -61,7 +64,9 @@ class SyncSettingsSheet extends ConsumerWidget {
               : 'Workspace records are stored on this device. Cloud sync is off.',
         ),
         const SizedBox(height: 8),
-        const Text('A restorable backup requires a separate copy of your records.'),
+        const Text(
+          'A restorable backup requires a separate copy of your records.',
+        ),
         const SizedBox(height: 16),
         if (isIos) ...[
           LiquidGlassCard(
@@ -82,10 +87,10 @@ class SyncSettingsSheet extends ConsumerWidget {
                       ),
                       Text(
                         pendingLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: CupertinoColors.activeBlue,
+                          color: CupertinoTheme.of(context).primaryColor,
                         ),
                       ),
                     ],

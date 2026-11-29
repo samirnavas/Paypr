@@ -19,11 +19,8 @@ class PartyBottomActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final bgColor = isDark
-        ? Colors.black
-        : Theme.of(context).scaffoldBackgroundColor;
+    final bgColor = Theme.of(context).scaffoldBackgroundColor;
 
     return Stack(
       alignment: Alignment.bottomCenter,
@@ -55,19 +52,20 @@ class PartyBottomActionBar extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 36, 16, 16 + bottomPadding),
           child: Row(
             children: [
-              // - You Gave (Red)
+              // - You Gave
               Expanded(
                 child: AdaptiveButton(
                   onPressed: onYouGave,
-                  type: AdaptiveButtonType.destructive,
+                  type: AdaptiveButtonType.secondary,
                   height: 52,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        isIos ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
+                        isIos
+                            ? CupertinoIcons.arrow_up
+                            : Icons.arrow_upward_rounded,
                         size: 20,
-                        color: Colors.white,
                       ),
                       const SizedBox(width: 8),
                       const Text(
@@ -75,7 +73,6 @@ class PartyBottomActionBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
                         ),
                       ),
                     ],
@@ -83,19 +80,20 @@ class PartyBottomActionBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              // + You Got (Green)
+              // + You Got
               Expanded(
                 child: AdaptiveButton(
                   onPressed: onYouGot,
-                  type: AdaptiveButtonType.success,
+                  type: AdaptiveButtonType.primary,
                   height: 52,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        isIos ? CupertinoIcons.arrow_down : Icons.arrow_downward_rounded,
+                        isIos
+                            ? CupertinoIcons.arrow_down
+                            : Icons.arrow_downward_rounded,
                         size: 20,
-                        color: Colors.white,
                       ),
                       const SizedBox(width: 8),
                       const Text(
@@ -103,7 +101,6 @@ class PartyBottomActionBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
                         ),
                       ),
                     ],

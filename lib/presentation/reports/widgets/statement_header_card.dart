@@ -39,8 +39,8 @@ class StatementHeaderCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
           color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                alpha: Theme.of(context).brightness == Brightness.dark ? 0.35 : 0.5,
-              ),
+            alpha: Theme.of(context).brightness == Brightness.dark ? 0.35 : 0.5,
+          ),
           width: 1,
         ),
       ),
@@ -55,15 +55,12 @@ class StatementHeaderCard extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              party.name,
-              style: AppTypography.headlineMedium,
-            ),
+            Text(party.name, style: AppTypography.headlineMedium),
             Text(
               party.type.displayName,
               style: AppTypography.labelSmall.copyWith(
                 fontWeight: FontWeight.w700,
-                color: AppColors.primaryBlue,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
           ],
@@ -77,21 +74,21 @@ class StatementHeaderCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Total Gave',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.payableRed,
+                    color: Theme.of(context).colorScheme.adjustment,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   CurrencyFormatter.format(totalGave),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.payableRed,
+                    color: Theme.of(context).colorScheme.adjustment,
                   ),
                 ),
               ],
@@ -99,21 +96,21 @@ class StatementHeaderCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                const Text(
+                Text(
                   'Total Got',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.receivableGreen,
+                    color: Theme.of(context).colorScheme.transfer,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   CurrencyFormatter.format(totalGot),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.receivableGreen,
+                    color: Theme.of(context).colorScheme.transfer,
                   ),
                 ),
               ],

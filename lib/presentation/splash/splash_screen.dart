@@ -75,7 +75,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDark ? Colors.black : Colors.white;
+    final backgroundColor = Theme.of(context).colorScheme.surface;
 
     // Animation timeline calculation (snappy & fast):
     // 1. Fade in & scale: 300ms (or 100ms when fast-tracking deep links)
@@ -145,9 +145,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       );
     }
 
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      body: content,
-    );
+    return Scaffold(backgroundColor: backgroundColor, body: content);
   }
 }

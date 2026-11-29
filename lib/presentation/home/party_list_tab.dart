@@ -113,8 +113,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                   Text(
                     option.label,
                     style: TextStyle(
-                      fontWeight:
-                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                     ),
                   ),
                 ],
@@ -146,7 +147,10 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Text(
                     'Sort Parties By',
                     style: TextStyle(
@@ -164,7 +168,8 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                     margin: const EdgeInsets.symmetric(vertical: 2),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.6)
+                          ? Theme.of(context).colorScheme.primaryContainer
+                                .withValues(alpha: 0.6)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -176,8 +181,8 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         option == PartySortOption.alphabetical
                             ? Icons.sort_by_alpha_rounded
                             : option == PartySortOption.highestReceivable
-                                ? Icons.trending_up_rounded
-                                : Icons.schedule_rounded,
+                            ? Icons.trending_up_rounded
+                            : Icons.schedule_rounded,
                         color: isSelected
                             ? Theme.of(context).colorScheme.onPrimaryContainer
                             : Theme.of(context).colorScheme.onSurfaceVariant,
@@ -185,20 +190,25 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                       title: Text(
                         option.label,
                         style: TextStyle(
-                          fontWeight:
-                              isSelected ? FontWeight.w800 : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w500,
                           color: isSelected
                               ? Theme.of(context).colorScheme.onPrimaryContainer
                               : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       trailing: isSelected
-                          ? Icon(Icons.check_circle_rounded,
-                              color: Theme.of(context).colorScheme.primary)
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                            )
                           : null,
                       onTap: () {
                         HapticFeedback.lightImpact();
-                        ref.read(partySortOptionProvider.notifier).setSort(option);
+                        ref
+                            .read(partySortOptionProvider.notifier)
+                            .setSort(option);
                         Navigator.of(context).pop();
                       },
                     ),
@@ -219,10 +229,8 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       elevation: 0,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => AddPartyDialog(
-        initialType: party.type,
-        partyToEdit: party,
-      ),
+      builder: (context) =>
+          AddPartyDialog(initialType: party.type, partyToEdit: party),
     );
   }
 
@@ -273,10 +281,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Could not archive this party. Try again.'),
-              backgroundColor: AppColors.payableRed,
-            ),
+            SnackBar(content: Text('Could not archive this party. Try again.')),
           );
         }
         return false;
@@ -356,8 +361,10 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -395,8 +402,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         shape: const RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.vertical(top: Radius.circular(16)),
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(16),
+                          ),
                         ),
                         onTap: () {
                           Navigator.of(ctx).pop();
@@ -408,8 +416,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         thickness: 0.5,
                         indent: 56,
                         endIndent: 16,
-                        color:
-                            colorScheme.outlineVariant.withValues(alpha: 0.4),
+                        color: colorScheme.outlineVariant.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                       ListTile(
                         leading: Icon(
@@ -425,7 +434,8 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         ),
                         shape: const RoundedRectangleBorder(
                           borderRadius: BorderRadius.vertical(
-                              bottom: Radius.circular(16)),
+                            bottom: Radius.circular(16),
+                          ),
                         ),
                         onTap: () {
                           Navigator.of(ctx).pop();
@@ -473,33 +483,41 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         borderRadius: 14,
                         blur: 20,
                         border: 1.2,
-                        borderColor: Theme.of(context).brightness == Brightness.dark
+                        borderColor:
+                            Theme.of(context).brightness == Brightness.dark
                             ? Colors.white.withValues(alpha: 0.22)
                             : Colors.black.withValues(alpha: 0.15),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               CupertinoIcons.search,
                               size: 18,
-                              color: AppColors.textMutedLight,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: TextField(
                                 controller: _searchController,
                                 focusNode: _searchFocusNode,
-                                onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
+                                onTapOutside: (event) => FocusManager
+                                    .instance
+                                    .primaryFocus
+                                    ?.unfocus(),
                                 onChanged: (val) {
                                   ref
                                       .read(partySearchQueryProvider.notifier)
                                       .setQuery(val);
                                 },
-                                decoration: const InputDecoration(
+                                decoration: InputDecoration(
                                   hintText: AppStrings.searchHint,
                                   hintStyle: TextStyle(
                                     fontSize: 14,
-                                    color: AppColors.textMutedLight,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                   ),
                                   border: InputBorder.none,
                                   enabledBorder: InputBorder.none,
@@ -512,10 +530,12 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                             if (currentQuery.isNotEmpty)
                               GestureDetector(
                                 onTap: _clearSearch,
-                                child: const Icon(
+                                child: Icon(
                                   CupertinoIcons.clear_circled_solid,
                                   size: 16,
-                                  color: AppColors.textMutedLight,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                           ],
@@ -530,10 +550,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         ),
                         side: WidgetStatePropertyAll(
                           BorderSide(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outlineVariant
-                                .withValues(alpha: 0.6),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.outlineVariant.withValues(alpha: 0.6),
                             width: 1.0,
                           ),
                         ),
@@ -554,9 +573,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         hintStyle: WidgetStatePropertyAll(
                           TextStyle(
                             fontSize: 14,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         trailing: [
@@ -597,27 +616,29 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                           CupertinoIcons.sort_down,
                           size: 20,
                           color: currentSort != PartySortOption.mostRecent
-                              ? AppColors.primaryBlue
+                              ? Theme.of(context).colorScheme.primary
                               : (Theme.of(context).brightness == Brightness.dark
-                                  ? AppColors.textPrimaryDark
-                                  : AppColors.textPrimaryLight),
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : Theme.of(context).colorScheme.onSurface),
                         ),
                       )
                     : Container(
                         height: 48,
                         width: 48,
                         decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outlineVariant
+                            color: Theme.of(context).colorScheme.outlineVariant
                                 .withValues(
-                                    alpha: Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? 0.35
-                                        : 0.5),
+                                  alpha:
+                                      Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? 0.35
+                                      : 0.5,
+                                ),
                             width: 1,
                           ),
                         ),
@@ -647,7 +668,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: KeyedSubtree(
-                key: ValueKey<PartyType?>(ref.watch(selectedPartyTypeFilterProvider)),
+                key: ValueKey<PartyType?>(
+                  ref.watch(selectedPartyTypeFilterProvider),
+                ),
                 child: partiesAsync.when(
                   loading: () => ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -658,10 +681,13 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                       thickness: 0.5,
                       indent: 76,
                       endIndent: 16,
-                      color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                          alpha: Theme.of(context).brightness == Brightness.dark
-                              ? 0.2
-                              : 0.35),
+                      color: Theme.of(context).colorScheme.outlineVariant
+                          .withValues(
+                            alpha:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? 0.2
+                                : 0.35,
+                          ),
                     ),
                     itemBuilder: (context, index) => const SkeletonListTile(),
                   ),
@@ -669,7 +695,10 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 60),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 60,
+                        ),
                         child: Center(
                           child: Text(
                             'Could not load parties. Pull down to retry.',
@@ -682,25 +711,31 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                   data: (parties) {
                     if (parties.isEmpty) {
                       final filter = ref.watch(selectedPartyTypeFilterProvider);
-                      final tabName = switch (filter) { PartyType.supplier => 'Suppliers', PartyType.customer => 'Customers', null => 'Parties' };
+                      final tabName = switch (filter) {
+                        PartyType.supplier => 'Suppliers',
+                        PartyType.customer => 'Customers',
+                        null => 'Parties',
+                      };
 
                       return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.only(top: 12, bottom: widget.bottomPadding),
+                        padding: EdgeInsets.only(
+                          top: 12,
+                          bottom: widget.bottomPadding,
+                        ),
                         children: [
                           EmptyStateView(
-
                             fallbackIcon: currentQuery.isNotEmpty
                                 ? (isIos
-                                    ? CupertinoIcons.search
-                                    : Icons.search_off_rounded)
+                                      ? CupertinoIcons.search
+                                      : Icons.search_off_rounded)
                                 : (filter == PartyType.supplier
-                                    ? (isIos
-                                        ? CupertinoIcons.archivebox
-                                        : Icons.local_shipping_outlined)
-                                    : (isIos
-                                        ? CupertinoIcons.person_2
-                                        : Icons.people_outline_rounded)),
+                                      ? (isIos
+                                            ? CupertinoIcons.archivebox
+                                            : Icons.local_shipping_outlined)
+                                      : (isIos
+                                            ? CupertinoIcons.person_2
+                                            : Icons.people_outline_rounded)),
                             title: currentQuery.isNotEmpty
                                 ? 'No matches for "$currentQuery"'
                                 : 'No $tabName Found',
@@ -712,163 +747,182 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                       );
                     }
 
-                    final isDark = Theme.of(context).brightness == Brightness.dark;
+                    final isDark =
+                        Theme.of(context).brightness == Brightness.dark;
 
                     return ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.only(top: 4, bottom: widget.bottomPadding),
+                      padding: EdgeInsets.only(
+                        top: 4,
+                        bottom: widget.bottomPadding,
+                      ),
                       itemCount: parties.length,
                       separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      thickness: 0.5,
-                      indent: 76,
-                      endIndent: 16,
-                      color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                          alpha: isDark ? 0.2 : 0.35),
-                    ),
-                itemBuilder: (context, index) {
-                  final party = parties[index];
-                  final avatarBg = _getAvatarColor(party.name);
-                  final initials = _getInitials(party.name);
+                        height: 1,
+                        thickness: 0.5,
+                        indent: 76,
+                        endIndent: 16,
+                        color: Theme.of(context).colorScheme.outlineVariant
+                            .withValues(alpha: isDark ? 0.2 : 0.35),
+                      ),
+                      itemBuilder: (context, index) {
+                        final party = parties[index];
+                        final avatarBg = _getAvatarColor(party.name);
+                        final initials = _getInitials(party.name);
 
-                  final Widget rowContent = Row(
-                    children: [
-                      // Avatar
-                      isIos
-                          ? CircleAvatar(
-                              radius: 22,
-                              backgroundColor: avatarBg.withValues(alpha: 0.15),
-                              child: Text(
-                                initials,
-                                style: TextStyle(
-                                  color: avatarBg,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            )
-                          : Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .primaryContainer,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                initials,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimaryContainer,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                            ),
-                      const SizedBox(width: 14),
-
-                      // Party Name & Date
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        final Widget rowContent = Row(
                           children: [
-                            Text(
-                              party.name,
-                              style: AppTypography.titleMedium,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              party.type == PartyType.customer ? 'Customer' : 'Supplier',
-                              style: AppTypography.labelSmall.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                            // Avatar
+                            isIos
+                                ? CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: avatarBg.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    child: Text(
+                                      initials,
+                                      style: TextStyle(
+                                        color: avatarBg,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  )
+                                : Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      initials,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onPrimaryContainer,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                  ),
+                            const SizedBox(width: 14),
+
+                            // Party Name & Date
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    party.name,
+                                    style: AppTypography.titleMedium,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    party.type == PartyType.customer
+                                        ? 'Customer'
+                                        : 'Supplier',
+                                    style: AppTypography.labelSmall.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
+                            ),
+
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                AmountText(
+                                  amountInCents: party.netBalanceInCents,
+                                  overrideColor: party.netBalanceInCents > 0 ? Theme.of(context).colorScheme.transfer : party.netBalanceInCents < 0 ? Theme.of(context).colorScheme.warning : Theme.of(context).colorScheme.adjustment,
+                                  variant: AmountVariant.medium,
+                                  absolute: true,
+                                ),
+                                Text(
+                                  party.netBalanceInCents == 0
+                                      ? 'Settled'
+                                      : party.netBalanceInCents > 0
+                                      ? 'To receive'
+                                      : 'To pay',
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                              ],
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.more_vert_rounded),
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Party Options',
+                              onPressed: () =>
+                                  _showPartyContextMenu(context, party),
                             ),
                           ],
-                        ),
-                      ),
+                        );
 
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          AmountText(
-                            amountInCents: party.netBalanceInCents,
-                            variant: AmountVariant.medium,
-                            absolute: true,
-                          ),
-                          Text(
-                            party.netBalanceInCents == 0 ? 'Settled'
-                              : party.netBalanceInCents > 0 ? 'To receive' : 'To pay',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.more_vert_rounded),
-                        visualDensity: VisualDensity.compact,
-                        tooltip: 'Party Options',
-                        onPressed: () => _showPartyContextMenu(context, party),
-                      ),
-                    ],
-                  );
+                        void openLedger() {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(context).push(
+                            createAdaptivePageRoute(
+                              builder: (context) =>
+                                  PartyLedgerScreen(partyId: party.id),
+                              transitionType:
+                                  SharedAxisTransitionType.horizontal,
+                            ),
+                          );
+                        }
 
-                  void openLedger() {
-                    HapticFeedback.lightImpact();
-                    Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (context) =>
-                            PartyLedgerScreen(partyId: party.id),
-                        transitionType: SharedAxisTransitionType.horizontal,
-                      ),
+                        return Dismissible(
+                          key: ValueKey('party_${party.id}'),
+                          direction: DismissDirection.horizontal,
+                          dismissThresholds: const {
+                            DismissDirection.startToEnd: 0.25,
+                            DismissDirection.endToStart: 0.25,
+                          },
+                          background: _buildSwipeEditBackground(context, isIos),
+                          secondaryBackground: _buildSwipeDeleteBackground(
+                            context,
+                            isIos,
+                          ),
+                          confirmDismiss: (direction) async {
+                            if (direction == DismissDirection.startToEnd) {
+                              HapticFeedback.lightImpact();
+                              _openEditParty(party);
+                              return false;
+                            } else if (direction ==
+                                DismissDirection.endToStart) {
+                              HapticFeedback.mediumImpact();
+                              return await _handleDeleteParty(party);
+                            }
+                            return false;
+                          },
+                          child: InkWell(
+                            onTap: openLedger,
+                            onLongPress: () =>
+                                _showPartyContextMenu(context, party),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              child: rowContent,
+                            ),
+                          ),
+                        );
+                      },
                     );
-                  }
-
-                  return Dismissible(
-                    key: ValueKey('party_${party.id}'),
-                    direction: DismissDirection.horizontal,
-                    dismissThresholds: const {
-                      DismissDirection.startToEnd: 0.25,
-                      DismissDirection.endToStart: 0.25,
-                    },
-                    background: _buildSwipeEditBackground(context, isIos),
-                    secondaryBackground:
-                        _buildSwipeDeleteBackground(context, isIos),
-                    confirmDismiss: (direction) async {
-                      if (direction == DismissDirection.startToEnd) {
-                        HapticFeedback.lightImpact();
-                        _openEditParty(party);
-                        return false;
-                      } else if (direction == DismissDirection.endToStart) {
-                        HapticFeedback.mediumImpact();
-                        return await _handleDeleteParty(party);
-                      }
-                      return false;
-                    },
-                    child: InkWell(
-                      onTap: openLedger,
-                      onLongPress: () =>
-                          _showPartyContextMenu(context, party),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
-                        child: rowContent,
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-          ),
-          ),
+                  },
+                ),
+              ),
+            ),
           ),
         ),
       ],

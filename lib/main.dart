@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -37,7 +37,8 @@ Future<void> widgetEntryMain() async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
+  final deviceSchemesFuture = AppColorTheme.loadDeviceSchemes();
   SharedPreferences? sharedPreferences;
   try {
     sharedPreferences = await SharedPreferences.getInstance();
@@ -60,9 +61,11 @@ void main() async {
       }
     }
   }
+  final deviceSchemes = await deviceSchemesFuture;
   runApp(
     ProviderScope(
       overrides: [
+        deviceColorSchemesProvider.overrideWithValue(deviceSchemes),
         if (sharedPreferences != null)
           sharedPreferencesProvider.overrideWithValue(sharedPreferences),
       ],
@@ -72,7 +75,8 @@ void main() async {
 }
 
 class PayprApp extends ConsumerStatefulWidget {
-  static final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+  static final GlobalKey<NavigatorState> rootNavigatorKey =
+      GlobalKey<NavigatorState>();
 
   const PayprApp({super.key});
 
@@ -90,7 +94,9 @@ class _PayprAppState extends ConsumerState<PayprApp> {
     final revision = await HomeWidget.getWidgetData<String>(
       WidgetEntryService.revisionKey,
     );
-    if (!mounted || revision == null || revision == _widgetEntryRevision) return;
+    if (!mounted || revision == null || revision == _widgetEntryRevision) {
+      return;
+    }
     _widgetEntryRevision = revision;
     ref.invalidate(expenseRepositoryProvider);
     ref.invalidate(budgetRepositoryProvider);
@@ -133,7 +139,8 @@ class _PayprAppState extends ConsumerState<PayprApp> {
         await _refreshWidgetEntries();
         if (!mounted) return;
         ref.read(syncControllerProvider.notifier).autoSyncOnAppOpen();
-        if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        if (WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed) {
           _startRecurringChecks();
         }
       },
@@ -162,7 +169,9 @@ class _PayprAppState extends ConsumerState<PayprApp> {
             }
             if (!mounted) return;
             final navigator = PayprApp.rootNavigatorKey.currentState;
-            if (navigator == null || QuickAddTransactionSheet.isSheetOpen) return;
+            if (navigator == null || QuickAddTransactionSheet.isSheetOpen) {
+              return;
+            }
             // Leave open editors and their drafts in place when a widget is tapped.
             if (navigator.canPop()) return;
 
@@ -173,15 +182,21 @@ class _PayprAppState extends ConsumerState<PayprApp> {
                   .where((workspace) => workspace.id == companyId)
                   .firstOrNull;
               if (target == null) return;
-              await ref.read(profileSessionProvider.notifier).switchProfile(target);
+              await ref
+                  .read(profileSessionProvider.notifier)
+                  .switchProfile(target);
             }
             if (!mounted) return;
             final company = ref.read(activeCompanyProvider);
             if (companyId != null && company.id != companyId) return;
-            if (quickAdd && company.isExpense && navigator.mounted && !navigator.canPop()) {
+            if (quickAdd &&
+                company.isExpense &&
+                navigator.mounted &&
+                !navigator.canPop()) {
               await QuickAddTransactionSheet.show(navigator.context);
             }
-            final moduleParam = uri.queryParameters['module'] ??
+            final moduleParam =
+                uri.queryParameters['module'] ??
                 (uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null);
             if (moduleParam != null) {
               final module = AppModule.fromName(moduleParam);
@@ -189,7 +204,9 @@ class _PayprAppState extends ConsumerState<PayprApp> {
                 final company = ref.read(activeCompanyProvider);
                 if (!company.isModuleEnabled(module)) {
                   if (kDebugMode) {
-                    debugPrint('Deep link ignored: module ${module.name} is disabled');
+                    debugPrint(
+                      'Deep link ignored: module ${module.name} is disabled',
+                    );
                   }
                   return;
                 }
@@ -213,8 +230,10 @@ class _PayprAppState extends ConsumerState<PayprApp> {
     // Profiles load after the first frame; check again when the active workspace
     // becomes ready or the user switches companies.
     ref.listen(activeCompanyProvider, (previous, next) {
-      if (previous?.id != next.id || previous?.mode != next.mode ||
-          previous?.isModuleEnabled(AppModule.recurring) != next.isModuleEnabled(AppModule.recurring)) {
+      if (previous?.id != next.id ||
+          previous?.mode != next.mode ||
+          previous?.isModuleEnabled(AppModule.recurring) !=
+              next.isModuleEnabled(AppModule.recurring)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _processRecurringIfDue();
         });
@@ -228,42 +247,45 @@ class _PayprAppState extends ConsumerState<PayprApp> {
 
     final isIos = !kIsWeb && Platform.isIOS;
     final themeMode = ref.watch(appThemeModeProvider);
-    final dynamicColorEnabled = ref.watch(dynamicColorEnabledProvider);
 
     if (isIos) {
-      final isDark = themeMode == ThemeMode.dark ||
-          (themeMode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+      final isDark =
+          themeMode == ThemeMode.dark ||
+          (themeMode == ThemeMode.system &&
+              MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+      final cupertinoTheme = isDark ? IosTheme.darkTheme : IosTheme.lightTheme;
       return CupertinoApp(
         navigatorKey: PayprApp.rootNavigatorKey,
         title: AppStrings.appName,
         debugShowCheckedModeBanner: false,
-        theme: isDark ? IosTheme.darkTheme : IosTheme.lightTheme,
+        theme: cupertinoTheme,
         builder: (context, child) => Theme(
-          data: AndroidTheme.getTheme(
-            dynamicColorScheme: isDark ? AppColorTheme.dark : AppColorTheme.light,
-          ).copyWith(platform: TargetPlatform.iOS),
+          data:
+              AndroidTheme.getTheme(
+                brightness: isDark ? Brightness.dark : Brightness.light,
+              ).copyWith(
+                platform: TargetPlatform.iOS,
+                cupertinoOverrideTheme: cupertinoTheme,
+              ),
           child: child ?? const SizedBox.shrink(),
         ),
         home: const AppRootGate(),
       );
     }
 
-    return DynamicColorBuilder(
-      builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-        final lightScheme = (dynamicColorEnabled ? lightDynamic : null) ?? AppColorTheme.light;
-        final darkScheme = (dynamicColorEnabled ? darkDynamic : null) ?? AppColorTheme.dark;
-
-        return MaterialApp(
-          navigatorKey: PayprApp.rootNavigatorKey,
-          title: AppStrings.appName,
-          debugShowCheckedModeBanner: false,
-          theme: AndroidTheme.getLight(lightScheme),
-          darkTheme: AndroidTheme.getDark(darkScheme),
-          themeMode: themeMode,
-          home: const AppRootGate(),
-        );
-      },
+    final deviceSchemes = ref.watch(effectiveDeviceColorSchemesProvider);
+    return MaterialApp(
+      navigatorKey: PayprApp.rootNavigatorKey,
+      title: AppStrings.appName,
+      debugShowCheckedModeBanner: false,
+      theme: AndroidTheme.getLight(deviceSchemes?.light),
+      darkTheme: AndroidTheme.getDark(deviceSchemes?.dark),
+      themeMode: themeMode,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AndroidTheme.systemBars(Theme.of(context).colorScheme),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const AppRootGate(),
     );
   }
 }
-

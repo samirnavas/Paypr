@@ -106,12 +106,15 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       final repo = ref.read(expenseRepositoryProvider);
       final now = DateTime.now();
       final startDate = range?.$1 ?? DateTime(now.year, now.month);
-      final endDate = range?.$2 ?? DateTime(now.year, now.month + 1)
-          .subtract(const Duration(milliseconds: 1));
-      final transactions = txns ?? await repo.getTransactions(
-        startDate: startDate,
-        endDate: endDate,
-      );
+      final endDate =
+          range?.$2 ??
+          DateTime(
+            now.year,
+            now.month + 1,
+          ).subtract(const Duration(milliseconds: 1));
+      final transactions =
+          txns ??
+          await repo.getTransactions(startDate: startDate, endDate: endDate);
       final categories = await repo.getCategories(includeArchived: true);
       final wallets = await repo.getWallets(includeArchived: true);
       final catNames = {for (final c in categories) c.id: c.name};
@@ -134,7 +137,11 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       }
     } catch (_) {
       if (context.mounted) {
-        showAppFeedback(context, 'Could not export the CSV. Try again.', isError: true);
+        showAppFeedback(
+          context,
+          'Could not export the CSV. Try again.',
+          isError: true,
+        );
       }
     }
   }
@@ -150,18 +157,23 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       final repo = ref.read(expenseRepositoryProvider);
       final now = DateTime.now();
       final startDate = range?.$1 ?? DateTime(now.year, now.month);
-      final endDate = range?.$2 ?? DateTime(now.year, now.month + 1)
-          .subtract(const Duration(milliseconds: 1));
-      final transactions = txns ?? await repo.getTransactions(
-        startDate: startDate,
-        endDate: endDate,
-      );
+      final endDate =
+          range?.$2 ??
+          DateTime(
+            now.year,
+            now.month + 1,
+          ).subtract(const Duration(milliseconds: 1));
+      final transactions =
+          txns ??
+          await repo.getTransactions(startDate: startDate, endDate: endDate);
       final categories = await repo.getCategories(includeArchived: true);
       final wallets = await repo.getWallets(includeArchived: true);
       final catNames = {for (final c in categories) c.id: c.name};
       final walNames = {for (final w in wallets) w.id: w.name};
 
-      if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) return;
+      if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) {
+        return;
+      }
       await ReportExportService.printTransactions(
         transactions: transactions,
         company: company,
@@ -172,7 +184,11 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       );
     } catch (_) {
       if (context.mounted) {
-        showAppFeedback(context, 'Could not export the PDF. Try again.', isError: true);
+        showAppFeedback(
+          context,
+          'Could not export the PDF. Try again.',
+          isError: true,
+        );
       }
     }
   }
@@ -425,12 +441,18 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
               ],
             );
           },
-          loading: () =>
-              const Column(children: [SkeletonLedgerTile(), SkeletonLedgerTile(), SkeletonLedgerTile()]),
+          loading: () => const Column(
+            children: [
+              SkeletonLedgerTile(),
+              SkeletonLedgerTile(),
+              SkeletonLedgerTile(),
+            ],
+          ),
           error: (_, _) => EmptyStateView(
             title: 'Could not load this report',
             actionLabel: 'Retry',
-            onActionPressed: () => ref.invalidate(reportTransactionsProvider(queryRange)),
+            onActionPressed: () =>
+                ref.invalidate(reportTransactionsProvider(queryRange)),
           ),
         ),
       ),
@@ -538,8 +560,8 @@ class _MonthlyTrendCardState extends State<_MonthlyTrendCard>
                   color: colors.onSurfaceVariant,
                 ),
               ),
-              _LegendDot(color: colors.primary, label: 'Expense'),
-              _LegendDot(color: colors.tertiary, label: 'Income'),
+              _LegendDot(color: colors.expense, label: 'Expense'),
+              _LegendDot(color: colors.income, label: 'Income'),
               if (widget.report.months.any(
                 (month) =>
                     month.totalIncomeInCents == 0 &&
@@ -651,8 +673,8 @@ class _MonthlyTrendChartPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
-    final incomePaint = seriesPaint(theme.colorScheme.tertiary);
-    final expensePaint = seriesPaint(theme.colorScheme.primary);
+    final incomePaint = seriesPaint(theme.colorScheme.income);
+    final expensePaint = seriesPaint(theme.colorScheme.expense);
     final placeholderPaint = Paint()..color = theme.colorScheme.outline;
     final gridPaint = Paint()
       ..color = theme.colorScheme.outlineVariant
@@ -847,7 +869,7 @@ class _IncomeVsExpenseCard extends StatelessWidget {
                   Icons.arrow_downward_rounded,
                   report.totalIncomeInCents,
                   report.incomeTransactionCount,
-                  colors.tertiary,
+                  colors.income,
                 ),
               ),
               Expanded(
@@ -856,7 +878,7 @@ class _IncomeVsExpenseCard extends StatelessWidget {
                   Icons.arrow_upward_rounded,
                   report.totalExpenseInCents,
                   report.expenseTransactionCount,
-                  colors.primary,
+                  colors.expense,
                 ),
               ),
             ],
@@ -912,10 +934,6 @@ class _WalletDistributionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final creditColors = ColorScheme.fromSeed(
-      seedColor: AppColors.receivableGreen,
-      brightness: theme.brightness,
-    );
 
     String amount(int cents) =>
         CurrencyFormatter.format(cents, currencyCode: currencyCode);
@@ -1001,7 +1019,7 @@ class _WalletDistributionCard extends StatelessWidget {
                                   wallet.currentBalanceInCents < 0)
                                 DecoratedBox(
                                   decoration: ShapeDecoration(
-                                    color: creditColors.primaryContainer,
+                                    color: colors.surfaceContainerHigh,
                                     shape: const StadiumBorder(),
                                   ),
                                   child: Padding(
@@ -1012,10 +1030,7 @@ class _WalletDistributionCard extends StatelessWidget {
                                     child: Text(
                                       'Credit',
                                       style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color:
-                                                creditColors.onPrimaryContainer,
-                                          ),
+                                          ?.copyWith(color: colors.adjustment),
                                     ),
                                   ),
                                 ),

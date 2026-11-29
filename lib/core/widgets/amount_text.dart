@@ -3,11 +3,7 @@ import '../constants/colors.dart';
 import '../constants/typography.dart';
 import '../utils/currency_formatter.dart';
 
-enum AmountVariant {
-  large,
-  medium,
-  small,
-}
+enum AmountVariant { large, medium, small }
 
 class AmountText extends StatelessWidget {
   final int amountInCents;
@@ -15,7 +11,7 @@ class AmountText extends StatelessWidget {
   final bool showSign;
   final bool absolute;
   final Color? overrideColor;
-  final bool isReceivablePositive; // If true: >0 is Green, <0 is Red.
+  final bool isReceivablePositive;
   final String currencyCode;
   final TextStyle? customStyle;
 
@@ -31,27 +27,21 @@ class AmountText extends StatelessWidget {
     TextStyle? style,
     this.isReceivablePositive = true,
     this.currencyCode = 'INR',
-  })  : amountInCents = amountInCents ?? ((amount ?? 0) * 100).round(),
-        overrideColor = overrideColor ?? color,
-        customStyle = style;
+  }) : amountInCents = amountInCents ?? ((amount ?? 0) * 100).round(),
+       overrideColor = overrideColor ?? color,
+       customStyle = style;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    Color textColor;
-    if (overrideColor != null) {
-      textColor = overrideColor!;
-    } else if (amountInCents == 0) {
-      textColor = Theme.of(context).colorScheme.onSurfaceVariant;
-    } else if (isReceivablePositive) {
-      textColor = amountInCents > 0
-          ? (isDark ? const Color(0xFF4ADE80) : AppColors.receivableGreen)
-          : (isDark ? const Color(0xFFF87171) : AppColors.payableRed);
-    } else {
-      textColor = amountInCents > 0
-          ? (isDark ? const Color(0xFFF87171) : AppColors.payableRed)
-          : (isDark ? const Color(0xFF4ADE80) : AppColors.receivableGreen);
-    }
+    final colors = Theme.of(context).colorScheme;
+    final positive = (amountInCents > 0) == isReceivablePositive;
+    final textColor =
+        overrideColor ??
+        (amountInCents == 0
+            ? colors.adjustment
+            : positive
+            ? colors.income
+            : colors.expense);
 
     TextStyle style;
     switch (variant) {
@@ -67,9 +57,9 @@ class AmountText extends StatelessWidget {
     }
 
     if (customStyle != null) {
-      style = style.merge(customStyle).copyWith(
-            color: overrideColor ?? customStyle!.color ?? textColor,
-          );
+      style = style
+          .merge(customStyle)
+          .copyWith(color: overrideColor ?? customStyle!.color ?? textColor);
     }
 
     final formatted = CurrencyFormatter.format(

@@ -1,67 +1,44 @@
 import 'package:flutter/material.dart';
 
-class AppColors {
-  // Brand / Semantic Colors per specification
-  static const Color receivableGreen = Color(0xFF16A34A);
-  static const Color receivableGreenLight = Color(0xFFDCFCE7);
-  static const Color receivableGreenDark = Color(0xFF14532D);
+abstract final class FinancialColors {
+  static const lightIncome = Color(0xFF216C46);
+  static const darkIncome = Color(0xFF81D99D);
+  static const lightExpense = Color(0xFFB3261E);
+  static const darkExpense = Color(0xFFFFB4AB);
+  static const lightTransfer = Color(0xFF365E9D);
+  static const darkTransfer = Color(0xFFADC6FF);
+  static const lightWarning = Color(0xFF8A5900);
+  static const darkWarning = Color(0xFFFFBA49);
+  static const lightNeutral = Color(0xFF59636E);
+  static const darkNeutral = Color(0xFFC0CAD5);
+}
 
-  static const Color payableRed = Color(0xFFDC2626);
-  static const Color payableRedLight = Color(0xFFFEE2E2);
-  static const Color payableRedDark = Color(0xFF7F1D1D);
+/// Financial roles depend only on brightness, regardless of wallpaper colors.
+extension SemanticColorScheme on ColorScheme {
+  bool get _isDark => brightness == Brightness.dark;
 
-  // Neutral Surfaces
-  static const Color surfaceLight = Color(0xFFF8FAFC);
-  static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceCardLight = Color(0xFFFFFFFF);
-  static const Color surfaceCardM3 = Color(0xFFF1F5F9);
+  Color get income =>
+      _isDark ? FinancialColors.darkIncome : FinancialColors.lightIncome;
+  Color get expense =>
+      _isDark ? FinancialColors.darkExpense : FinancialColors.lightExpense;
+  Color get transfer =>
+      _isDark ? FinancialColors.darkTransfer : FinancialColors.lightTransfer;
+  Color get warning =>
+      _isDark ? FinancialColors.darkWarning : FinancialColors.lightWarning;
+  Color get adjustment =>
+      _isDark ? FinancialColors.darkNeutral : FinancialColors.lightNeutral;
 
-  static const Color surfaceDark = Color(0xFF000000);
-  static const Color surfaceCardDark = Color(0xFF141414);
+  /// Foreground for controls that use a financial color as their fill.
+  Color get onFinancial => _isDark ? Colors.black : Colors.white;
+}
 
-  // Borders & Dividers
-  static const Color borderLight = Color(0xFFE2E8F0);
-  static const Color borderDark = Color(0xFF27272A);
-
-  // Text Colors
-  static const Color textPrimaryLight = Color(0xFF0F172A);
-  static const Color textSecondaryLight = Color(0xFF64748B);
-  static const Color textMutedLight = Color(0xFF94A3B8);
-
-  static const Color textPrimaryDark = Color(0xFFF8FAFC);
-  static const Color textSecondaryDark = Color(0xFF94A3B8);
-  static const Color textMutedDark = Color(0xFF64748B);
-
-  // Accent / Primary Brand (Electric Indigo / Sapphire)
-  static const Color primaryBlue = Color(0xFF2563EB);
-  static const Color primaryBlueLight = Color(0xFFDBEAFE);
-  static const Color primaryBlueDark = Color(0xFF1D4ED8);
-  static const Color primaryGreen = receivableGreen;
-  static const Color primaryGreenLight = receivableGreenLight;
-
-  // Cupertino specific system tints
-  static const Color cupertinoSystemBackground = Color(0xFFF2F2F7);
-  static const Color cupertinoGroupedBackground = Color(0xFFFFFFFF);
-  static const Color cupertinoBarBackground = Color(0xCCF8FAFC);
-
-  // Semantic Transaction Colors (Income, Expense, Transfer)
-  static const Color incomeLight = Color(0xFF16A34A);
-  static const Color incomeDark = Color(0xFF4ADE80);
-
-  static const Color expenseLight = Color(0xFFDC2626);
-  static const Color expenseDark = Color(0xFFF87171);
-
-  static const Color transferLight = Color(0xFF2563EB);
-  static const Color transferDark = Color(0xFF60A5FA);
-
+abstract final class AppColors {
   static Color income(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? incomeDark : incomeLight;
-
+      Theme.of(context).colorScheme.income;
   static Color expense(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? expenseDark : expenseLight;
-
+      Theme.of(context).colorScheme.expense;
   static Color transfer(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? transferDark : transferLight;
+      Theme.of(context).colorScheme.transfer;
 
   // Chart category breakdown palettes
   static const List<Color> categoryPaletteDark = [
@@ -89,10 +66,4 @@ class AppColors {
     Color(0xFF2563EB), // Bright Blue
     Color(0xFF65A30D), // Lime
   ];
-}
-
-extension SemanticColorScheme on ColorScheme {
-  Color get income => brightness == Brightness.dark ? AppColors.incomeDark : AppColors.incomeLight;
-  Color get expense => brightness == Brightness.dark ? AppColors.expenseDark : AppColors.expenseLight;
-  Color get transfer => brightness == Brightness.dark ? AppColors.transferDark : AppColors.transferLight;
 }

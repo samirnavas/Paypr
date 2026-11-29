@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
@@ -11,7 +10,6 @@ import '../../core/widgets/adaptive_segmented_control.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
 import '../../data/models/party_model.dart';
 import '../providers/ledger_providers.dart';
-
 
 class AddPartyDialog extends ConsumerStatefulWidget {
   final PartyType initialType;
@@ -118,16 +116,17 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
   Future<void> _importFromContacts() async {
     HapticFeedback.lightImpact();
     try {
-      final status =
-          await FlutterContacts.permissions.request(PermissionType.read);
+      final status = await FlutterContacts.permissions.request(
+        PermissionType.read,
+      );
       if (status != PermissionStatus.granted &&
           status != PermissionStatus.limited) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                  'Contacts permission denied. Please allow contacts access in Settings.'),
-              backgroundColor: AppColors.payableRed,
+                'Contacts permission denied. Please allow contacts access in Settings.',
+              ),
             ),
           );
         }
@@ -149,9 +148,11 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
         String name = fullContact?.displayName ?? contact.displayName ?? '';
         if (name.isEmpty && fullContact?.name != null) {
           final n = fullContact!.name!;
-          name = [n.first, n.middle, n.last]
-              .where((s) => s != null && s.isNotEmpty)
-              .join(' ');
+          name = [
+            n.first,
+            n.middle,
+            n.last,
+          ].where((s) => s != null && s.isNotEmpty).join(' ');
         }
         String phone = '';
         if (fullContact?.phones.isNotEmpty == true) {
@@ -177,7 +178,6 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Imported "$name" from contacts!'),
-              backgroundColor: AppColors.primaryBlue,
               duration: const Duration(seconds: 2),
             ),
           );
@@ -185,12 +185,9 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to import contact: $e'),
-            backgroundColor: AppColors.payableRed,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to import contact: $e')));
       }
     }
   }
@@ -211,12 +208,16 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
       return;
     }
     final opening = _openingController.text.trim();
-    if (opening.isNotEmpty && !RegExp(r'^\d{1,12}(?:\.\d{1,2})?$').hasMatch(opening)) {
-      setState(() => _error = 'Enter an opening amount with up to two decimals');
+    if (opening.isNotEmpty &&
+        !RegExp(r'^\d{1,12}(?:\.\d{1,2})?$').hasMatch(opening)) {
+      setState(
+        () => _error = 'Enter an opening amount with up to two decimals',
+      );
       return;
     }
     final parts = opening.split('.');
-    final cents = (int.tryParse(parts.first) ?? 0) * 100 +
+    final cents =
+        (int.tryParse(parts.first) ?? 0) * 100 +
         (parts.length > 1 ? int.parse(parts.last.padRight(2, '0')) : 0);
     final initialBalance = _type == PartyType.customer ? cents : -cents;
 
@@ -233,9 +234,13 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
           type: _type,
           lastUpdated: DateTime.now(),
         );
-        await ref.read(ledgerActionControllerProvider).updateParty(updatedParty);
+        await ref
+            .read(ledgerActionControllerProvider)
+            .updateParty(updatedParty);
       } else {
-        await ref.read(ledgerActionControllerProvider).addParty(
+        await ref
+            .read(ledgerActionControllerProvider)
+            .addParty(
               name: name,
               phoneNumber: storedPhone,
               type: _type,
@@ -259,11 +264,14 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     final scheme = Theme.of(context).colorScheme;
-    final fieldBorder = OutlineInputBorder(borderRadius: BorderRadius.circular(16));
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+    );
     final fieldDecoration = InputDecoration(
       border: fieldBorder,
       enabledBorder: fieldBorder.copyWith(
@@ -278,8 +286,8 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
 
     final containerColor = isIos
         ? (isDark
-            ? CupertinoColors.systemBackground.darkColor
-            : CupertinoColors.systemBackground)
+              ? CupertinoColors.systemBackground.darkColor
+              : CupertinoColors.systemBackground)
         : Theme.of(context).colorScheme.surfaceContainerHighest;
 
     return PopScope(
@@ -309,8 +317,9 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
               return Container(
                 decoration: BoxDecoration(
                   color: containerColor,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28.0)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28.0),
+                  ),
                 ),
                 padding: EdgeInsets.only(
                   left: 20,
@@ -390,7 +399,9 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                         decoration: fieldDecoration.copyWith(
                           labelText: 'Contact / Business Name',
                           prefixIcon: Icon(
-                            isIos ? CupertinoIcons.person : Icons.person_outline,
+                            isIos
+                                ? CupertinoIcons.person
+                                : Icons.person_outline,
                             size: 20,
                           ),
                           suffixIcon: IconButton(
@@ -433,7 +444,9 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                         TextField(
                           controller: _openingController,
                           onTap: _expandSheet,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
                           decoration: fieldDecoration.copyWith(
                             labelText: _type == PartyType.customer
                                 ? 'Opening amount to receive (optional)'
@@ -445,8 +458,8 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                         const SizedBox(height: 12),
                         Text(
                           _error!,
-                          style: const TextStyle(
-                            color: AppColors.payableRed,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                           ),

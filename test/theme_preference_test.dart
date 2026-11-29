@@ -9,7 +9,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'Dynamic colors default on and preserve the toggle across restarts',
+    'Dynamic colors default off and preserve the toggle across restarts',
     () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -17,21 +17,65 @@ void main() {
         overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       );
       addTearDown(container.dispose);
-      expect(container.read(dynamicColorEnabledProvider), isTrue);
+      expect(container.read(dynamicColorEnabledProvider), isFalse);
       await container
           .read(dynamicColorEnabledProvider.notifier)
-          .setEnabled(false);
-      expect(container.read(dynamicColorEnabledProvider), isFalse);
+          .setEnabled(true);
+      expect(container.read(dynamicColorEnabledProvider), isTrue);
       final restarted = ProviderContainer(
         overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       );
       addTearDown(restarted.dispose);
-      expect(restarted.read(dynamicColorEnabledProvider), isFalse);
+      expect(restarted.read(dynamicColorEnabledProvider), isTrue);
       await restarted
           .read(dynamicColorEnabledProvider.notifier)
-          .setEnabled(true);
-      expect(prefs.getBool(DynamicColorNotifier.preferenceKey), isTrue);
+          .setEnabled(false);
+      expect(prefs.getBool(DynamicColorNotifier.preferenceKey), isFalse);
       expect(restarted.read(appThemeModeProvider), ThemeMode.system);
+    },
+  );
+
+  test(
+    'Existing saved device colors and appearance remain independent',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        DynamicColorNotifier.preferenceKey: true,
+        'user_preferred_theme_mode': 'dark',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final light = ColorScheme.fromSeed(seedColor: Colors.orange);
+      final dark = ColorScheme.fromSeed(
+        seedColor: Colors.orange,
+        brightness: Brightness.dark,
+      );
+      final supported = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          deviceColorSchemesProvider.overrideWithValue((
+            light: light,
+            dark: dark,
+          )),
+        ],
+      );
+      final unsupported = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(supported.dispose);
+      addTearDown(unsupported.dispose);
+
+      expect(supported.read(effectiveDeviceColorSchemesProvider), (
+        light: light,
+        dark: dark,
+      ));
+      expect(supported.read(appThemeModeProvider), ThemeMode.dark);
+      expect(unsupported.read(effectiveDeviceColorSchemesProvider), isNull);
+      expect(unsupported.read(dynamicColorEnabledProvider), isTrue);
+
+      await supported
+          .read(dynamicColorEnabledProvider.notifier)
+          .setEnabled(false);
+      expect(supported.read(effectiveDeviceColorSchemesProvider), isNull);
+      expect(supported.read(appThemeModeProvider), ThemeMode.dark);
     },
   );
 

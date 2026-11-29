@@ -120,7 +120,7 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
     ];
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 352),
+      constraints: const BoxConstraints(maxWidth: 440),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -132,10 +132,10 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
             onHorizontalDragCancel: () => _settle(_index, 0),
             child: ClipRect(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
                 child: IntrinsicHeight(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 220),
+                    constraints: const BoxConstraints(minHeight: 256),
                     child: Stack(
                       fit: StackFit.expand,
                       clipBehavior: Clip.none,
@@ -403,7 +403,7 @@ class _FeatureCard extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       shape: shape,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -438,7 +438,7 @@ class _FeatureCard extends StatelessWidget {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             details,
           ],
         ),
@@ -462,7 +462,7 @@ class _WeeklySpending extends StatelessWidget {
         spacing: 4,
         children: [
           SizedBox(
-            height: 68,
+            height: 80,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -482,7 +482,7 @@ class _WeeklySpending extends StatelessWidget {
                           heightFactor: 1,
                           child: Container(
                             width: 24,
-                            height: 68 * fraction,
+                            height: 80 * fraction,
                             decoration: BoxDecoration(
                               color: fraction == 1
                                   ? colors.primary

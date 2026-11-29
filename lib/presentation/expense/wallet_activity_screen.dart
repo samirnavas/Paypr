@@ -1,3 +1,4 @@
+import '../../core/constants/colors.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,9 +138,9 @@ class _WalletActivityScreenState extends ConsumerState<WalletActivityScreen> {
                                 showSign: !isTransfer,
                                 currencyCode: widget.workspace.currencyCode,
                                 variant: AmountVariant.small,
-                                overrideColor: Theme.of(
-                                  context,
-                                ).colorScheme.onSurface,
+                                overrideColor: isTransfer
+                                    ? Theme.of(context).colorScheme.transfer
+                                    : null,
                               ),
                         onTap: widget.hideBalances
                             ? null

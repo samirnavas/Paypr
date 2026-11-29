@@ -9,16 +9,12 @@ class AdaptiveChipItem<T> {
   final String label;
   final Widget? icon;
 
-  const AdaptiveChipItem({
-    required this.value,
-    required this.label,
-    this.icon,
-  });
+  const AdaptiveChipItem({required this.value, required this.label, this.icon});
 }
 
 /// Platform-adaptive individual filter/choice chip.
 /// - Android: M3 [FilterChip] styled to match theme.
-/// - iOS: Glass pill container with [CupertinoColors.activeBlue] selected highlight.
+/// - iOS: Glass pill container with the primary tint selected highlight.
 class AdaptiveChip extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -39,22 +35,28 @@ class AdaptiveChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
 
     if (isIos) {
-      final activeColor = selectedColor ?? CupertinoColors.activeBlue;
+      final activeColor =
+          selectedColor ?? CupertinoTheme.of(context).primaryColor;
       final bgColor = isSelected
           ? activeColor
           : (isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.black.withValues(alpha: 0.06));
+                ? Colors.white.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: 0.06));
       final textColor = isSelected
-          ? CupertinoColors.white
-          : (isDark ? CupertinoColors.white : CupertinoColors.black);
+          ? selectedColor == null
+                ? CupertinoTheme.of(context).primaryContrastingColor
+                : activeColor.computeLuminance() > 0.179
+                ? Colors.black
+                : Colors.white
+          : colors.onSurface;
       final borderColor = isSelected
           ? activeColor
           : (isDark
-              ? Colors.white.withValues(alpha: 0.18)
-              : Colors.black.withValues(alpha: 0.12));
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: 0.12));
 
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -74,10 +76,7 @@ class AdaptiveChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                icon!,
-                const SizedBox(width: 6),
-              ],
+              if (icon != null) ...[icon!, const SizedBox(width: 6)],
               Text(
                 label,
                 style: TextStyle(
@@ -93,7 +92,6 @@ class AdaptiveChip extends StatelessWidget {
       );
     }
 
-    final theme = Theme.of(context);
     return FilterChip(
       label: Text(label),
       selected: isSelected,
@@ -102,18 +100,18 @@ class AdaptiveChip extends StatelessWidget {
         HapticFeedback.lightImpact();
         onSelected?.call(val);
       },
-      selectedColor: selectedColor ?? theme.colorScheme.primaryContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-      ),
+      selectedColor: selectedColor ?? colors.primaryContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       labelStyle: TextStyle(
         fontSize: 13,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
         color: isSelected
-            ? (selectedColor != null
-                ? Colors.white
-                : theme.colorScheme.onPrimaryContainer)
-            : theme.colorScheme.onSurface,
+            ? selectedColor == null
+                  ? colors.onPrimaryContainer
+                  : selectedColor!.computeLuminance() > 0.179
+                  ? Colors.black
+                  : Colors.white
+            : colors.onSurface,
       ),
     );
   }

@@ -114,71 +114,75 @@ class PayprWelcomeScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
+            child: LayoutBuilder(
+              builder: (context, viewport) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: viewport.maxHeight),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 20,
                       children: [
-                        const Center(child: PayprLogo(size: 76)),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Paypr',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineLarge,
-                        ),
-                        const SizedBox(height: 24),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 304),
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                'Make sense of your money.',
-                                style: theme.textTheme.displaySmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.1,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                const PayprLogo(size: 32),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    'Paypr',
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 24),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 304),
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    'Make sense of your money.',
+                                    style: theme.textTheme.displaySmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.1,
+                                        ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Track expenses, see what’s in your wallets, and understand where your money goes.',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Track expenses, see what’s in your wallets, and understand where your money goes.',
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
                         const Center(child: WelcomeFeatureCarousel()),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ConstrainedBox(
+                        ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 50),
                           child: AdaptiveButton(
                             onPressed: startAuthentication,
                             child: const Text('Get started'),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),

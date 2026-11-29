@@ -86,7 +86,7 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
 
     final bgColor = isIos
         ? (isDark ? const Color(0xFF1C1C1E) : CupertinoColors.systemBackground)
-        : (isDark ? const Color(0xFF1E2128) : theme.colorScheme.surface);
+        : theme.colorScheme.surfaceContainerLow;
 
     return AnimatedPadding(
       padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),

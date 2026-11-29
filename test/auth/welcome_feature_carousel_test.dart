@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/theme/android_theme.dart';
+import 'package:paypr/core/widgets/paypr_logo.dart';
 import 'package:paypr/presentation/auth/first_use_setup_screen.dart';
 import 'package:paypr/presentation/auth/welcome_feature_carousel.dart';
 
@@ -13,19 +15,51 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final dynamicScheme = ColorScheme.fromSeed(seedColor: Colors.teal);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AndroidTheme.getTheme(
-          dynamicColorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        ),
+        theme: AndroidTheme.getTheme(dynamicColorScheme: dynamicScheme),
         home: const PayprWelcomeScreen(),
       ),
     );
 
     final carousel = find.byType(WelcomeFeatureCarousel);
+    final logo = find.byType(PayprLogo);
+    final brandName = find.text('Paypr');
+    final description = find.textContaining('Track expenses, see');
     final headline = find.text('Make sense of your money.');
     final start = find.text('Get started');
-    final stationaryElements = [headline, start];
+    final startButton = find.widgetWithText(FilledButton, 'Get started');
+    final gapAbove =
+        tester.getTopLeft(carousel).dy - tester.getBottomLeft(description).dy;
+    final gapBelow =
+        tester.getTopLeft(startButton).dy - tester.getBottomLeft(carousel).dy;
+    expect(gapAbove, greaterThanOrEqualTo(20));
+    expect(gapBelow, greaterThanOrEqualTo(20));
+    expect((gapAbove - gapBelow).abs(), lessThanOrEqualTo(2));
+    expect(tester.getTopLeft(logo).dy, closeTo(24, 1));
+    expect(tester.getTopLeft(logo).dx, closeTo(tester.getTopLeft(headline).dx, 1));
+    expect(
+      tester.getCenter(brandName).dy,
+      closeTo(tester.getCenter(logo).dy, 2),
+    );
+    expect(logo.hitTestable(), findsOneWidget);
+
+    final svg = tester.widget<SvgPicture>(
+      find.descendant(of: logo, matching: find.byType(SvgPicture)),
+    );
+    final loader = svg.bytesLoader as SvgAssetLoader;
+    expect(
+      loader.colorMapper?.substitute(
+        null,
+        'path',
+        'fill',
+        const Color(0xFF61EE66),
+      ),
+      dynamicScheme.primary,
+    );
+
+    final stationaryElements = [logo, brandName, headline, start];
     final originalPositions = stationaryElements
         .map(tester.getTopLeft)
         .toList();

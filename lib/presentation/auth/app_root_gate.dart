@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/colors.dart';
 import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
@@ -112,19 +111,8 @@ class AppRootGate extends ConsumerWidget {
   }
 
   Widget _buildLoadingScreen(BuildContext context, {String? workspaceName}) {
-    final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark ||
-        CupertinoTheme.of(context).brightness == Brightness.dark;
-
-    final backgroundColor = isIos
-        ? (isDark ? AppColors.surfaceDark : AppColors.cupertinoSystemBackground)
-        : (isDark
-              ? Theme.of(context).colorScheme.surface
-              : AppColors.surfaceLight);
-
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

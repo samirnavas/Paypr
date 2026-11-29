@@ -68,7 +68,7 @@ class StatementActionBar extends StatelessWidget {
                     color: const Color(0xFF25D366),
                   ),
                   const SizedBox(width: 8),
-                  const Flexible(
+                  Flexible(
                     child: Text(
                       'WhatsApp',
                       overflow: TextOverflow.ellipsis,
@@ -91,12 +91,14 @@ class StatementActionBar extends StatelessWidget {
               type: AdaptiveButtonType.primary,
               height: 48,
               child: isExporting
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
+                        valueColor: AlwaysStoppedAnimation(
+                          Theme.of(context).colorScheme.onPrimary,
+                        ),
                       ),
                     )
                   : Row(
@@ -107,17 +109,15 @@ class StatementActionBar extends StatelessWidget {
                               ? CupertinoIcons.doc_text_fill
                               : Icons.picture_as_pdf_rounded,
                           size: 18,
-                          color: Colors.white,
                         ),
                         const SizedBox(width: 8),
-                        const Flexible(
+                        Flexible(
                           child: Text(
                             AppStrings.exportPdf,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
                             ),
                           ),
                         ),

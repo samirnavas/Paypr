@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../constants/colors.dart';
 import '../theme/adaptive_theme.dart';
 
 class AdaptiveScaffold extends StatelessWidget {
@@ -35,43 +34,29 @@ class AdaptiveScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     if (isIos) {
       final cupertinoScaffold = CupertinoPageScaffold(
-        backgroundColor: backgroundColor ??
-            (isDark
-                ? Colors.black
-                : const Color(0xFFF1F5F9)),
+        backgroundColor: backgroundColor,
         navigationBar: CupertinoNavigationBar(
-          backgroundColor: isDark
-              ? const Color(0xCC000000)
-              : AppColors.cupertinoBarBackground,
-          border: Border(
-            bottom: BorderSide(
-              color: isDark
-                  ? const Color(0xFF27272A)
-                  : AppColors.borderLight,
-              width: 0.5,
-            ),
-          ),
-          leading: leading ?? (drawer != null
-              ? Builder(
-                  builder: (ctx) => CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: () => Scaffold.of(ctx).openDrawer(),
-                    child: const Icon(CupertinoIcons.bars, size: 24),
-                  ),
-                )
-              : null),
+          leading:
+              leading ??
+              (drawer != null
+                  ? Builder(
+                      builder: (ctx) => CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: () => Scaffold.of(ctx).openDrawer(),
+                        child: const Icon(CupertinoIcons.bars, size: 24),
+                      ),
+                    )
+                  : null),
           middle: titleWidget ?? (title != null ? Text(title!) : null),
           trailing: actions == null || actions!.isEmpty
               ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: actions!,
-                ),
+              : Row(mainAxisSize: MainAxisSize.min, children: actions!),
         ),
         child: SafeArea(
           child: Column(
@@ -99,42 +84,41 @@ class AdaptiveScaffold extends StatelessWidget {
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              isDark ? Brightness.light : Brightness.dark,
-          statusBarBrightness:
-              isDark ? Brightness.dark : Brightness.light,
-          systemNavigationBarColor: isDark ? Colors.black : scheme.surfaceContainerLow,
-          systemNavigationBarIconBrightness:
-              isDark ? Brightness.light : Brightness.dark,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: scheme.surfaceContainerLow,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
         ),
         child: Scaffold(
           key: scaffoldKey,
-          backgroundColor: backgroundColor ?? (isDark ? Colors.black : scheme.surfaceContainerLow),
+          backgroundColor: backgroundColor ?? (scheme.surfaceContainerLow),
           appBar: AppBar(
             leading: leading,
             title: titleWidget ?? (title != null ? Text(title!) : null),
             actions: actions,
             bottom: bottomAppBar,
-            backgroundColor: isDark ? Colors.black : scheme.surfaceContainerLow,
+            backgroundColor: scheme.surfaceContainerLow,
             foregroundColor: scheme.onSurface,
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             systemOverlayStyle: SystemUiOverlayStyle(
               statusBarColor: Colors.transparent,
-              statusBarIconBrightness:
-                  isDark ? Brightness.light : Brightness.dark,
-              statusBarBrightness:
-                  isDark ? Brightness.dark : Brightness.light,
+              statusBarIconBrightness: isDark
+                  ? Brightness.light
+                  : Brightness.dark,
+              statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
             ),
           ),
           drawer: drawer,
           body: body,
           floatingActionButton: floatingActionButton,
-          floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
+          floatingActionButtonAnimator:
+              FloatingActionButtonAnimator.noAnimation,
           bottomNavigationBar: bottomNavigationBar,
         ),
       );
     }
   }
 }
-

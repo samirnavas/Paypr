@@ -28,7 +28,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
     final isExpense = activeCompany.mode == CompanyMode.expenseTracker;
 
     final drawerBg = isIos
-        ? (isDark ? const Color(0xEE0F172A) : const Color(0xEEF8FAFC))
+        ? Theme.of(context).colorScheme.surface.withValues(alpha: 0.93)
         : colorScheme.surfaceContainerLow;
 
     /* Temporarily commented out profile badge definition
@@ -36,11 +36,11 @@ class DashboardSidebarDrawer extends ConsumerWidget {
       children: [
         CircleAvatar(
           radius: 18,
-          backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.2),
+          backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
           child: Text(
             profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'U',
             style: const TextStyle(
-              color: AppColors.primaryBlue,
+              color: Theme.of(context).colorScheme.primary,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -75,8 +75,8 @@ class DashboardSidebarDrawer extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: subscription.isExpired
-                ? AppColors.payableRed.withValues(alpha: 0.15)
-                : AppColors.receivableGreen.withValues(alpha: 0.15),
+                ? Theme.of(context).colorScheme.warning.withValues(alpha: 0.15)
+                : Theme.of(context).colorScheme.transfer.withValues(alpha: 0.15),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -91,8 +91,8 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                           : Icons.verified_rounded),
                 size: 12,
                 color: subscription.isExpired
-                    ? AppColors.payableRed
-                    : AppColors.receivableGreen,
+                    ? Theme.of(context).colorScheme.warning
+                    : Theme.of(context).colorScheme.transfer,
               ),
               const SizedBox(width: 4),
               Text(
@@ -101,8 +101,8 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
                   color: subscription.isExpired
-                      ? AppColors.payableRed
-                      : AppColors.receivableGreen,
+                      ? Theme.of(context).colorScheme.warning
+                      : Theme.of(context).colorScheme.transfer,
                 ),
               ),
             ],
@@ -124,7 +124,8 @@ class DashboardSidebarDrawer extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: isIos
                     ? (isDark
-                          ? const Color(0x881E293B)
+                          ? Theme.of(context).colorScheme.surfaceContainerHigh
+                                .withValues(alpha: 0.55)
                           : Colors.white.withValues(alpha: 0.8))
                     : colorScheme.surfaceContainer,
                 border: Border(
@@ -148,7 +149,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                         decoration: BoxDecoration(
                           color:
                               (isIos
-                                      ? CupertinoColors.activeBlue
+                                      ? CupertinoTheme.of(context).primaryColor
                                       : colorScheme.primary)
                                   .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(10),
@@ -159,7 +160,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                               : Icons.corporate_fare_rounded,
                           size: 24,
                           color: isIos
-                              ? CupertinoColors.activeBlue
+                              ? CupertinoTheme.of(context).primaryColor
                               : colorScheme.primary,
                         ),
                       ),
@@ -223,7 +224,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color:
                             (isIos
-                                    ? CupertinoColors.activeBlue
+                                    ? CupertinoTheme.of(context).primaryColor
                                     : colorScheme.primary)
                                 .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(isIos ? 10 : 14),
@@ -233,7 +234,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                             ? CupertinoIcons.arrow_2_squarepath
                             : Icons.swap_horizontal_circle_rounded,
                         color: isIos
-                            ? CupertinoColors.activeBlue
+                            ? CupertinoTheme.of(context).primaryColor
                             : colorScheme.primary,
                         size: 20,
                       ),
@@ -419,7 +420,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                             ? CupertinoIcons.gear_alt_fill
                             : Icons.settings_rounded,
                         color: isIos
-                            ? CupertinoColors.activeBlue
+                            ? CupertinoTheme.of(context).primaryColor
                             : colorScheme.primary,
                         size: 20,
                       ),

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_button.dart';
@@ -49,9 +48,9 @@ class QuickAddTransactionSheet extends ConsumerStatefulWidget {
              initialType == VoucherType.transfer,
        ),
        onboardingWalletId = null,
-      onboardingTransactionId = null,
-      onboardingHeader = null,
-      onOnboardingComplete = null;
+       onboardingTransactionId = null,
+       onboardingHeader = null,
+       onOnboardingComplete = null;
 
   const QuickAddTransactionSheet.firstExpense({
     super.key,
@@ -814,9 +813,7 @@ class _QuickAddTransactionSheetState
         ? (isDark
               ? CupertinoColors.systemGroupedBackground.darkColor
               : CupertinoColors.systemGroupedBackground)
-        : (isDark
-              ? AppColors.surfaceCardDark
-              : Theme.of(context).colorScheme.surfaceContainerHighest);
+        : (Theme.of(context).colorScheme.surfaceContainerLow);
 
     final wallets = walletsAsync.asData?.value;
     if (workspaceMatches &&
@@ -971,20 +968,16 @@ class _QuickAddTransactionSheetState
           // Category Selector (Expense & Income)
           if (_selectedType != VoucherType.transfer) ...[
             categoriesAsync.when(
-              data: (cats) => _buildCategorySelector(
-                sheetContext,
-                cats,
-                themeColor,
-              ),
+              data: (cats) =>
+                  _buildCategorySelector(sheetContext, cats, themeColor),
               loading: () => const Center(
                 child: Padding(
                   padding: EdgeInsets.all(8.0),
                   child: CupertinoActivityIndicator(),
                 ),
               ),
-              error: (e, _) => Text(
-                'Could not load categories. Reopen this form to retry.',
-              ),
+              error: (e, _) =>
+                  Text('Could not load categories. Reopen this form to retry.'),
             ),
             const SizedBox(height: 12),
           ],
@@ -1020,9 +1013,8 @@ class _QuickAddTransactionSheetState
                   child: CupertinoActivityIndicator(),
                 ),
               ),
-              error: (e, _) => Text(
-                'Could not load wallets. Reopen this form to retry.',
-              ),
+              error: (e, _) =>
+                  Text('Could not load wallets. Reopen this form to retry.'),
             ),
           const SizedBox(height: 12),
 
@@ -1056,9 +1048,8 @@ class _QuickAddTransactionSheetState
                     child: CupertinoActivityIndicator(),
                   ),
                 ),
-                error: (e, _) => Text(
-                  'Could not load wallets. Reopen this form to retry.',
-                ),
+                error: (e, _) =>
+                    Text('Could not load wallets. Reopen this form to retry.'),
               ),
             const SizedBox(height: 12),
           ],
@@ -1076,9 +1067,7 @@ class _QuickAddTransactionSheetState
               TextField(
                 key: const Key('quick_add_note_field'),
                 controller: _noteController,
-                decoration: const InputDecoration(
-                  labelText: 'Note (optional)',
-                ),
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
               )
           else ...[
             EntryNoteAndDetails(
@@ -1107,9 +1096,7 @@ class _QuickAddTransactionSheetState
                 labelText: 'Reference # (Optional)',
                 labelStyle: TextStyle(
                   fontSize: 12,
-                  color: Theme.of(
-                    sheetContext,
-                  ).colorScheme.onSurfaceVariant,
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                 ),
                 hintText: 'e.g. INV-1002, TXN-5481',
                 prefixIcon: Icon(
@@ -1119,10 +1106,8 @@ class _QuickAddTransactionSheetState
                 ),
                 filled: true,
                 fillColor: isDark
-                    ? AppColors.surfaceCardDark
-                    : Theme.of(sheetContext)
-                          .colorScheme
-                          .surfaceContainerHighest
+                    ? Theme.of(context).colorScheme.surfaceContainerHigh
+                    : Theme.of(sheetContext).colorScheme.surfaceContainerHighest
                           .withValues(alpha: 0.4),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -1132,10 +1117,8 @@ class _QuickAddTransactionSheetState
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
                     color: isDark
-                        ? AppColors.borderDark
-                        : Theme.of(
-                            sheetContext,
-                          ).colorScheme.outlineVariant,
+                        ? Theme.of(context).colorScheme.outlineVariant
+                        : Theme.of(sheetContext).colorScheme.outlineVariant,
                   ),
                 ),
                 isDense: true,
@@ -1151,7 +1134,7 @@ class _QuickAddTransactionSheetState
               key: const Key('quick_add_repeat_switch'),
               value: _isRepeating,
               label: 'Repeat Transaction',
-              subtitle: 'Automatically generate recurring vouchers',
+              subtitle: 'Create automation',
               onChanged: (val) {
                 setState(() => _isRepeating = val);
               },
@@ -1193,8 +1176,7 @@ class _QuickAddTransactionSheetState
                     child: AdaptiveDateField(
                       label: 'Start Date',
                       selectedDate: _selectedDate,
-                      onDateSelected: (d) =>
-                          setState(() => _selectedDate = d),
+                      onDateSelected: (d) => setState(() => _selectedDate = d),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1203,11 +1185,8 @@ class _QuickAddTransactionSheetState
                       label: 'End Date (Optional)',
                       selectedDate:
                           _endDate ??
-                          _selectedDate.add(
-                            const Duration(days: 365),
-                          ),
-                      onDateSelected: (d) =>
-                          setState(() => _endDate = d),
+                          _selectedDate.add(const Duration(days: 365)),
+                      onDateSelected: (d) => setState(() => _endDate = d),
                     ),
                   ),
                 ],
@@ -1273,15 +1252,12 @@ class _QuickAddTransactionSheetState
                                     : (_selectedType == VoucherType.income
                                           ? (isIos
                                                 ? CupertinoIcons.arrow_down
-                                                : Icons
-                                                      .arrow_downward_rounded)
+                                                : Icons.arrow_downward_rounded)
                                           : (isIos
                                                 ? CupertinoIcons
                                                       .arrow_right_arrow_left
-                                                : Icons
-                                                      .swap_horiz_rounded))),
+                                                : Icons.swap_horiz_rounded))),
                           size: 20,
-                          color: Colors.white,
                         ),
                         const SizedBox(width: 8),
                         Text(
@@ -1295,7 +1271,6 @@ class _QuickAddTransactionSheetState
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
                           ),
                         ),
                       ],
@@ -1316,7 +1291,8 @@ class _QuickAddTransactionSheetState
 
       return LayoutBuilder(
         builder: (context, constraints) {
-          final scrollAll = constraints.maxHeight < 240 ||
+          final scrollAll =
+              constraints.maxHeight < 240 ||
               MediaQuery.textScalerOf(context).scale(16) > 24;
           return Padding(
             padding: EdgeInsets.symmetric(

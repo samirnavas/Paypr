@@ -39,7 +39,8 @@ class EntryAmountDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final currencySymbol = CurrencyFormatter.getSymbol(currencyCode);
     final displayAmount = amountString.isEmpty ? '0' : amountString;
@@ -65,6 +66,8 @@ class EntryAmountDisplay extends StatelessWidget {
             letterSpacing: 0.5,
           ),
           decoration: InputDecoration(
+            filled: false,
+            fillColor: Colors.transparent,
             border: InputBorder.none,
             focusedBorder: InputBorder.none,
             enabledBorder: InputBorder.none,
@@ -101,16 +104,14 @@ class EntryAmountDisplay extends StatelessWidget {
       decoration: BoxDecoration(
         color: isIos
             ? (isDark
-                ? CupertinoColors.systemBackground.darkColor
-                : CupertinoColors.white)
+                  ? CupertinoColors.systemBackground.darkColor
+                  : CupertinoColors.white)
             : Theme.of(context).colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: errorMessage != null
-              ? AppColors.payableRed
-              : themeColor.withValues(
-                  alpha: isDark ? 0.4 : 0.3,
-                ),
+              ? Theme.of(context).colorScheme.expense
+              : themeColor.withValues(alpha: isDark ? 0.4 : 0.3),
           width: 1.5,
         ),
         boxShadow: [
@@ -131,7 +132,7 @@ class EntryAmountDisplay extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: isDark
                     ? const Color(0xFFA1A1AA)
-                    : AppColors.textMutedLight,
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 4),
@@ -149,9 +150,7 @@ class EntryAmountDisplay extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Flexible(
-                child: amountWidget,
-              ),
+              Flexible(child: amountWidget),
               if (onTap != null && showKeypadIcon) ...[
                 const SizedBox(width: 8),
                 Icon(
@@ -186,8 +185,8 @@ class EntryAmountDisplay extends StatelessWidget {
           Center(
             child: Text(
               errorMessage!,
-              style: const TextStyle(
-                color: AppColors.payableRed,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.expense,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -198,4 +197,3 @@ class EntryAmountDisplay extends StatelessWidget {
     );
   }
 }
-

@@ -53,10 +53,7 @@ enum AgingBucket {
 class ReceivablesPayablesScreen extends ConsumerStatefulWidget {
   final bool initialIsPayables;
 
-  const ReceivablesPayablesScreen({
-    super.key,
-    this.initialIsPayables = false,
-  });
+  const ReceivablesPayablesScreen({super.key, this.initialIsPayables = false});
 
   @override
   ConsumerState<ReceivablesPayablesScreen> createState() =>
@@ -142,7 +139,8 @@ class _ReceivablesPayablesScreenState
                 if (_searchQuery.isNotEmpty) {
                   final party = (v.partyName ?? '').toLowerCase();
                   final num = v.voucherNumber.toLowerCase();
-                  if (!party.contains(_searchQuery) && !num.contains(_searchQuery)) {
+                  if (!party.contains(_searchQuery) &&
+                      !num.contains(_searchQuery)) {
                     return false;
                   }
                 }
@@ -169,10 +167,15 @@ class _ReceivablesPayablesScreenState
                 },
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 20,
+                  ),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: isWide ? 1100 : double.infinity),
+                      constraints: BoxConstraints(
+                        maxWidth: isWide ? 1100 : double.infinity,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -183,7 +186,8 @@ class _ReceivablesPayablesScreenState
                               false: Text('Receivables (Customers)'),
                               true: Text('Payables (Vendors)'),
                             },
-                            onValueChanged: (val) => setState(() => _isPayables = val),
+                            onValueChanged: (val) =>
+                                setState(() => _isPayables = val),
                           ),
                           const SizedBox(height: 16),
 
@@ -210,7 +214,8 @@ class _ReceivablesPayablesScreenState
                               shrinkWrap: true,
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: filtered.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 12),
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 12),
                               itemBuilder: (context, index) {
                                 final voucher = filtered[index];
                                 Party? party;
@@ -276,14 +281,22 @@ class _ReceivablesPayablesScreenState
             children: [
               Icon(
                 isPayables
-                    ? (isIos ? CupertinoIcons.arrow_up_circle_fill : Icons.upload_rounded)
-                    : (isIos ? CupertinoIcons.arrow_down_circle_fill : Icons.download_rounded),
-                color: isPayables ? AppColors.payableRed : AppColors.receivableGreen,
+                    ? (isIos
+                          ? CupertinoIcons.arrow_up_circle_fill
+                          : Icons.upload_rounded)
+                    : (isIos
+                          ? CupertinoIcons.arrow_down_circle_fill
+                          : Icons.download_rounded),
+                color: isPayables
+                    ? Theme.of(context).colorScheme.warning
+                    : Theme.of(context).colorScheme.transfer,
                 size: 22,
               ),
               const SizedBox(width: 8),
               Text(
-                isPayables ? 'TOTAL VENDOR PAYABLES' : 'TOTAL CUSTOMER RECEIVABLES',
+                isPayables
+                    ? 'TOTAL VENDOR PAYABLES'
+                    : 'TOTAL CUSTOMER RECEIVABLES',
                 style: const TextStyle(
                   fontSize: 12,
                   letterSpacing: 0.8,
@@ -306,7 +319,9 @@ class _ReceivablesPayablesScreenState
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
-                        color: isPayables ? AppColors.payableRed : AppColors.receivableGreen,
+                        color: isPayables
+                            ? Theme.of(context).colorScheme.warning
+                            : Theme.of(context).colorScheme.transfer,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -318,11 +333,18 @@ class _ReceivablesPayablesScreenState
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: overdueAmount > 0
-                      ? AppColors.payableRed.withValues(alpha: 0.12)
-                      : AppColors.receivableGreen.withValues(alpha: 0.12),
+                      ? Theme.of(
+                          context,
+                        ).colorScheme.warning.withValues(alpha: 0.12)
+                      : Theme.of(
+                          context,
+                        ).colorScheme.transfer.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
@@ -333,7 +355,9 @@ class _ReceivablesPayablesScreenState
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: overdueAmount > 0 ? AppColors.payableRed : AppColors.receivableGreen,
+                        color: overdueAmount > 0
+                            ? Theme.of(context).colorScheme.warning
+                            : Theme.of(context).colorScheme.transfer,
                       ),
                     ),
                     Text(
@@ -341,7 +365,9 @@ class _ReceivablesPayablesScreenState
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: overdueAmount > 0 ? AppColors.payableRed : AppColors.receivableGreen,
+                        color: overdueAmount > 0
+                            ? Theme.of(context).colorScheme.warning
+                            : Theme.of(context).colorScheme.transfer,
                       ),
                     ),
                   ],
@@ -357,8 +383,12 @@ class _ReceivablesPayablesScreenState
       return LiquidGlassCard(
         borderRadius: 24,
         padding: EdgeInsets.zero,
-        color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.75),
-        borderColor: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
+        color: isDark
+            ? const Color(0xFF1E293B).withValues(alpha: 0.6)
+            : Colors.white.withValues(alpha: 0.75),
+        borderColor: isDark
+            ? Colors.white.withValues(alpha: 0.12)
+            : Colors.black.withValues(alpha: 0.08),
         child: content,
       );
     }
@@ -369,7 +399,9 @@ class _ReceivablesPayablesScreenState
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
         ),
       ),
       child: content,
@@ -387,7 +419,9 @@ class _ReceivablesPayablesScreenState
           controller: _searchController,
           decoration: InputDecoration(
             hintText: 'Search by party or invoice number...',
-            prefixIcon: Icon(isIos ? CupertinoIcons.search : Icons.search_rounded),
+            prefixIcon: Icon(
+              isIos ? CupertinoIcons.search : Icons.search_rounded,
+            ),
             suffixIcon: _searchQuery.isNotEmpty
                 ? IconButton(
                     icon: Icon(
@@ -400,14 +434,17 @@ class _ReceivablesPayablesScreenState
             filled: true,
             fillColor: isIos
                 ? (isDark
-                    ? CupertinoColors.systemGrey6.darkColor
-                    : CupertinoColors.systemGrey6)
+                      ? CupertinoColors.systemGrey6.darkColor
+                      : CupertinoColors.systemGrey6)
                 : Theme.of(context).colorScheme.surfaceContainerHighest,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(28),
               borderSide: BorderSide.none,
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 12,
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -462,15 +499,21 @@ class _ReceivablesPayablesScreenState
                     CircleAvatar(
                       radius: 18,
                       backgroundColor: _isPayables
-                          ? AppColors.payableRed.withValues(alpha: 0.15)
-                          : AppColors.receivableGreen.withValues(alpha: 0.15),
+                          ? Theme.of(
+                              context,
+                            ).colorScheme.warning.withValues(alpha: 0.15)
+                          : Theme.of(
+                              context,
+                            ).colorScheme.transfer.withValues(alpha: 0.15),
                       child: Text(
                         (voucher.partyName?.isNotEmpty ?? false)
                             ? voucher.partyName![0].toUpperCase()
                             : 'P',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: _isPayables ? AppColors.payableRed : AppColors.receivableGreen,
+                          color: _isPayables
+                              ? Theme.of(context).colorScheme.warning
+                              : Theme.of(context).colorScheme.transfer,
                         ),
                       ),
                     ),
@@ -481,13 +524,19 @@ class _ReceivablesPayablesScreenState
                         children: [
                           Text(
                             voucher.partyName ?? 'Party',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
                             '#${voucher.voucherNumber} • ${DateFormatter.formatShortDate(voucher.date)}',
-                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
                           ),
                         ],
                       ),
@@ -503,24 +552,35 @@ class _ReceivablesPayablesScreenState
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: _isPayables ? AppColors.payableRed : AppColors.receivableGreen,
+                      color: _isPayables
+                          ? Theme.of(context).colorScheme.warning
+                          : Theme.of(context).colorScheme.transfer,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: isOverdue
-                          ? AppColors.payableRed.withValues(alpha: 0.12)
+                          ? Theme.of(
+                              context,
+                            ).colorScheme.warning.withValues(alpha: 0.12)
                           : Colors.grey.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      isOverdue ? '$daysPastDue days overdue' : 'Due in ${daysPastDue.abs()} days',
+                      isOverdue
+                          ? '$daysPastDue days overdue'
+                          : 'Due in ${daysPastDue.abs()} days',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: isOverdue ? AppColors.payableRed : Colors.grey.shade700,
+                        color: isOverdue
+                            ? Theme.of(context).colorScheme.warning
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -538,24 +598,33 @@ class _ReceivablesPayablesScreenState
             children: [
               // 1. One-click Payment Reminder (WhatsApp/SMS/Share)
               TextButton.icon(
-                onPressed: () => _sendPaymentReminder(context, voucher, party, company),
+                onPressed: () =>
+                    _sendPaymentReminder(context, voucher, party, company),
                 icon: Icon(
-                  isIos ? CupertinoIcons.bell_fill : Icons.notifications_active_rounded,
+                  isIos
+                      ? CupertinoIcons.bell_fill
+                      : Icons.notifications_active_rounded,
                   size: 16,
-                  color: AppColors.primaryBlue,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 label: Text(
                   _isPayables ? 'Remittance Notice' : 'Send Reminder',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
 
               // 2. One-click Remittance Advice / Receipt Export
               TextButton.icon(
-                onPressed: () => _generateRemittanceAdvice(context, voucher, party, company),
+                onPressed: () =>
+                    _generateRemittanceAdvice(context, voucher, party, company),
                 icon: Icon(
-                  isIos ? CupertinoIcons.doc_plaintext : Icons.receipt_long_rounded,
+                  isIos
+                      ? CupertinoIcons.doc_plaintext
+                      : Icons.receipt_long_rounded,
                   size: 16,
                   color: Theme.of(context).colorScheme.secondary,
                 ),
@@ -570,10 +639,13 @@ class _ReceivablesPayablesScreenState
               IconButton(
                 tooltip: 'Preview Invoice PDF',
                 icon: Icon(
-                  isIos ? CupertinoIcons.doc_text_viewfinder : Icons.picture_as_pdf_outlined,
+                  isIos
+                      ? CupertinoIcons.doc_text_viewfinder
+                      : Icons.picture_as_pdf_outlined,
                   size: 20,
                 ),
-                onPressed: () => _previewInvoicePdf(context, voucher, party, company),
+                onPressed: () =>
+                    _previewInvoicePdf(context, voucher, party, company),
               ),
             ],
           ),
@@ -585,8 +657,12 @@ class _ReceivablesPayablesScreenState
       return LiquidGlassCard(
         borderRadius: 20,
         padding: EdgeInsets.zero,
-        color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.75),
-        borderColor: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
+        color: isDark
+            ? const Color(0xFF1E293B).withValues(alpha: 0.5)
+            : Colors.white.withValues(alpha: 0.75),
+        borderColor: isDark
+            ? Colors.white.withValues(alpha: 0.12)
+            : Colors.black.withValues(alpha: 0.08),
         child: cardContent,
       );
     }
@@ -597,7 +673,9 @@ class _ReceivablesPayablesScreenState
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
         ),
       ),
       child: cardContent,
@@ -611,13 +689,17 @@ class _ReceivablesPayablesScreenState
         child: Column(
           children: [
             Icon(
-              isIos ? CupertinoIcons.checkmark_seal_fill : Icons.check_circle_outline_rounded,
+              isIos
+                  ? CupertinoIcons.checkmark_seal_fill
+                  : Icons.check_circle_outline_rounded,
               size: 52,
-              color: AppColors.receivableGreen,
+              color: Theme.of(context).colorScheme.transfer,
             ),
             const SizedBox(height: 12),
             Text(
-              _isPayables ? 'No Outstanding Payables' : 'No Overdue Receivables',
+              _isPayables
+                  ? 'No Outstanding Payables'
+                  : 'No Overdue Receivables',
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 4),
@@ -639,7 +721,9 @@ class _ReceivablesPayablesScreenState
   ) async {
     HapticFeedback.mediumImpact();
     final partyName = voucher.partyName ?? party?.name ?? 'Valued Customer';
-    final amountFormatted = CurrencyFormatter.format(voucher.totalAmountInCents);
+    final amountFormatted = CurrencyFormatter.format(
+      voucher.totalAmountInCents,
+    );
     final dueDateFormatted = voucher.dueDate != null
         ? DateFormatter.formatShortDate(voucher.dueDate!)
         : DateFormatter.formatShortDate(voucher.date);
@@ -647,19 +731,28 @@ class _ReceivablesPayablesScreenState
     final buffer = StringBuffer();
     if (_isPayables) {
       buffer.writeln('Remittance Notice from ${company.name}:');
-      buffer.writeln('Bill #${voucher.voucherNumber} for $amountFormatted is scheduled for payment.');
+      buffer.writeln(
+        'Bill #${voucher.voucherNumber} for $amountFormatted is scheduled for payment.',
+      );
       buffer.writeln('Vendor: $partyName');
     } else {
       buffer.writeln('Gentle Payment Reminder from ${company.name}:');
       buffer.writeln('Dear $partyName,');
-      buffer.writeln('This is a friendly reminder that payment for Invoice #${voucher.voucherNumber} of $amountFormatted was due on $dueDateFormatted.');
+      buffer.writeln(
+        'This is a friendly reminder that payment for Invoice #${voucher.voucherNumber} of $amountFormatted was due on $dueDateFormatted.',
+      );
       if (company.upiId != null && company.upiId!.isNotEmpty) {
         buffer.writeln('\nPay instantly via UPI: ${company.upiId}');
       }
-      if (company.bankAccountNumber != null && company.bankAccountNumber!.isNotEmpty) {
-        buffer.writeln('Bank: ${company.bankName ?? "Bank"} | A/C: ${company.bankAccountNumber} | IFSC: ${company.bankIfsc ?? ""}');
+      if (company.bankAccountNumber != null &&
+          company.bankAccountNumber!.isNotEmpty) {
+        buffer.writeln(
+          'Bank: ${company.bankName ?? "Bank"} | A/C: ${company.bankAccountNumber} | IFSC: ${company.bankIfsc ?? ""}',
+        );
       }
-      buffer.writeln('\nPlease notify us once payment has been remitted. Thank you for your business!');
+      buffer.writeln(
+        '\nPlease notify us once payment has been remitted. Thank you for your business!',
+      );
     }
 
     final message = buffer.toString();
@@ -679,13 +772,18 @@ class _ReceivablesPayablesScreenState
           return;
         }
       } catch (e) {
-        debugPrint('WhatsApp launch failed, falling back to system share sheet: $e');
+        debugPrint(
+          'WhatsApp launch failed, falling back to system share sheet: $e',
+        );
       }
     }
 
     // Fallback to system share sheet
     // ignore: deprecated_member_use
-    await Share.share(message, subject: 'Payment Reminder #${voucher.voucherNumber}');
+    await Share.share(
+      message,
+      subject: 'Payment Reminder #${voucher.voucherNumber}',
+    );
   }
 
   Future<void> _generateRemittanceAdvice(
@@ -695,7 +793,8 @@ class _ReceivablesPayablesScreenState
     Company company,
   ) async {
     HapticFeedback.lightImpact();
-    final effectiveParty = party ??
+    final effectiveParty =
+        party ??
         Party(
           id: voucher.partyId ?? 'pty_temp',
           name: voucher.partyName ?? 'Party',
@@ -712,7 +811,8 @@ class _ReceivablesPayablesScreenState
       templateType: InvoiceTemplateType.classicCorporate,
     );
 
-    final fileName = '${_isPayables ? "RemittanceAdvice" : "PaymentReceipt"}_${voucher.voucherNumber}.pdf';
+    final fileName =
+        '${_isPayables ? "RemittanceAdvice" : "PaymentReceipt"}_${voucher.voucherNumber}.pdf';
 
     if (kIsWeb) {
       if (context.mounted) {
@@ -759,7 +859,8 @@ class _ReceivablesPayablesScreenState
     Company company,
   ) async {
     HapticFeedback.lightImpact();
-    final effectiveParty = party ??
+    final effectiveParty =
+        party ??
         Party(
           id: voucher.partyId ?? 'pty_temp',
           name: voucher.partyName ?? 'Party',

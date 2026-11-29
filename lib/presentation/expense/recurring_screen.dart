@@ -44,6 +44,10 @@ class RecurringScreen extends ConsumerStatefulWidget {
     ).push(createAdaptivePageRoute(builder: (_) => const RecurringScreen()));
   }
 
+  /// Opens the add automation modal sheet from anywhere with a [WidgetRef].
+  static Future<void> showAddRuleSheet(BuildContext context, WidgetRef ref) =>
+      _RecurringScreenState.showAddEditRuleSheetStatic(context, ref);
+
   @override
   ConsumerState<RecurringScreen> createState() => _RecurringScreenState();
 }
@@ -96,6 +100,18 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
   // Show Add/Edit Automation Bottom Sheet
   Future<void> _showAddEditRuleSheet(
     BuildContext context, {
+    RecurringRuleModel? existingRule,
+    _AutomationQuickTemplate? quickTemplate,
+  }) => showAddEditRuleSheetStatic(
+    context,
+    ref,
+    existingRule: existingRule,
+    quickTemplate: quickTemplate,
+  );
+
+  static Future<void> showAddEditRuleSheetStatic(
+    BuildContext context,
+    WidgetRef ref, {
     RecurringRuleModel? existingRule,
     _AutomationQuickTemplate? quickTemplate,
   }) async {
@@ -712,15 +728,20 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                     PopupMenuItem(
                       key: Key('delete_rule_${rule.id}'),
                       value: 'delete',
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(
                             Icons.delete_outline,
                             size: 18,
-                            color: Colors.red,
+                            color: Theme.of(context).colorScheme.error,
                           ),
                           SizedBox(width: 8),
-                          Text('Delete', style: TextStyle(color: Colors.red)),
+                          Text(
+                            'Delete',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
                         ],
                       ),
                     ),

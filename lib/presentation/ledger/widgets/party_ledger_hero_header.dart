@@ -30,28 +30,30 @@ class PartyLedgerHeroHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final isDark = colors.brightness == Brightness.dark;
+    final balanceColor = party.netBalanceInCents > 0
+        ? colors.transfer
+        : party.netBalanceInCents < 0
+        ? colors.warning
+        : colors.adjustment;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 14,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: isIos
             ? (isDark
-                ? const Color(0xFF141414).withValues(alpha: 0.6)
-                : Colors.white.withValues(alpha: 0.8))
+                  ? colors.surfaceContainerHigh.withValues(alpha: 0.6)
+                  : Colors.white.withValues(alpha: 0.8))
             : (isDark
-                ? Colors.black
-                : Theme.of(context).colorScheme.surfaceContainerLow),
+                  ? colors.surface
+                  : Theme.of(context).colorScheme.surfaceContainerLow),
         border: Border(
           bottom: BorderSide(
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: isDark ? 0.35 : 0.5),
+            color: Theme.of(
+              context,
+            ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
             width: 1,
           ),
         ),
@@ -73,9 +75,9 @@ class PartyLedgerHeroHeader extends StatelessWidget {
                   child: Text(
                     _getInitials(party.name),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -103,17 +105,18 @@ class PartyLedgerHeroHeader extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: isDark ? 0.2 : 0.1),
+                        color: Theme.of(context).colorScheme.primary.withValues(
+                          alpha: isDark ? 0.2 : 0.1,
+                        ),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            isIos ? CupertinoIcons.phone_fill : Icons.call_rounded,
+                            isIos
+                                ? CupertinoIcons.phone_fill
+                                : Icons.call_rounded,
                             size: 13,
                             color: Theme.of(context).colorScheme.primary,
                           ),
@@ -143,21 +146,13 @@ class PartyLedgerHeroHeader extends StatelessWidget {
                 party.netBalanceInCents > 0
                     ? "YOU'LL GET"
                     : party.netBalanceInCents < 0
-                        ? "YOU'LL GIVE"
-                        : 'SETTLED',
+                    ? "YOU'LL GIVE"
+                    : 'SETTLED',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.5,
-                  color: party.netBalanceInCents > 0
-                      ? (isDark
-                          ? const Color(0xFF4ADE80)
-                          : AppColors.receivableGreenDark)
-                      : party.netBalanceInCents < 0
-                          ? (isDark
-                              ? const Color(0xFFF87171)
-                              : AppColors.payableRedDark)
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: balanceColor,
                 ),
               ),
               const SizedBox(height: 2),
@@ -165,6 +160,7 @@ class PartyLedgerHeroHeader extends StatelessWidget {
                 amountInCents: party.netBalanceInCents,
                 variant: AmountVariant.large,
                 absolute: true,
+                overrideColor: balanceColor,
               ),
             ],
           ),

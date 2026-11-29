@@ -1,3 +1,4 @@
+import '../../core/constants/colors.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -247,7 +248,7 @@ class _WalletTransferScreenState extends ConsumerState<WalletTransferScreen> {
                               amountInCents: cents,
                               currencyCode: currency,
                               variant: AmountVariant.large,
-                              overrideColor: theme.colorScheme.onSurface,
+                              overrideColor: theme.colorScheme.transfer,
                             ),
                           ),
                           const SizedBox(height: 12),

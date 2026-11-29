@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/colors.dart';
 import '../../../core/constants/strings.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/adaptive_page_route.dart';
@@ -30,9 +29,10 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     final activeCompany = ref.watch(activeCompanyProvider);
-    final profileIcon = ref.watch(
-      workspaceAppearanceForProfileProvider(activeCompany.id),
-    )?.profileIcon?.icon;
+    final profileIcon = ref
+        .watch(workspaceAppearanceForProfileProvider(activeCompany.id))
+        ?.profileIcon
+        ?.icon;
     final modeStrings = ModeStrings.of(activeCompany.mode);
     final isRecurringEnabled = activeCompany.isModuleEnabled(
       AppModule.recurring,
@@ -40,8 +40,8 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
 
     final drawerBg = isIos
         ? (isDark
-              ? AppColors.surfaceDark.withValues(alpha: 0.93)
-              : AppColors.surfaceLight.withValues(alpha: 0.93))
+              ? Theme.of(context).colorScheme.surface.withValues(alpha: 0.93)
+              : Theme.of(context).colorScheme.surface.withValues(alpha: 0.93))
         : colorScheme.surfaceContainerLow;
     final shortcutColor = isIos
         ? CupertinoTheme.of(context).primaryColor
@@ -73,10 +73,8 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
         navigator.pop();
         navigator.push(
           createAdaptivePageRoute<void>(
-            builder: (_) => ExpenseAccountsScreen(
-              initialTab: tab,
-              isStandalone: true,
-            ),
+            builder: (_) =>
+                ExpenseAccountsScreen(initialTab: tab, isStandalone: true),
           ),
         );
       },
@@ -94,7 +92,8 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: isIos
                     ? (isDark
-                          ? AppColors.surfaceCardDark.withValues(alpha: 0.55)
+                          ? Theme.of(context).colorScheme.surfaceContainerHigh
+                                .withValues(alpha: 0.55)
                           : Colors.white.withValues(alpha: 0.8))
                     : colorScheme.surfaceContainer,
                 border: Border(
@@ -115,18 +114,19 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color:
                           (isIos
-                                  ? CupertinoColors.activeBlue
+                                  ? CupertinoTheme.of(context).primaryColor
                                   : colorScheme.primary)
                               .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      profileIcon ?? (isIos
-                          ? CupertinoIcons.money_dollar_circle_fill
-                          : Icons.account_balance_wallet_rounded),
+                      profileIcon ??
+                          (isIos
+                              ? CupertinoIcons.money_dollar_circle_fill
+                              : Icons.account_balance_wallet_rounded),
                       size: 24,
                       color: isIos
-                          ? CupertinoColors.activeBlue
+                          ? CupertinoTheme.of(context).primaryColor
                           : colorScheme.primary,
                     ),
                   ),
@@ -187,7 +187,7 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color:
                             (isIos
-                                    ? CupertinoColors.activeBlue
+                                    ? CupertinoTheme.of(context).primaryColor
                                     : colorScheme.primary)
                                 .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(isIos ? 10 : 14),
@@ -197,7 +197,7 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                             ? CupertinoIcons.arrow_2_squarepath
                             : Icons.swap_horizontal_circle_rounded,
                         color: isIos
-                            ? CupertinoColors.activeBlue
+                            ? CupertinoTheme.of(context).primaryColor
                             : colorScheme.primary,
                         size: 20,
                       ),
@@ -257,7 +257,7 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                         decoration: BoxDecoration(
                           color:
                               (isIos
-                                      ? CupertinoColors.activeBlue
+                                      ? CupertinoTheme.of(context).primaryColor
                                       : colorScheme.primary)
                                   .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(isIos ? 10 : 14),
@@ -265,7 +265,7 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                         child: Icon(
                           isIos ? CupertinoIcons.repeat : Icons.update_rounded,
                           color: isIos
-                              ? CupertinoColors.activeBlue
+                              ? CupertinoTheme.of(context).primaryColor
                               : colorScheme.primary,
                           size: 20,
                         ),
@@ -325,7 +325,7 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                             ? CupertinoIcons.gear_alt_fill
                             : Icons.settings_rounded,
                         color: isIos
-                            ? CupertinoColors.activeBlue
+                            ? CupertinoTheme.of(context).primaryColor
                             : colorScheme.primary,
                         size: 20,
                       ),

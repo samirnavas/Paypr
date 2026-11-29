@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../../../core/constants/colors.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/date_formatter.dart';
 
@@ -32,7 +31,8 @@ class EntryNoteAndDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     return Column(
@@ -58,7 +58,9 @@ class EntryNoteAndDetails extends StatelessWidget {
             hintText: hintText ?? 'e.g. Chai, Lunch, Bill #104, Quality...',
             hintStyle: TextStyle(
               fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
             ),
             prefixIcon: Icon(
               isIos ? CupertinoIcons.tag : Icons.label_outline_rounded,
@@ -74,10 +76,9 @@ class EntryNoteAndDetails extends StatelessWidget {
             filled: true,
             fillColor: isDark
                 ? const Color(0xFF141414)
-                : Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(alpha: 0.4),
+                : Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 10,
@@ -95,18 +96,14 @@ class EntryNoteAndDetails extends StatelessWidget {
               borderSide: BorderSide(
                 color: isDark
                     ? const Color(0xFF282828)
-                    : Theme.of(context)
-                        .colorScheme
-                        .outlineVariant
-                        .withValues(alpha: 0.6),
+                    : Theme.of(
+                        context,
+                      ).colorScheme.outlineVariant.withValues(alpha: 0.6),
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(
-                color: themeColor,
-                width: 1.5,
-              ),
+              borderSide: BorderSide(color: themeColor, width: 1.5),
             ),
             isDense: true,
           ),
@@ -129,7 +126,10 @@ class EntryNoteAndDetails extends StatelessWidget {
                 style: const TextStyle(fontSize: 12),
               ),
               style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 minimumSize: const Size(0, 36),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -145,29 +145,32 @@ class EntryNoteAndDetails extends StatelessWidget {
                 icon: Icon(
                   receiptUrl != null
                       ? (isIos
-                          ? CupertinoIcons.checkmark_circle_fill
-                          : Icons.check_circle_rounded)
+                            ? CupertinoIcons.checkmark_circle_fill
+                            : Icons.check_circle_rounded)
                       : (isIos
-                          ? CupertinoIcons.camera
-                          : Icons.camera_alt_outlined),
+                            ? CupertinoIcons.camera
+                            : Icons.camera_alt_outlined),
                   size: 14,
                   color: receiptUrl != null
-                      ? AppColors.primaryBlue
-                      : AppColors.textSecondaryLight,
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 label: Text(
                   receiptUrl != null ? 'Bill Attached' : 'Attach Bill',
                   style: TextStyle(
                     fontSize: 12,
                     color: receiptUrl != null
-                        ? AppColors.primaryBlue
-                        : AppColors.textSecondaryLight,
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   minimumSize: const Size(0, 36),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),

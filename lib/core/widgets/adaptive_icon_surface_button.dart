@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:real_liquid_glass/real_liquid_glass.dart';
-import '../constants/colors.dart';
 import '../theme/adaptive_theme.dart';
 
 /// Platform-adaptive square icon surface button, extracted from the sort & filter
@@ -35,21 +34,17 @@ class AdaptiveIconSurfaceButton extends StatelessWidget {
     final isIos = AdaptiveThemeHelper.isIos(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final effectiveActiveColor =
-        activeColor ??
-        (isIos ? AppColors.primaryBlue : Theme.of(context).colorScheme.primary);
-    final effectiveInactiveColor =
-        inactiveColor ??
-        (isIos
-            ? (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)
-            : Theme.of(context).colorScheme.onSurface);
+    final colors = Theme.of(context).colorScheme;
+    final effectiveActiveColor = activeColor ?? colors.primary;
+    final effectiveInactiveColor = inactiveColor ?? colors.onSurface;
 
     final filled = isActive && filledActive;
     final color = filled
-        ? (ThemeData.estimateBrightnessForColor(effectiveActiveColor) ==
-                  Brightness.dark
-              ? Colors.white
-              : Colors.black)
+        ? activeColor == null
+              ? colors.onPrimary
+              : effectiveActiveColor.computeLuminance() > 0.179
+              ? Colors.black
+              : Colors.white
         : isActive
         ? effectiveActiveColor
         : effectiveInactiveColor;

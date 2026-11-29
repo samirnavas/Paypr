@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/constants/colors.dart';
 import '../../../core/theme/adaptive_theme.dart';
 
 /// Shows an adaptive attachment picker bottom sheet / action sheet.
@@ -28,9 +27,8 @@ Future<void> showEntryAttachmentPicker({
         onReceiptChanged(photo.path);
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text('Receipt attached successfully!'),
-              backgroundColor: AppColors.primaryBlue,
               duration: Duration(seconds: 1),
             ),
           );
@@ -38,12 +36,9 @@ Future<void> showEntryAttachmentPicker({
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to attach image: $e'),
-            backgroundColor: AppColors.payableRed,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to attach image: $e')));
       }
     }
   }
@@ -53,7 +48,9 @@ Future<void> showEntryAttachmentPicker({
       context: context,
       builder: (ctx) => CupertinoActionSheet(
         title: const Text('Attach Bill / Receipt'),
-        message: const Text('Select an image source for this transaction receipt'),
+        message: const Text(
+          'Select an image source for this transaction receipt',
+        ),
         actions: [
           CupertinoActionSheetAction(
             onPressed: () {
@@ -124,16 +121,28 @@ Future<void> showEntryAttachmentPicker({
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.camera_alt_rounded, color: AppColors.primaryBlue),
-                title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w600)),
+                leading: Icon(
+                  Icons.camera_alt_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text(
+                  'Take Photo',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   pickImage(ImageSource.camera);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.photo_library_rounded, color: AppColors.primaryBlue),
-                title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w600)),
+                leading: Icon(
+                  Icons.photo_library_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text(
+                  'Choose from Gallery',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   pickImage(ImageSource.gallery);
@@ -141,12 +150,15 @@ Future<void> showEntryAttachmentPicker({
               ),
               if (currentReceiptUrl != null)
                 ListTile(
-                  leading: const Icon(Icons.delete_outline_rounded, color: AppColors.payableRed),
-                  title: const Text(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(
                     'Remove Receipt',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.payableRed,
+                      color: Theme.of(context).colorScheme.error,
                     ),
                   ),
                   onTap: () {

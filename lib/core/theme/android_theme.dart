@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../constants/typography.dart';
 import 'app_color_theme.dart';
 
@@ -22,81 +23,34 @@ class AndroidTheme {
   static const double shapeCornerExtraExtraLarge = 48.0;
   static const double shapeCornerFull = 9999.0;
 
+  static SystemUiOverlayStyle systemBars(ColorScheme scheme) {
+    final isDark = scheme.brightness == Brightness.dark;
+    final iconBrightness = isDark ? Brightness.light : Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: iconBrightness,
+      statusBarBrightness: scheme.brightness,
+      systemNavigationBarColor: scheme.surfaceContainerLow,
+      systemNavigationBarDividerColor: scheme.surfaceContainerLow,
+      systemNavigationBarIconBrightness: iconBrightness,
+    );
+  }
+
   /// Returns the configured [ThemeData] matching MD3 specifications.
   static ThemeData getTheme({
     ColorScheme? dynamicColorScheme,
     Brightness brightness = Brightness.light,
   }) {
-    // Generate base color scheme from dynamic Wallpaper seed or fallback seed
-    final ColorScheme rawScheme =
+    final scheme =
         dynamicColorScheme ?? AppColorTheme.forBrightness(brightness);
-
-    final bool isDark = rawScheme.brightness == Brightness.dark;
-
-    final ColorScheme scheme;
-    if (!isDark) {
-      // Light Mode: Apply chromatic subtle tonal elevation to surface container levels
-      // with adaptive colors (looks rich, warm, and adaptive).
-      final Color tintedSurfaceLowest = Color.alphaBlend(
-        rawScheme.primary.withValues(alpha: 0.02),
-        rawScheme.surfaceContainerLowest,
-      );
-      final Color tintedSurfaceLow = Color.alphaBlend(
-        rawScheme.primary.withValues(alpha: 0.04),
-        rawScheme.surfaceContainerLow,
-      );
-      final Color tintedSurfaceContainer = Color.alphaBlend(
-        rawScheme.primary.withValues(alpha: 0.07),
-        rawScheme.surface,
-      );
-      final Color tintedSurfaceContainerHigh = Color.alphaBlend(
-        rawScheme.primary.withValues(alpha: 0.08),
-        rawScheme.surfaceContainerHigh,
-      );
-      final Color tintedSurfaceContainerHighest = Color.alphaBlend(
-        rawScheme.primary.withValues(alpha: 0.10),
-        rawScheme.surfaceContainerHighest,
-      );
-
-      scheme = rawScheme.copyWith(
-        surfaceContainerLowest: tintedSurfaceLowest,
-        surfaceContainerLow: tintedSurfaceLow,
-        surfaceContainer: tintedSurfaceContainer,
-        surfaceContainerHigh: tintedSurfaceContainerHigh,
-        surfaceContainerHighest: tintedSurfaceContainerHighest,
-        surface: rawScheme.surface,
-      );
-    } else {
-      // Dark Mode: Pure black background (true dark / AMOLED) with clean neutral dark surfaces.
-      // Retains the themed color (primary, secondary, indicators, pills, accents) where needed,
-      // without dark adaptive tinted background.
-      scheme = rawScheme.copyWith(
-        surface: const Color(0xFF000000),
-        surfaceDim: const Color(0xFF000000),
-        surfaceContainerLowest: const Color(0xFF000000),
-        surfaceContainerLow: const Color(0xFF0A0A0A),
-        surfaceContainer: const Color(0xFF141414),
-        surfaceContainerHigh: const Color(0xFF1E1E1E),
-        surfaceContainerHighest: const Color(0xFF282828),
-        surfaceBright: const Color(0xFF323232),
-        secondaryContainer: const Color(0xFF242424),
-        onSecondaryContainer: const Color(0xFFF4F4F5),
-        outlineVariant: const Color(0xFF27272A),
-        onSurface: const Color(0xFFF4F4F5),
-        onSurfaceVariant: const Color(0xFFA1A1AA),
-      );
-    }
+    final isDark = scheme.brightness == Brightness.dark;
 
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: isDark
-          ? const Color(0xFF000000)
-          : scheme.surface,
-      canvasColor: isDark
-          ? const Color(0xFF000000)
-          : scheme.surfaceContainerLow,
+      scaffoldBackgroundColor: scheme.surface,
+      canvasColor: scheme.surfaceContainerLow,
 
       // --- MD3 15-Scale Typography ---
       textTheme: TextTheme(
@@ -143,13 +97,12 @@ class AndroidTheme {
 
       // --- App Bar: MD3 Tonal Surface (Level 0 resting, Level 2 scrolled) ---
       appBarTheme: AppBarTheme(
-        backgroundColor: isDark
-            ? const Color(0xFF000000)
-            : scheme.surfaceContainerLow,
+        systemOverlayStyle: systemBars(scheme),
+        backgroundColor: scheme.surfaceContainerLow,
         foregroundColor: scheme.onSurface,
         elevation: 0,
         scrolledUnderElevation: isDark ? 0.0 : 2.0,
-        surfaceTintColor: isDark ? Colors.transparent : scheme.surfaceTint,
+        surfaceTintColor: Colors.transparent,
         centerTitle: false,
         titleTextStyle: AppTypography.titleLarge.copyWith(
           color: scheme.onSurface,
@@ -167,7 +120,7 @@ class AndroidTheme {
         elevation: 0,
         shadowColor: isDark
             ? Colors.transparent
-            : Colors.black.withValues(alpha: 0.08),
+            : scheme.shadow.withValues(alpha: 0.08),
         color: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
@@ -252,10 +205,8 @@ class AndroidTheme {
       // --- Navigation Bar: MD3 Height 80dp, Pill Indicator ---
       navigationBarTheme: NavigationBarThemeData(
         height: 80,
-        backgroundColor: isDark
-            ? const Color(0xFF000000)
-            : scheme.surfaceContainer,
-        surfaceTintColor: isDark ? Colors.transparent : scheme.surfaceTint,
+        backgroundColor: scheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         indicatorColor: scheme.secondaryContainer,
         indicatorShape: const StadiumBorder(),
@@ -281,10 +232,8 @@ class AndroidTheme {
 
       // --- Navigation Drawer ---
       navigationDrawerTheme: NavigationDrawerThemeData(
-        backgroundColor: isDark
-            ? const Color(0xFF000000)
-            : scheme.surfaceContainerLow,
-        surfaceTintColor: isDark ? Colors.transparent : scheme.surfaceTint,
+        backgroundColor: scheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.secondaryContainer,
         indicatorShape: const StadiumBorder(),
         elevation: 0,
@@ -292,7 +241,7 @@ class AndroidTheme {
 
       // --- Navigation Rail ---
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: isDark ? const Color(0xFF000000) : scheme.surface,
+        backgroundColor: scheme.surface,
         indicatorColor: scheme.secondaryContainer,
         indicatorShape: const StadiumBorder(),
         elevation: 0,
@@ -309,26 +258,14 @@ class AndroidTheme {
       // --- Input Decoration: MD3 Form Inputs ---
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark
-            ? const Color(0xFF161616)
-            : scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        fillColor: scheme.surfaceContainerHigh,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(shapeCornerMedium),
-          borderSide: BorderSide(
-            color: isDark
-                ? const Color(0xFF27272A)
-                : scheme.outlineVariant.withValues(alpha: 0.6),
-            width: 1,
-          ),
+          borderSide: BorderSide(color: scheme.outline, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(shapeCornerMedium),
-          borderSide: BorderSide(
-            color: isDark
-                ? const Color(0xFF27272A)
-                : scheme.outlineVariant.withValues(alpha: 0.6),
-            width: 1,
-          ),
+          borderSide: BorderSide(color: scheme.outline, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(shapeCornerMedium),
@@ -354,22 +291,17 @@ class AndroidTheme {
           fontWeight: FontWeight.w600,
         ),
         hintStyle: AppTypography.bodyMedium.copyWith(
-          color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+          color: scheme.onSurfaceVariant,
         ),
       ),
 
       // --- Dialog Theme: MD3 Extra-Large (28dp) ---
       dialogTheme: DialogThemeData(
-        backgroundColor: isDark
-            ? const Color(0xFF161616)
-            : scheme.surfaceContainerHigh,
-        surfaceTintColor: isDark ? Colors.transparent : scheme.surfaceTint,
+        backgroundColor: scheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
         elevation: isDark ? 0 : 3,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(shapeCornerExtraLarge),
-          side: isDark
-              ? const BorderSide(color: Color(0xFF27272A), width: 1)
-              : BorderSide.none,
         ),
         titleTextStyle: AppTypography.headlineSmall.copyWith(
           color: scheme.onSurface,
@@ -382,12 +314,8 @@ class AndroidTheme {
 
       // --- Bottom Sheet Theme: MD3 Extra-Large Top Corners (28dp / 32dp) ---
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: isDark
-            ? const Color(0xFF141414)
-            : scheme.surfaceContainerLow,
-        modalBackgroundColor: isDark
-            ? const Color(0xFF141414)
-            : scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainerLow,
+        modalBackgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         modalElevation: 0,
@@ -404,12 +332,8 @@ class AndroidTheme {
       // --- Search Bar Theme: MD3 Stadium Shape ---
       searchBarTheme: SearchBarThemeData(
         elevation: WidgetStateProperty.all(0),
-        backgroundColor: WidgetStateProperty.all(
-          isDark ? const Color(0xFF161616) : scheme.surfaceContainerHigh,
-        ),
-        surfaceTintColor: WidgetStateProperty.all(
-          isDark ? Colors.transparent : scheme.surfaceTint,
-        ),
+        backgroundColor: WidgetStateProperty.all(scheme.surfaceContainerHigh),
+        surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
         shape: WidgetStateProperty.all(const StadiumBorder()),
         hintStyle: WidgetStateProperty.all(
           AppTypography.bodyMedium.copyWith(color: scheme.onSurfaceVariant),
@@ -423,14 +347,7 @@ class AndroidTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           shape: WidgetStateProperty.all(const StadiumBorder()),
-          side: WidgetStateProperty.resolveWith((states) {
-            return BorderSide(
-              color: scheme.outlineVariant.withValues(
-                alpha: isDark ? 0.35 : 0.6,
-              ),
-              width: 1,
-            );
-          }),
+          side: WidgetStatePropertyAll(BorderSide(color: scheme.outline)),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
               return scheme.secondaryContainer;
@@ -449,18 +366,11 @@ class AndroidTheme {
       // --- Chip Theme: MD3 Shape & State Fills ---
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
-        backgroundColor: isDark
-            ? const Color(0xFF141414)
-            : scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainerLow,
         selectedColor: scheme.secondaryContainer,
         disabledColor: scheme.onSurface.withValues(alpha: 0.12),
         surfaceTintColor: Colors.transparent,
-        side: BorderSide(
-          color: isDark
-              ? const Color(0xFF27272A)
-              : scheme.outlineVariant.withValues(alpha: 0.6),
-          width: 1,
-        ),
+        side: BorderSide(color: scheme.outlineVariant, width: 1),
         labelStyle: AppTypography.labelLarge.copyWith(color: scheme.onSurface),
         secondaryLabelStyle: AppTypography.labelLarge.copyWith(
           color: scheme.onSecondaryContainer,
@@ -489,6 +399,7 @@ class AndroidTheme {
           borderRadius: BorderRadius.circular(shapeCornerExtraSmall),
         ),
         fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
           if (states.contains(WidgetState.selected)) {
             return scheme.primary;
           }
@@ -501,6 +412,7 @@ class AndroidTheme {
       // --- Radio Theme ---
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
           if (states.contains(WidgetState.selected)) {
             return scheme.primary;
           }
@@ -511,18 +423,21 @@ class AndroidTheme {
       // --- Switch Theme: MD3 Specification ---
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
           if (states.contains(WidgetState.selected)) {
             return scheme.onPrimary;
           }
           return scheme.outline;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
           if (states.contains(WidgetState.selected)) {
             return scheme.primary;
           }
           return scheme.surfaceContainerHighest;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
           if (states.contains(WidgetState.selected)) {
             return Colors.transparent;
           }
@@ -549,32 +464,22 @@ class AndroidTheme {
       // --- Menu Theme & PopupMenuTheme ---
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStateProperty.all(
-            isDark ? const Color(0xFF161616) : scheme.surfaceContainer,
-          ),
-          surfaceTintColor: WidgetStateProperty.all(
-            isDark ? Colors.transparent : scheme.surfaceTint,
-          ),
+          backgroundColor: WidgetStateProperty.all(scheme.surfaceContainer),
+          surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
           elevation: WidgetStateProperty.all(2),
           shape: WidgetStateProperty.all(
             RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(shapeCornerMedium),
-              side: isDark
-                  ? const BorderSide(color: Color(0xFF27272A), width: 1)
-                  : BorderSide.none,
             ),
           ),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: isDark ? const Color(0xFF161616) : scheme.surfaceContainer,
-        surfaceTintColor: isDark ? Colors.transparent : scheme.surfaceTint,
+        color: scheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
         elevation: 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(shapeCornerMedium),
-          side: isDark
-              ? const BorderSide(color: Color(0xFF27272A), width: 1)
-              : BorderSide.none,
         ),
         textStyle: AppTypography.bodyLarge.copyWith(color: scheme.onSurface),
       ),
@@ -600,9 +505,7 @@ class AndroidTheme {
 
       // --- Divider Theme: Uses outlineVariant strictly ---
       dividerTheme: DividerThemeData(
-        color: isDark
-            ? const Color(0xFF27272A)
-            : scheme.outlineVariant.withValues(alpha: 0.6),
+        color: scheme.outlineVariant,
         thickness: 1,
         space: 1,
       ),

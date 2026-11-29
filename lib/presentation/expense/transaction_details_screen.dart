@@ -181,7 +181,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
                   textAlign: TextAlign.end,
                   style: rowStyle?.copyWith(
                     color: voided
-                        ? AppColors.payableRed
+                        ? Theme.of(context).colorScheme.expense
                         : colors.onSurfaceVariant,
                   ),
                 ),
@@ -356,10 +356,9 @@ class TransactionDetailsScreen extends ConsumerWidget {
                       ),
                       label: const Text('Delete'),
                       style: FilledButton.styleFrom(
-                        foregroundColor: AppColors.payableRed,
-                        backgroundColor: AppColors.payableRed.withValues(
-                          alpha: isDark ? 0.2 : 0.12,
-                        ),
+                        foregroundColor: Theme.of(context).colorScheme.expense,
+                        backgroundColor: Theme.of(context).colorScheme.expense
+                            .withValues(alpha: isDark ? 0.2 : 0.12),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),

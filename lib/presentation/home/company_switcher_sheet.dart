@@ -66,9 +66,7 @@ class CompanySwitcherSheet extends ConsumerStatefulWidget {
         authState.userId ?? ref.read(authRepositoryProvider).currentUserId;
     if (userId == null || userId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please sign in to add a workspace.'),
-        ),
+        const SnackBar(content: Text('Please sign in to add a workspace.')),
       );
       return;
     }
@@ -104,7 +102,9 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
         if (match == null) return;
         await ref.read(profileSessionProvider.notifier).switchProfile(match);
       } else {
-        await ref.read(companyControllerProvider.notifier).selectCompany(company.id);
+        await ref
+            .read(companyControllerProvider.notifier)
+            .selectCompany(company.id);
       }
       if (mounted && route?.isCurrent == true) Navigator.pop(context);
     } finally {
@@ -166,9 +166,7 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
         context: context,
         builder: (ctx) => CupertinoAlertDialog(
           title: Text('Delete "${company.name}"?'),
-          content: const Text(
-            'This permanently deletes the workspace.',
-          ),
+          content: const Text('This permanently deletes the workspace.'),
           actions: [
             CupertinoDialogAction(
               child: const Text('Cancel'),
@@ -192,7 +190,10 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                 } catch (_) {
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (context.mounted) {
-                    _showErrorMessage(context, 'Could not delete the workspace. Try again.');
+                    _showErrorMessage(
+                      context,
+                      'Could not delete the workspace. Try again.',
+                    );
                   }
                 }
               },
@@ -205,9 +206,7 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('Delete "${company.name}"?'),
-          content: const Text(
-            'This permanently deletes the workspace.',
-          ),
+          content: const Text('This permanently deletes the workspace.'),
           actions: [
             TextButton(
               child: const Text('Cancel'),
@@ -234,7 +233,10 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                 } catch (_) {
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (context.mounted) {
-                    _showErrorMessage(context, 'Could not delete the workspace. Try again.');
+                    _showErrorMessage(
+                      context,
+                      'Could not delete the workspace. Try again.',
+                    );
                   }
                 }
               },
@@ -350,9 +352,7 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        isSelected
-                            ? 'Active Workspace'
-                            : company.currencyCode,
+                        isSelected ? 'Active Workspace' : company.currencyCode,
                         style: TextStyle(
                           fontSize: 13,
                           color: colorScheme.onSurfaceVariant,
@@ -477,12 +477,14 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
         ),
         const SizedBox(height: 16),
         ...companies.map((company) {
-          final profileIcon = ref.watch(
-            workspaceAppearanceForProfileProvider(company.id),
-          )?.profileIcon?.icon;
+          final profileIcon = ref
+              .watch(workspaceAppearanceForProfileProvider(company.id))
+              ?.profileIcon
+              ?.icon;
           final isSelected = company.id == activeCompany.id;
-          final profileType =
-              company.isExpense ? 'Personal Expense Tracker' : 'Business Ledger';
+          final profileType = company.isExpense
+              ? 'Personal Expense Tracker'
+              : 'Business Ledger';
 
           if (isIos) {
             return Padding(
@@ -493,7 +495,7 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                 child: LiquidGlassCard(
                   borderRadius: 16,
                   borderColor: isSelected
-                      ? CupertinoColors.activeBlue
+                      ? CupertinoTheme.of(context).primaryColor
                       : CupertinoColors.systemGrey4.withValues(alpha: 0.3),
                   onTap: () => _switchWorkspace(company),
                   child: Padding(
@@ -513,9 +515,10 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
-                            profileIcon ?? (company.isExpense
-                                ? CupertinoIcons.money_dollar_circle_fill
-                                : CupertinoIcons.building_2_fill),
+                            profileIcon ??
+                                (company.isExpense
+                                    ? CupertinoIcons.money_dollar_circle_fill
+                                    : CupertinoIcons.building_2_fill),
                             color: isSelected
                                 ? CupertinoColors.white
                                 : CupertinoColors.systemGrey,
@@ -594,9 +597,10 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                     ? Theme.of(context).colorScheme.onPrimary
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 child: Icon(
-                  profileIcon ?? (company.isExpense
-                      ? Icons.account_balance_wallet_rounded
-                      : Icons.business_rounded),
+                  profileIcon ??
+                      (company.isExpense
+                          ? Icons.account_balance_wallet_rounded
+                          : Icons.business_rounded),
                 ),
               ),
               title: Text(

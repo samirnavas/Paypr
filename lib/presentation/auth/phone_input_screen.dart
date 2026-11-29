@@ -4,7 +4,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/colors.dart';
 import '../../core/constants/strings.dart';
 import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -82,7 +81,8 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
           .signInWithGoogle();
       if (!launched && mounted) {
         setState(() {
-          _errorMessage = ref.read(authControllerProvider).error ??
+          _errorMessage =
+              ref.read(authControllerProvider).error ??
               'Google sign in was cancelled or failed.';
           _isBootstrapping = false;
         });
@@ -190,7 +190,10 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _errorMessage = 'Could not request a code. Check your connection and try again.');
+        setState(
+          () => _errorMessage =
+              'Could not request a code. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -207,7 +210,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
   ) {
     final email = authState.confirmationEmail ?? _emailController.text.trim();
     final primaryColor = isIos
-        ? CupertinoColors.activeBlue
+        ? CupertinoTheme.of(context).primaryColor
         : Theme.of(context).colorScheme.primary;
 
     final content = Column(
@@ -237,9 +240,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
         Text(
           'We have sent a verification link to:',
           style: AppTypography.bodyMedium.copyWith(
-            color: isDark
-                ? AppColors.textSecondaryDark
-                : AppColors.textSecondaryLight,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           textAlign: TextAlign.center,
         ),
@@ -268,9 +269,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
         Text(
           'Please open your email and tap the confirmation link to activate your account. Once verified, return here to sign in.',
           style: AppTypography.bodySmall.copyWith(
-            color: isDark
-                ? AppColors.textSecondaryDark
-                : AppColors.textSecondaryLight,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 13,
           ),
           textAlign: TextAlign.center,
@@ -342,7 +341,8 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
     ref.listen(authControllerProvider, (previous, next) {
       final justAuthenticated =
           (previous?.isAuthenticated != true && next.isAuthenticated) ||
-          (previous?.isEmailConfirmationPending == true && next.isAuthenticated);
+          (previous?.isEmailConfirmationPending == true &&
+              next.isAuthenticated);
 
       if (justAuthenticated && mounted) {
         final userId = next.userId;
@@ -565,8 +565,8 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
             const SizedBox(height: 12),
             Text(
               _errorMessage!,
-              style: const TextStyle(
-                color: AppColors.payableRed,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
@@ -688,10 +688,7 @@ class _GoogleGLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(size, size),
-      painter: _GoogleGLogoPainter(),
-    );
+    return CustomPaint(size: Size(size, size), painter: _GoogleGLogoPainter());
   }
 }
 

@@ -27,11 +27,15 @@ class EntryQuickPresetsRow extends StatelessWidget {
 
   Widget _buildQuickPresetChip(BuildContext context, int amount) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final isGave = entryType == EntryType.gave;
-    final effectiveThemeColor = themeColor ??
-        (isGave ? AppColors.payableRed : AppColors.receivableGreen);
+    final effectiveThemeColor =
+        themeColor ??
+        (isGave
+            ? Theme.of(context).colorScheme.adjustment
+            : Theme.of(context).colorScheme.transfer);
 
     if (isIos) {
       return Expanded(
@@ -42,8 +46,12 @@ class EntryQuickPresetsRow extends StatelessWidget {
           },
           child: RealLiquidGlass(
             borderRadius: 22,
-            glassColor: effectiveThemeColor.withValues(alpha: isDark ? 0.18 : 0.1),
-            borderColor: effectiveThemeColor.withValues(alpha: isDark ? 0.35 : 0.25),
+            glassColor: effectiveThemeColor.withValues(
+              alpha: isDark ? 0.18 : 0.1,
+            ),
+            borderColor: effectiveThemeColor.withValues(
+              alpha: isDark ? 0.35 : 0.25,
+            ),
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 3),
               padding: const EdgeInsets.symmetric(vertical: 9),

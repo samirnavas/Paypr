@@ -1,3 +1,4 @@
+import '../../core/constants/colors.dart';
 import 'dart:async';
 
 import '../../core/widgets/app_pull_to_refresh.dart';
@@ -141,9 +142,9 @@ class _ExpenseTransactionsScreenState
   void _applySearch(String? query) {
     final filters = ref.read(transactionFiltersProvider);
     if (filters.textQuery == query) return;
-    ref.read(transactionFiltersProvider.notifier).updateFilters(
-      filters.copyWith(textQuery: query),
-    );
+    ref
+        .read(transactionFiltersProvider.notifier)
+        .updateFilters(filters.copyWith(textQuery: query));
   }
 
   void _clearSearch() {
@@ -318,7 +319,7 @@ class _ExpenseTransactionsScreenState
                   AmountText(
                     amountInCents: totalIncome,
                     currencyCode: currencyCode,
-                    overrideColor: themeColor,
+                    overrideColor: Theme.of(context).colorScheme.income,
                     variant: AmountVariant.medium,
                   ),
                 ],
@@ -368,7 +369,7 @@ class _ExpenseTransactionsScreenState
                   AmountText(
                     amountInCents: totalExpense,
                     currencyCode: currencyCode,
-                    overrideColor: themeColor,
+                    overrideColor: Theme.of(context).colorScheme.expense,
                     variant: AmountVariant.medium,
                   ),
                 ],
@@ -399,7 +400,7 @@ class _ExpenseTransactionsScreenState
                   AmountText(
                     amountInCents: netInCents,
                     currencyCode: currencyCode,
-                    overrideColor: themeColor,
+
                     variant: AmountVariant.medium,
                   ),
                 ],
@@ -414,7 +415,10 @@ class _ExpenseTransactionsScreenState
   @override
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
-    ref.listen(activeCompanyProvider.select((company) => company.id), (_, next) {
+    ref.listen(activeCompanyProvider.select((company) => company.id), (
+      _,
+      next,
+    ) {
       _searchDebounce?.cancel();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ref.read(activeCompanyProvider).id == next) {
@@ -598,14 +602,19 @@ class _ExpenseTransactionsScreenState
               ),
               transactionsAsync.when(
                 data: (results) {
-                  final nextTransaction = results.rows.elementAtOrNull(results.limit);
+                  final nextTransaction = results.rows.elementAtOrNull(
+                    results.limit,
+                  );
                   final transactions = results.rows.take(results.limit);
                   if (transactions.isEmpty) {
                     final currentQuery = filters.textQuery?.trim() ?? '';
                     final showIllustration =
                         modeStrings.isExpense && !hasActiveFilters;
                     final history = showIllustration
-                        ? ref.watch(dashboardTransactionHistoryProvider).asData?.value
+                        ? ref
+                              .watch(dashboardTransactionHistoryProvider)
+                              .asData
+                              ?.value
                         : null;
                     final String description;
                     if (currentQuery.isNotEmpty) {
@@ -662,14 +671,19 @@ class _ExpenseTransactionsScreenState
                   return SliverPadding(
                     padding: const EdgeInsets.fromLTRB(0, 8, 0, 90),
                     sliver: SliverList.builder(
-                      itemCount: days.length + (nextTransaction == null ? 0 : 1),
+                      itemCount:
+                          days.length + (nextTransaction == null ? 0 : 1),
                       itemBuilder: (ctx, dayIndex) {
                         if (dayIndex == days.length) {
                           return Center(
                             child: TextButton(
                               onPressed: transactionsAsync.isLoading
                                   ? null
-                                  : ref.read(transactionListLimitProvider.notifier).loadMore,
+                                  : ref
+                                        .read(
+                                          transactionListLimitProvider.notifier,
+                                        )
+                                        .loadMore,
                               child: const Text('Load more transactions'),
                             ),
                           );
@@ -677,7 +691,8 @@ class _ExpenseTransactionsScreenState
                         final day = days[dayIndex];
                         final dayTxns = day.value;
                         final dayHeader = _formatDayHeader(day.key);
-                        final dayIsPartial = nextTransaction != null &&
+                        final dayIsPartial =
+                            nextTransaction != null &&
                             DateUtils.isSameDay(nextTransaction.date, day.key);
 
                         // Compute day total net
@@ -709,22 +724,27 @@ class _ExpenseTransactionsScreenState
                                     horizontal: 16,
                                     vertical: 10,
                                   ),
-                                  trailing: dayIsPartial ? null : Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: themeColor.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: AmountText(
-                                      amountInCents: dayTotal,
-                                      currencyCode: company.currencyCode,
-                                      variant: AmountVariant.small,
-                                      overrideColor: themeColor,
-                                    ),
-                                  ),
+                                  trailing: dayIsPartial
+                                      ? null
+                                      : Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: themeColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: AmountText(
+                                            amountInCents: dayTotal,
+                                            currencyCode: company.currencyCode,
+                                            variant: AmountVariant.small,
+                                          ),
+                                        ),
                                 ),
 
                                 // Day Transaction Rows
@@ -794,7 +814,10 @@ class _ExpenseTransactionsScreenState
                                               : -txn.totalAmountInCents),
                                     currencyCode: company.currencyCode,
                                     variant: AmountVariant.medium,
-                                    overrideColor: themeColor,
+                                    showSign: !isTransfer,
+                                    overrideColor: isTransfer
+                                        ? Theme.of(context).colorScheme.transfer
+                                        : null,
                                   );
 
                                   return Dismissible(
@@ -893,8 +916,7 @@ class _ExpenseTransactionsScreenState
     if (isStandalone) {
       return AdaptiveScaffold(
         title: modeStrings.transactionsTab,
-        floatingActionButton:
-            isIos || !ref.watch(hasListedTransactionsProvider)
+        floatingActionButton: isIos || !ref.watch(hasListedTransactionsProvider)
             ? null
             : ValueListenableBuilder<bool>(
                 valueListenable: _fabExtended,

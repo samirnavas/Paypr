@@ -253,7 +253,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         }
       } catch (_) {
         if (context.mounted) {
-          showAppFeedback(context, 'Could not create the wallet. Check the details and try again.', isError: true);
+          showAppFeedback(
+            context,
+            'Could not create the wallet. Check the details and try again.',
+            isError: true,
+          );
         }
       }
     }
@@ -391,7 +395,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
       if (mounted) showAppFeedback(context, 'Wallet updated');
     } catch (_) {
       if (mounted) {
-        showAppFeedback(context, 'Could not update the wallet. Check the details and try again.', isError: true);
+        showAppFeedback(
+          context,
+          'Could not update the wallet. Check the details and try again.',
+          isError: true,
+        );
       }
     }
   }
@@ -426,7 +434,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
       );
     } catch (_) {
       if (mounted) {
-        showAppFeedback(context, 'Could not delete the wallet. Try again.', isError: true);
+        showAppFeedback(
+          context,
+          'Could not delete the wallet. Try again.',
+          isError: true,
+        );
       }
     }
   }
@@ -502,7 +514,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         }
       } catch (_) {
         if (context.mounted) {
-          showAppFeedback(context, 'Could not save the category. Check the details and try again.', isError: true);
+          showAppFeedback(
+            context,
+            'Could not save the category. Check the details and try again.',
+            isError: true,
+          );
         }
       } finally {
         saving = false;
@@ -662,9 +678,10 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
   @override
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
-    final profileIcon = ref.watch(
-      workspaceAppearanceForProfileProvider(company.id),
-    )?.profileIcon?.icon;
+    final profileIcon = ref
+        .watch(workspaceAppearanceForProfileProvider(company.id))
+        ?.profileIcon
+        ?.icon;
     final profile = ref.watch(userProfileProvider);
     final walletsAsync = ref.watch(walletsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -998,9 +1015,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
               ),
               const Divider(height: 1),
               AdaptiveListRow(
-                leading: const Icon(
+                leading: Icon(
                   Icons.logout_rounded,
-                  color: AppColors.payableRed,
+                  color: Theme.of(context).colorScheme.expense,
                 ),
                 title: 'Sign Out / Switch Phone',
                 subtitle: 'Log out of current account',
@@ -1251,7 +1268,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         itemCount: 4,
         itemBuilder: (_, index) => const SkeletonListTile(),
       ),
-      error: (e, _) => Center(child: Text('Could not load wallets. Reopen this screen to retry.')),
+      error: (e, _) => Center(
+        child: Text('Could not load wallets. Reopen this screen to retry.'),
+      ),
     );
   }
 
@@ -1715,7 +1734,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         itemCount: 5,
         itemBuilder: (_, index) => const SkeletonListTile(),
       ),
-      error: (e, _) => Center(child: Text('Could not load categories. Reopen this screen to retry.')),
+      error: (e, _) => Center(
+        child: Text('Could not load categories. Reopen this screen to retry.'),
+      ),
     );
   }
 }

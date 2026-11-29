@@ -30,7 +30,9 @@ class ModulesScreen extends ConsumerWidget {
       // Check missing dependencies
       final missing = ModuleCatalog.missingDependencies(module, enabledModules);
       if (missing.isNotEmpty) {
-        final missingLabels = missing.map((m) => ModuleCatalog.labelFor(m)).join(', ');
+        final missingLabels = missing
+            .map((m) => ModuleCatalog.labelFor(m))
+            .join(', ');
 
         final shouldEnableBoth = await showAdaptiveConfirmDialog(
           context: context,
@@ -68,7 +70,9 @@ class ModulesScreen extends ConsumerWidget {
       final dependents = ModuleCatalog.dependentsOf(module);
       final activeDependents = dependents.intersection(enabledModules);
       if (activeDependents.isNotEmpty) {
-        final dependentLabels = activeDependents.map((m) => ModuleCatalog.labelFor(m)).join(', ');
+        final dependentLabels = activeDependents
+            .map((m) => ModuleCatalog.labelFor(m))
+            .join(', ');
 
         await showAdaptiveInfoDialog(
           context: context,
@@ -91,12 +95,9 @@ class ModulesScreen extends ConsumerWidget {
   }
 
   void _showErrorSnackbar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.payableRed,
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _applyPreset({
@@ -113,22 +114,31 @@ class ModulesScreen extends ConsumerWidget {
     try {
       // First enable all desired modules
       for (final mod in defaultModules) {
-        await controller.setModuleEnabled(companyId, mod, true, throwOnError: false);
+        await controller.setModuleEnabled(
+          companyId,
+          mod,
+          true,
+          throwOnError: false,
+        );
       }
       // Then disable any modules not in preset, sorted by dependents first
-      final allAllowed = AppModule.values.where((m) => ModuleCatalog.isModeAllowed(mode, m));
+      final allAllowed = AppModule.values.where(
+        (m) => ModuleCatalog.isModeAllowed(mode, m),
+      );
       for (final mod in allAllowed) {
         if (!defaultModules.contains(mod)) {
-          await controller.setModuleEnabled(companyId, mod, false, throwOnError: false);
+          await controller.setModuleEnabled(
+            companyId,
+            mod,
+            false,
+            throwOnError: false,
+          );
         }
       }
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Applied preset: $presetName'),
-            backgroundColor: AppColors.receivableGreen,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Applied preset: $presetName')));
       }
     } catch (e) {
       if (context.mounted) {
@@ -140,13 +150,17 @@ class ModulesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     final activeCompany = ref.watch(activeCompanyProvider);
 
     if (activeCompany.isLedger) {
-      return const AdaptiveScaffold(title: 'Company modules', body: SizedBox.shrink());
+      return const AdaptiveScaffold(
+        title: 'Company modules',
+        body: SizedBox.shrink(),
+      );
     }
 
     // Filter to only modules allowed by the company's mode
@@ -176,7 +190,10 @@ class ModulesScreen extends ConsumerWidget {
               const SizedBox(height: 24),
 
               // 3. Module List
-              _buildSectionHeader(context, 'AVAILABLE MODULES (${allowedModules.length})'),
+              _buildSectionHeader(
+                context,
+                'AVAILABLE MODULES (${allowedModules.length})',
+              ),
               const SizedBox(height: 8),
               _buildCard(
                 context,
@@ -217,8 +234,10 @@ class ModulesScreen extends ConsumerWidget {
         : 'Full Double-Entry Ledger Mode';
 
     final modeColor = company.mode == CompanyMode.expenseTracker
-        ? (isIos ? CupertinoColors.systemOrange : Colors.orange.shade700)
-        : (isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary);
+        ? Theme.of(context).colorScheme.warning
+        : (isIos
+              ? CupertinoTheme.of(context).primaryColor
+              : Theme.of(context).colorScheme.primary);
 
     final content = Padding(
       padding: const EdgeInsets.all(16),
@@ -232,8 +251,12 @@ class ModulesScreen extends ConsumerWidget {
             ),
             child: Icon(
               company.mode == CompanyMode.expenseTracker
-                  ? (isIos ? CupertinoIcons.chart_pie_fill : Icons.pie_chart_rounded)
-                  : (isIos ? CupertinoIcons.building_2_fill : Icons.business_center_rounded),
+                  ? (isIos
+                        ? CupertinoIcons.chart_pie_fill
+                        : Icons.pie_chart_rounded)
+                  : (isIos
+                        ? CupertinoIcons.building_2_fill
+                        : Icons.business_center_rounded),
               color: modeColor,
               size: 26,
             ),
@@ -281,9 +304,9 @@ class ModulesScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                alpha: isDark ? 0.35 : 0.5,
-              ),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
         ),
       ),
       color: Theme.of(context).colorScheme.surfaceContainer,
@@ -308,7 +331,9 @@ class ModulesScreen extends ConsumerWidget {
               avatar: Icon(
                 isIos ? CupertinoIcons.wand_stars : Icons.auto_fix_high_rounded,
                 size: 16,
-                color: isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary,
+                color: isIos
+                    ? CupertinoTheme.of(context).primaryColor
+                    : Theme.of(context).colorScheme.primary,
               ),
               label: Text(preset),
               shape: const StadiumBorder(),
@@ -337,10 +362,15 @@ class ModulesScreen extends ConsumerWidget {
   }) {
     final meta = ModuleCatalog.metadataFor(module);
     final isEnabled = enabledModules.contains(module);
-    final missingDeps = ModuleCatalog.missingDependencies(module, enabledModules);
+    final missingDeps = ModuleCatalog.missingDependencies(
+      module,
+      enabledModules,
+    );
 
     final Color iconColor = isEnabled
-        ? (isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary)
+        ? (isIos
+              ? CupertinoTheme.of(context).primaryColor
+              : Theme.of(context).colorScheme.primary)
         : (isDark ? Colors.grey.shade400 : Colors.grey.shade600);
 
     return ListTile(
@@ -351,18 +381,11 @@ class ModulesScreen extends ConsumerWidget {
           color: iconColor.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(
-          meta.adaptiveIcon(context),
-          color: iconColor,
-          size: 22,
-        ),
+        child: Icon(meta.adaptiveIcon(context), color: iconColor, size: 22),
       ),
       title: Text(
         meta.label,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 15,
-        ),
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 4),
@@ -374,7 +397,9 @@ class ModulesScreen extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 12,
                 color: isIos
-                    ? (isDark ? CupertinoColors.systemGrey : CupertinoColors.secondaryLabel)
+                    ? (isDark
+                          ? CupertinoColors.systemGrey
+                          : CupertinoColors.secondaryLabel)
                     : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -386,7 +411,7 @@ class ModulesScreen extends ConsumerWidget {
                     isIos ? CupertinoIcons.link : Icons.link_rounded,
                     size: 12,
                     color: missingDeps.isNotEmpty
-                        ? AppColors.payableRed
+                        ? Theme.of(context).colorScheme.expense
                         : (isIos ? CupertinoColors.systemGrey2 : Colors.grey),
                   ),
                   const SizedBox(width: 4),
@@ -397,10 +422,14 @@ class ModulesScreen extends ConsumerWidget {
                           : 'Requires: ${meta.dependencies.map((d) => ModuleCatalog.labelFor(d)).join(', ')}',
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: missingDeps.isNotEmpty ? FontWeight.w600 : FontWeight.normal,
+                        fontWeight: missingDeps.isNotEmpty
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                         color: missingDeps.isNotEmpty
-                            ? AppColors.payableRed
-                            : (isIos ? CupertinoColors.systemGrey2 : Colors.grey.shade600),
+                            ? Theme.of(context).colorScheme.expense
+                            : (isIos
+                                  ? CupertinoColors.systemGrey2
+                                  : Colors.grey.shade600),
                       ),
                     ),
                   ),
@@ -412,7 +441,9 @@ class ModulesScreen extends ConsumerWidget {
       ),
       trailing: Switch.adaptive(
         value: isEnabled,
-        activeTrackColor: isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary,
+        activeTrackColor: isIos
+            ? CupertinoTheme.of(context).primaryColor
+            : Theme.of(context).colorScheme.primary,
         onChanged: (val) => _handleToggle(
           context: context,
           ref: ref,
@@ -450,9 +481,7 @@ class ModulesScreen extends ConsumerWidget {
       return LiquidGlassCard(
         borderRadius: 20,
         padding: EdgeInsets.zero,
-        child: Column(
-          children: children,
-        ),
+        child: Column(children: children),
       );
     }
 
@@ -461,17 +490,15 @@ class ModulesScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                alpha: isDark ? 0.35 : 0.5,
-              ),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
         ),
       ),
       color: Theme.of(context).colorScheme.surfaceContainer,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: Column(
-          children: children,
-        ),
+        child: Column(children: children),
       ),
     );
   }

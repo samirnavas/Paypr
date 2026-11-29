@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../constants/colors.dart';
 import '../constants/typography.dart';
 import '../theme/adaptive_theme.dart';
 import 'adaptive_button.dart';
@@ -86,13 +85,15 @@ class EmptyStateView extends StatelessWidget {
       width: animationSize * 0.65,
       height: animationSize * 0.65,
       decoration: BoxDecoration(
-        color: AppColors.primaryBlue.withValues(alpha: isDark ? 0.15 : 0.08),
+        color: Theme.of(
+          context,
+        ).colorScheme.primary.withValues(alpha: isDark ? 0.15 : 0.08),
         shape: BoxShape.circle,
       ),
       child: Icon(
         fallbackIcon ?? (isIos ? CupertinoIcons.tray : Icons.inbox_rounded),
         size: animationSize * 0.35,
-        color: AppColors.primaryBlue.withValues(alpha: 0.7),
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
       ),
     );
   }

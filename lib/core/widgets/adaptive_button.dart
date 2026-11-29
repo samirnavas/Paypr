@@ -29,43 +29,35 @@ class AdaptiveButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
-
-    Color backgroundColor;
-    Color foregroundColor = Colors.white;
-
-    switch (type) {
-      case AdaptiveButtonType.primary:
-        backgroundColor = isIos ? AppColors.primaryBlue : colorScheme.primary;
-        foregroundColor = isIos ? Colors.white : colorScheme.onPrimary;
-        break;
-      case AdaptiveButtonType.success:
-        backgroundColor = isDark
-            ? const Color(0xFF16A34A)
-            : AppColors.receivableGreen;
-        foregroundColor = Colors.white;
-        break;
-      case AdaptiveButtonType.destructive:
-        backgroundColor = isDark
-            ? const Color(0xFFDC2626)
-            : AppColors.payableRed;
-        foregroundColor = Colors.white;
-        break;
-      case AdaptiveButtonType.secondary:
-        backgroundColor = isIos
-            ? (isDark ? CupertinoColors.systemGrey5 : AppColors.borderLight)
-            : colorScheme.surfaceContainerHighest;
-        foregroundColor = isIos
-            ? (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)
-            : colorScheme.onSurface;
-        break;
-      case AdaptiveButtonType.text:
-        backgroundColor = Colors.transparent;
-        foregroundColor = isIos ? AppColors.primaryBlue : colorScheme.primary;
-        break;
-    }
-
+    final cupertino = CupertinoTheme.of(context);
+    final (backgroundColor, foregroundColor) = switch (type) {
+      AdaptiveButtonType.primary => (
+        isIos ? cupertino.primaryColor : colorScheme.primary,
+        isIos ? cupertino.primaryContrastingColor : colorScheme.onPrimary,
+      ),
+      AdaptiveButtonType.success => (
+        colorScheme.income,
+        colorScheme.onFinancial,
+      ),
+      AdaptiveButtonType.destructive => (
+        colorScheme.expense,
+        colorScheme.onFinancial,
+      ),
+      AdaptiveButtonType.secondary => (
+        isIos
+            ? CupertinoDynamicColor.resolve(
+                CupertinoColors.tertiarySystemFill,
+                context,
+              )
+            : colorScheme.surfaceContainerHighest,
+        colorScheme.onSurface,
+      ),
+      AdaptiveButtonType.text => (
+        Colors.transparent,
+        isIos ? cupertino.primaryColor : colorScheme.primary,
+      ),
+    };
     final effectiveOnPressed = isLoading ? null : onPressed;
     final content = Stack(
       alignment: Alignment.center,
@@ -106,13 +98,16 @@ class AdaptiveButton extends StatelessWidget {
             : CupertinoColors.quaternarySystemFill,
         borderRadius: BorderRadius.circular(14),
         onPressed: effectiveOnPressed,
-        child: DefaultTextStyle(
-          style: TextStyle(
-            color: foregroundColor,
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
+        child: IconTheme.merge(
+          data: IconThemeData(color: foregroundColor),
+          child: DefaultTextStyle(
+            style: TextStyle(
+              color: foregroundColor,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+            child: content,
           ),
-          child: content,
         ),
       );
 

@@ -30,7 +30,9 @@ void showTransactionDetailSheet({
   final method = entry.effectivePaymentMethod;
   final note = LedgerPaymentMethod.strip(entry.note);
   final isGave = entry.type == EntryType.gave;
-  final color = isGave ? AppColors.payableRed : AppColors.receivableGreen;
+  final color = isGave
+      ? Theme.of(context).colorScheme.adjustment
+      : Theme.of(context).colorScheme.transfer;
 
   showModalBottomSheet(
     context: context,
@@ -139,23 +141,23 @@ void showTransactionDetailSheet({
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.payableRed.withValues(
-                                alpha: 0.12,
-                              ),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.expense.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: AppColors.payableRed.withValues(
-                                  alpha: 0.3,
-                                ),
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.expense.withValues(alpha: 0.3),
                                 width: 0.8,
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'VOIDED',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.payableRed,
+                                color: Theme.of(context).colorScheme.expense,
                                 letterSpacing: 0.5,
                               ),
                             ),
@@ -373,20 +375,19 @@ void showTransactionDetailSheet({
                               ? CupertinoIcons.trash
                               : Icons.delete_outline_rounded,
                           size: 18,
-                          color: AppColors.payableRed,
+                          color: Theme.of(context).colorScheme.expense,
                         ),
-                        label: const Text(
+                        label: Text(
                           'Void transaction',
                           style: TextStyle(
-                            color: AppColors.payableRed,
+                            color: Theme.of(context).colorScheme.expense,
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
                           ),
                         ),
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.payableRed.withValues(
-                            alpha: isDark ? 0.2 : 0.12,
-                          ),
+                          backgroundColor: Theme.of(context).colorScheme.expense
+                              .withValues(alpha: isDark ? 0.2 : 0.12),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -403,10 +404,14 @@ void showTransactionDetailSheet({
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.payableRed.withValues(alpha: 0.08),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.expense.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: AppColors.payableRed.withValues(alpha: 0.2),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.expense.withValues(alpha: 0.2),
                     ),
                   ),
                   child: Row(
@@ -417,15 +422,15 @@ void showTransactionDetailSheet({
                             ? CupertinoIcons.info_circle
                             : Icons.info_outline_rounded,
                         size: 16,
-                        color: AppColors.payableRed,
+                        color: Theme.of(context).colorScheme.expense,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'This transaction is voided and archived.',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.payableRed,
+                          color: Theme.of(context).colorScheme.expense,
                         ),
                       ),
                     ],
@@ -514,7 +519,9 @@ void showReceiptImageDialog(BuildContext context, LedgerEntry entry) {
                       fit: BoxFit.cover,
                       errorBuilder: (context, _, _) => Container(
                         height: 180,
-                        color: AppColors.surfaceCardM3,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerLow,
                         child: const Center(
                           child: Text('Receipt Preview (Offline Mock)'),
                         ),
@@ -527,7 +534,9 @@ void showReceiptImageDialog(BuildContext context, LedgerEntry entry) {
                       fit: BoxFit.cover,
                       errorBuilder: (context, _, _) => Container(
                         height: 180,
-                        color: AppColors.surfaceCardM3,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerLow,
                         child: const Center(
                           child: Text('Receipt Preview (Local File)'),
                         ),

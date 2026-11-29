@@ -48,8 +48,9 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
   LedgerPaymentMethod? _paymentMethod;
   LedgerEntryKind? _kind;
 
-  bool _isPayment(Party party) =>
-      _kind == null ? isLedgerPayment(party.type, _entryType) : _kind == LedgerEntryKind.payment;
+  bool _isPayment(Party party) => _kind == null
+      ? isLedgerPayment(party.type, _entryType)
+      : _kind == LedgerEntryKind.payment;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -187,7 +188,10 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
                   ),
                   CupertinoButton(
-                    child: const Text('Done', style: TextStyle(fontWeight: FontWeight.bold)),
+                    child: const Text(
+                      'Done',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     onPressed: () {
                       HapticFeedback.lightImpact();
                       setState(() => _selectedDate = tempPicked);
@@ -257,14 +261,18 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
   int get _amountInCents {
     final parts = _amountString.split('.');
     final whole = int.tryParse(parts.first) ?? 0;
-    final fraction = parts.length == 1 ? 0 : int.parse(parts.last.padRight(2, '0'));
+    final fraction = parts.length == 1
+        ? 0
+        : int.parse(parts.last.padRight(2, '0'));
     return whole * 100 + fraction;
   }
 
   static String _amountInputFromCents(int cents) {
     final whole = cents ~/ 100;
     final fraction = cents % 100;
-    return fraction == 0 ? '$whole' : '$whole.${fraction.toString().padLeft(2, '0')}';
+    return fraction == 0
+        ? '$whole'
+        : '$whole.${fraction.toString().padLeft(2, '0')}';
   }
 
   final _saveRequestId = const Uuid().v4();
@@ -283,7 +291,9 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
     });
 
     final party = ref.read(partyDetailProvider(widget.partyId)).value;
-    final payment = party != null && _isPayment(party) &&
+    final payment =
+        party != null &&
+        _isPayment(party) &&
         !(widget.entryToEdit?.id.startsWith('entry_init_') ?? false);
     final text = _noteController.text.trim();
     final note = text.isEmpty ? null : text;
@@ -302,7 +312,9 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
         );
         await ref.read(ledgerActionControllerProvider).updateEntry(updated);
       } else {
-        await ref.read(ledgerActionControllerProvider).addEntry(
+        await ref
+            .read(ledgerActionControllerProvider)
+            .addEntry(
               partyId: widget.partyId,
               requestId: _saveRequestId,
               amountInCents: amountCents,
@@ -318,7 +330,8 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Could not save this entry. Check your details and try again.';
+          _errorMessage =
+              'Could not save this entry. Check your details and try again.';
           _isSubmitting = false;
         });
       }
@@ -332,21 +345,25 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
     required ValueChanged<T?> onChanged,
   }) {
     final label = Text('$title: ${options[selected]}');
-    final VoidCallback? open = _isSubmitting ? null : () async {
-      final choice = await showAdaptivePicker<({T? value})>(
-        context: context,
-        title: title,
-        selectedValue: (value: selected),
-        items: [
-          for (final option in options.entries)
-            AdaptivePickerItem<({T? value})>(
-              value: (value: option.key),
-              label: option.value,
-            ),
-        ],
-      );
-      if (mounted && choice != null) setState(() => onChanged(choice.value));
-    };
+    final VoidCallback? open = _isSubmitting
+        ? null
+        : () async {
+            final choice = await showAdaptivePicker<({T? value})>(
+              context: context,
+              title: title,
+              selectedValue: (value: selected),
+              items: [
+                for (final option in options.entries)
+                  AdaptivePickerItem<({T? value})>(
+                    value: (value: option.key),
+                    label: option.value,
+                  ),
+              ],
+            );
+            if (mounted && choice != null) {
+              setState(() => onChanged(choice.value));
+            }
+          };
     if (AdaptiveThemeHelper.isIos(context)) {
       return CupertinoButton(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -363,19 +380,21 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
     final opening = widget.entryToEdit?.id.startsWith('entry_init_') ?? false;
     final payment = party != null && _isPayment(party) && !opening;
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final isGave = _entryType == EntryType.gave;
-    final themeColor =
-        isGave ? AppColors.payableRed : AppColors.receivableGreen;
+    final themeColor = isGave
+        ? Theme.of(context).colorScheme.adjustment
+        : Theme.of(context).colorScheme.transfer;
 
     final containerColor = isIos
         ? (isDark
-            ? CupertinoColors.systemGroupedBackground.darkColor
-            : CupertinoColors.systemGroupedBackground)
+              ? CupertinoColors.systemGroupedBackground.darkColor
+              : CupertinoColors.systemGroupedBackground)
         : (isDark
-            ? const Color(0xFF141414)
-            : Theme.of(context).colorScheme.surfaceContainerHighest);
+              ? const Color(0xFF141414)
+              : Theme.of(context).colorScheme.surfaceContainerHighest);
 
     return PopScope(
       canPop: _isClean,
@@ -403,11 +422,14 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
               return Container(
                 decoration: BoxDecoration(
                   color: containerColor,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28.0)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28.0),
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
+                      color: Colors.black.withValues(
+                        alpha: isDark ? 0.35 : 0.15,
+                      ),
                       blurRadius: 18,
                       offset: const Offset(0, -4),
                     ),
@@ -457,7 +479,8 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
                           selected: _kind,
                           options: {
                             null: isLedgerPayment(party.type, _entryType)
-                                ? 'Payment (default)' : 'Credit (default)',
+                                ? 'Payment (default)'
+                                : 'Credit (default)',
                             LedgerEntryKind.credit: 'Credit or adjustment',
                             LedgerEntryKind.payment: 'Payment or refund',
                           },
@@ -525,10 +548,13 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
                           children: [
                             Icon(
                               isGave
-                                  ? (isIos ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded)
-                                  : (isIos ? CupertinoIcons.arrow_down : Icons.arrow_downward_rounded),
+                                  ? (isIos
+                                        ? CupertinoIcons.arrow_up
+                                        : Icons.arrow_upward_rounded)
+                                  : (isIos
+                                        ? CupertinoIcons.arrow_down
+                                        : Icons.arrow_downward_rounded),
                               size: 20,
-                              color: Colors.white,
                             ),
                             const SizedBox(width: 8),
                             Text(
@@ -538,7 +564,6 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white,
                               ),
                             ),
                           ],

@@ -20,17 +20,19 @@ class TransactionTypeSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     final containerColor = isIos
-        ? (isDark ? AppColors.borderDark : CupertinoColors.systemGrey5)
-        : Theme.of(context)
-            .colorScheme
-            .surfaceContainerHighest
-            .withValues(alpha: 0.5);
+        ? (isDark
+              ? Theme.of(context).colorScheme.outlineVariant
+              : CupertinoColors.systemGrey5)
+        : Theme.of(
+            context,
+          ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
 
-    final primaryColor = Theme.of(context).colorScheme.primary;
+    final colors = Theme.of(context).colorScheme;
 
     return Container(
       decoration: BoxDecoration(
@@ -44,22 +46,26 @@ class TransactionTypeSwitcher extends StatelessWidget {
             context: context,
             type: VoucherType.expense,
             label: 'Expense',
-            color: primaryColor,
+            color: colors.expense,
             icon: isIos ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
           ),
           _buildItem(
             context: context,
             type: VoucherType.income,
             label: 'Income',
-            color: primaryColor,
-            icon: isIos ? CupertinoIcons.arrow_down : Icons.arrow_downward_rounded,
+            color: colors.income,
+            icon: isIos
+                ? CupertinoIcons.arrow_down
+                : Icons.arrow_downward_rounded,
           ),
           _buildItem(
             context: context,
             type: VoucherType.transfer,
             label: 'Transfer',
-            color: primaryColor,
-            icon: isIos ? CupertinoIcons.arrow_right_arrow_left : Icons.swap_horiz_rounded,
+            color: colors.transfer,
+            icon: isIos
+                ? CupertinoIcons.arrow_right_arrow_left
+                : Icons.swap_horiz_rounded,
           ),
         ],
       ),
@@ -108,7 +114,7 @@ class TransactionTypeSwitcher extends StatelessWidget {
                   icon,
                   size: 14,
                   color: isSelected
-                      ? Colors.white
+                      ? Theme.of(context).colorScheme.onFinancial
                       : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 4),
@@ -120,7 +126,7 @@ class TransactionTypeSwitcher extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: isSelected
-                          ? Colors.white
+                          ? Theme.of(context).colorScheme.onFinancial
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -133,4 +139,3 @@ class TransactionTypeSwitcher extends StatelessWidget {
     );
   }
 }
-

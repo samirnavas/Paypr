@@ -72,7 +72,7 @@ class DynamicColorNotifier extends Notifier<bool> {
 
   @override
   bool build() =>
-      ref.watch(sharedPreferencesProvider)?.getBool(preferenceKey) ?? true;
+      ref.watch(sharedPreferencesProvider)?.getBool(preferenceKey) ?? false;
 
   Future<void> setEnabled(bool enabled) async {
     state = enabled;
@@ -89,3 +89,14 @@ class DynamicColorNotifier extends Notifier<bool> {
 
 final dynamicColorEnabledProvider =
     NotifierProvider<DynamicColorNotifier, bool>(DynamicColorNotifier.new);
+
+/// A pair is available only after the platform supplies a usable palette.
+final deviceColorSchemesProvider =
+    Provider<({ColorScheme light, ColorScheme dark})?>((ref) => null);
+
+final effectiveDeviceColorSchemesProvider =
+    Provider<({ColorScheme light, ColorScheme dark})?>((ref) {
+      return ref.watch(dynamicColorEnabledProvider)
+          ? ref.watch(deviceColorSchemesProvider)
+          : null;
+    });

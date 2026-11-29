@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
-import '../../core/constants/colors.dart';
 import '../../core/services/widget_entry_service.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
@@ -40,31 +39,30 @@ import 'help_screen.dart';
 import 'modules_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
-
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final themeMode = ref.watch(appThemeModeProvider);
     final activeCompany = ref.watch(activeCompanyProvider);
-    final profileIcon = ref.watch(
-      workspaceAppearanceForProfileProvider(activeCompany.id),
-    )?.profileIcon?.icon;
+    final profileIcon = ref
+        .watch(workspaceAppearanceForProfileProvider(activeCompany.id))
+        ?.profileIcon
+        ?.icon;
     final isExpense = activeCompany.mode == CompanyMode.expenseTracker;
     final profile = ref.watch(userProfileProvider);
     final profileName = profile.name.trim();
-    final profileSubtitle = [
-      profile.phoneNumber.trim(),
-      profile.email.trim(),
-    ].firstWhere(
-      (value) => value.isNotEmpty,
-      orElse: () => isExpense
-          ? 'Personal details, wallets and categories'
-          : 'Personal details',
-    );
+    final profileSubtitle = [profile.phoneNumber.trim(), profile.email.trim()]
+        .firstWhere(
+          (value) => value.isNotEmpty,
+          orElse: () => isExpense
+              ? 'Personal details, wallets and categories'
+              : 'Personal details',
+        );
     final syncStatus = ref.watch(workspaceSyncStatusProvider);
     final isSyncing = syncStatus == SyncStatus.syncing;
     final showWidgetSettings = !kIsWeb && Platform.isAndroid;
@@ -78,21 +76,27 @@ class SettingsScreen extends ConsumerWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 700),
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            children: [
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              children: [
                 if (kDebugMode) ...[
                   _buildSectionHeader(context, 'DEVELOPMENT'),
                   const SizedBox(height: 8),
-                  _buildCard(context, isDark, isIos, children: [
-                    SwitchListTile(
-                      title: const Text('Allow Ledger creation'),
-                      value: ref.watch(ledgerCreationEnabledProvider),
-                      onChanged: ref.read(ledgerCreationEnabledProvider.notifier)
-                          .setEnabled,
-                    ),
-                  ]),
+                  _buildCard(
+                    context,
+                    isDark,
+                    isIos,
+                    children: [
+                      SwitchListTile(
+                        title: const Text('Allow Ledger creation'),
+                        value: ref.watch(ledgerCreationEnabledProvider),
+                        onChanged: ref
+                            .read(ledgerCreationEnabledProvider.notifier)
+                            .setEnabled,
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 24),
                 ],
                 // 1. APPEARANCE & THEME
@@ -115,21 +119,27 @@ class SettingsScreen extends ConsumerWidget {
                           'Show a keypad on the Expense widget. Turn off to open Quick Add in the app.',
                         ),
                         value: widgetKeypad ?? false,
-                        onChanged: widgetKeypad == null ? null : (enabled) async {
-                          try {
-                            await HomeWidget.saveWidgetData(
-                              WidgetEntryService.enabledKey,
-                              enabled,
-                            );
-                            ref.invalidate(widgetKeypadEnabledProvider);
-                            await WidgetEntryService.refresh();
-                          } catch (_) {
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Could not update widget settings')),
-                            );
-                          }
-                        },
+                        onChanged: widgetKeypad == null
+                            ? null
+                            : (enabled) async {
+                                try {
+                                  await HomeWidget.saveWidgetData(
+                                    WidgetEntryService.enabledKey,
+                                    enabled,
+                                  );
+                                  ref.invalidate(widgetKeypadEnabledProvider);
+                                  await WidgetEntryService.refresh();
+                                } catch (_) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Could not update widget settings',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
                       ),
                     ],
                   ),
@@ -150,23 +160,32 @@ class SettingsScreen extends ConsumerWidget {
                   isIos,
                   children: [
                     ListTile(
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       leading: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: (isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary).withValues(alpha: 0.12),
+                          color:
+                              (isIos
+                                      ? CupertinoTheme.of(context).primaryColor
+                                      : Theme.of(context).colorScheme.primary)
+                                  .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          profileIcon ?? (isExpense
-                              ? (isIos
-                                  ? CupertinoIcons.creditcard
-                                  : Icons.account_balance_wallet_outlined)
-                              : (isIos
-                                  ? CupertinoIcons.building_2_fill
-                                  : Icons.corporate_fare_rounded)),
-                          color: isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary,
+                          profileIcon ??
+                              (isExpense
+                                  ? (isIos
+                                        ? CupertinoIcons.creditcard
+                                        : Icons.account_balance_wallet_outlined)
+                                  : (isIos
+                                        ? CupertinoIcons.building_2_fill
+                                        : Icons.corporate_fare_rounded)),
+                          color: isIos
+                              ? CupertinoTheme.of(context).primaryColor
+                              : Theme.of(context).colorScheme.primary,
                           size: 22,
                         ),
                       ),
@@ -181,9 +200,7 @@ class SettingsScreen extends ConsumerWidget {
                         isExpense ? 'Personal expenses' : 'Business ledger',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       trailing: TextButton.icon(
@@ -192,7 +209,9 @@ class SettingsScreen extends ConsumerWidget {
                           CompanySwitcherSheet.show(context);
                         },
                         icon: Icon(
-                          isIos ? CupertinoIcons.arrow_2_circlepath : Icons.swap_horiz_rounded,
+                          isIos
+                              ? CupertinoIcons.arrow_2_circlepath
+                              : Icons.swap_horiz_rounded,
                           size: 18,
                         ),
                         label: const Text('Switch'),
@@ -202,24 +221,34 @@ class SettingsScreen extends ConsumerWidget {
                     _buildInfoLink(
                       context,
                       isIos: isIos,
-                      icon: isIos ? CupertinoIcons.money_dollar_circle : Icons.currency_exchange,
+                      icon: isIos
+                          ? CupertinoIcons.money_dollar_circle
+                          : Icons.currency_exchange,
                       title: 'Workspace currency',
                       subtitle: activeCompany.currencyCode,
                       onTap: () => showEditProfileSheet(context, activeCompany),
                     ),
                     const Divider(height: 1),
                     ListTile(
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       leading: CircleAvatar(
                         radius: 20,
-                        backgroundColor: (isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary).withValues(alpha: 0.15),
+                        backgroundColor:
+                            (isIos
+                                    ? CupertinoTheme.of(context).primaryColor
+                                    : Theme.of(context).colorScheme.primary)
+                                .withValues(alpha: 0.15),
                         child: Text(
                           profileName.isNotEmpty
                               ? profileName.characters.first.toUpperCase()
                               : 'U',
                           style: TextStyle(
-                            color: isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary,
+                            color: isIos
+                                ? CupertinoTheme.of(context).primaryColor
+                                : Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),
@@ -236,22 +265,27 @@ class SettingsScreen extends ConsumerWidget {
                         profileSubtitle,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       trailing: Icon(
-                        isIos ? CupertinoIcons.chevron_forward : Icons.chevron_right_rounded,
+                        isIos
+                            ? CupertinoIcons.chevron_forward
+                            : Icons.chevron_right_rounded,
                         size: isIos ? 14 : 20,
-                        color: isIos ? CupertinoColors.tertiaryLabel : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        color: isIos
+                            ? CupertinoColors.tertiaryLabel
+                            : Theme.of(context).colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.6),
                       ),
                       onTap: () {
                         HapticFeedback.lightImpact();
                         Navigator.of(context).push(
                           createAdaptivePageRoute(
                             builder: (_) => isExpense
-                                ? const ExpenseAccountsScreen(isStandalone: true)
+                                ? const ExpenseAccountsScreen(
+                                    isStandalone: true,
+                                  )
                                 : const ProfileScreen(isStandalone: true),
                           ),
                         );
@@ -260,19 +294,29 @@ class SettingsScreen extends ConsumerWidget {
                     const Divider(height: 1),
                     if (isExpense)
                       ListTile(
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
                         leading: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: (isIos ? CupertinoColors.systemIndigo : Theme.of(context).colorScheme.tertiary).withValues(alpha: 0.12),
+                            color:
+                                (isIos
+                                        ? CupertinoColors.systemIndigo
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.tertiary)
+                                    .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             isIos
                                 ? CupertinoIcons.square_grid_2x2_fill
                                 : Icons.extension_rounded,
-                            color: isIos ? CupertinoColors.systemIndigo : Theme.of(context).colorScheme.tertiary,
+                            color: isIos
+                                ? CupertinoColors.systemIndigo
+                                : Theme.of(context).colorScheme.tertiary,
                             size: 22,
                           ),
                         ),
@@ -287,15 +331,20 @@ class SettingsScreen extends ConsumerWidget {
                           'Configure ${activeCompany.enabledModules.length} enabled modules & presets',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         trailing: Icon(
-                          isIos ? CupertinoIcons.chevron_forward : Icons.chevron_right_rounded,
+                          isIos
+                              ? CupertinoIcons.chevron_forward
+                              : Icons.chevron_right_rounded,
                           size: isIos ? 14 : 20,
-                          color: isIos ? CupertinoColors.tertiaryLabel : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                          color: isIos
+                              ? CupertinoColors.tertiaryLabel
+                              : Theme.of(context).colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.6),
                         ),
                         onTap: () {
                           HapticFeedback.lightImpact();
@@ -309,7 +358,6 @@ class SettingsScreen extends ConsumerWidget {
                   ],
                 ),
 
-
                 const SizedBox(height: 24),
 
                 // 3. CLOUD SYNC & BACKUP
@@ -321,19 +369,27 @@ class SettingsScreen extends ConsumerWidget {
                   isIos,
                   children: [
                     ListTile(
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       leading: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: (isIos ? CupertinoColors.systemTeal : Theme.of(context).colorScheme.secondary).withValues(alpha: 0.12),
+                          color:
+                              (isIos
+                                      ? CupertinoColors.systemTeal
+                                      : Theme.of(context).colorScheme.secondary)
+                                  .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
                           isIos
                               ? CupertinoIcons.cloud_upload_fill
                               : Icons.cloud_sync_rounded,
-                          color: isIos ? CupertinoColors.systemTeal : Theme.of(context).colorScheme.secondary,
+                          color: isIos
+                              ? CupertinoColors.systemTeal
+                              : Theme.of(context).colorScheme.secondary,
                           size: 22,
                         ),
                       ),
@@ -350,15 +406,18 @@ class SettingsScreen extends ConsumerWidget {
                             : 'On-device records and cloud sync settings',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       trailing: Icon(
-                        isIos ? CupertinoIcons.chevron_forward : Icons.chevron_right_rounded,
+                        isIos
+                            ? CupertinoIcons.chevron_forward
+                            : Icons.chevron_right_rounded,
                         size: isIos ? 14 : 20,
-                        color: isIos ? CupertinoColors.tertiaryLabel : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        color: isIos
+                            ? CupertinoColors.tertiaryLabel
+                            : Theme.of(context).colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.6),
                       ),
                       onTap: () {
                         HapticFeedback.lightImpact();
@@ -369,17 +428,24 @@ class SettingsScreen extends ConsumerWidget {
                     _buildInfoLink(
                       context,
                       isIos: isIos,
-                      icon: isIos ? CupertinoIcons.square_arrow_up : Icons.ios_share,
+                      icon: isIos
+                          ? CupertinoIcons.square_arrow_up
+                          : Icons.ios_share,
                       title: 'Export data',
                       subtitle: isExpense
                           ? 'Share this month’s transactions as CSV or PDF'
                           : 'Open financial reports and export options',
                       onTap: () {
                         if (isExpense) {
-                          ExpenseReportsScreen.showExportSheet(context: context, ref: ref);
+                          ExpenseReportsScreen.showExportSheet(
+                            context: context,
+                            ref: ref,
+                          );
                         } else {
                           Navigator.of(context).push(
-                            createAdaptivePageRoute(builder: (_) => const ReportingHubScreen()),
+                            createAdaptivePageRoute(
+                              builder: (_) => const ReportingHubScreen(),
+                            ),
                           );
                         }
                       },
@@ -396,19 +462,29 @@ class SettingsScreen extends ConsumerWidget {
                     isIos,
                     children: [
                       ListTile(
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
                         leading: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: (isIos ? CupertinoColors.systemPurple : Theme.of(context).colorScheme.tertiary).withValues(alpha: 0.12),
+                            color:
+                                (isIos
+                                        ? CupertinoColors.systemPurple
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.tertiary)
+                                    .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             isIos
                                 ? CupertinoIcons.doc_text_search
                                 : Icons.manage_search_rounded,
-                            color: isIos ? CupertinoColors.systemPurple : Theme.of(context).colorScheme.tertiary,
+                            color: isIos
+                                ? CupertinoColors.systemPurple
+                                : Theme.of(context).colorScheme.tertiary,
                             size: 22,
                           ),
                         ),
@@ -423,13 +499,22 @@ class SettingsScreen extends ConsumerWidget {
                           'Review recorded changes to this ledger',
                           style: TextStyle(
                             fontSize: 12,
-                            color: isIos ? CupertinoColors.secondaryLabel : Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: isIos
+                                ? CupertinoColors.secondaryLabel
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         trailing: Icon(
-                          isIos ? CupertinoIcons.chevron_forward : Icons.chevron_right_rounded,
+                          isIos
+                              ? CupertinoIcons.chevron_forward
+                              : Icons.chevron_right_rounded,
                           size: isIos ? 14 : 20,
-                          color: isIos ? CupertinoColors.tertiaryLabel : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                          color: isIos
+                              ? CupertinoColors.tertiaryLabel
+                              : Theme.of(context).colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.6),
                         ),
                         onTap: () {
                           HapticFeedback.lightImpact();
@@ -477,7 +562,9 @@ class SettingsScreen extends ConsumerWidget {
                       title: 'About',
                       subtitle: 'App version and open-source licenses',
                       onTap: () => Navigator.of(context).push(
-                        createAdaptivePageRoute(builder: (_) => const AboutScreen()),
+                        createAdaptivePageRoute(
+                          builder: (_) => const AboutScreen(),
+                        ),
                       ),
                     ),
                   ],
@@ -574,9 +661,12 @@ class SettingsScreen extends ConsumerWidget {
         }
 
         return AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.business_rounded, color: AppColors.primaryBlue),
+              Icon(
+                Icons.business_rounded,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               SizedBox(width: 8),
               Text('Business Ledger Workspace'),
             ],
@@ -600,7 +690,8 @@ class SettingsScreen extends ConsumerWidget {
 
     if (result == true && context.mounted) {
       final authState = ref.read(authControllerProvider);
-      final userId = authState.userId ?? ref.read(authRepositoryProvider).currentUserId;
+      final userId =
+          authState.userId ?? ref.read(authRepositoryProvider).currentUserId;
       if (userId != null && userId.isNotEmpty) {
         Navigator.of(context).push(
           createAdaptivePageRoute(
@@ -650,17 +741,15 @@ class SettingsScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                alpha: isDark ? 0.35 : 0.5,
-              ),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
         ),
       ),
       color: Theme.of(context).colorScheme.surfaceContainer,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: Column(
-          children: children,
-        ),
+        child: Column(children: children),
       ),
     );
   }
@@ -673,6 +762,7 @@ class SettingsScreen extends ConsumerWidget {
     bool isIos,
   ) {
     final dynamicColorEnabled = ref.watch(dynamicColorEnabledProvider);
+    final deviceColorsAvailable = ref.watch(deviceColorSchemesProvider) != null;
     final cardBody = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -682,18 +772,28 @@ class SettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: isIos
-                    ? CupertinoColors.activeBlue.withValues(alpha: 0.15)
-                    : Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                    ? CupertinoTheme.of(
+                        context,
+                      ).primaryColor.withValues(alpha: 0.15)
+                    : Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
                 currentMode == ThemeMode.dark
-                    ? (isIos ? CupertinoIcons.moon_fill : Icons.dark_mode_rounded)
+                    ? (isIos
+                          ? CupertinoIcons.moon_fill
+                          : Icons.dark_mode_rounded)
                     : (currentMode == ThemeMode.light
-                        ? (isIos ? CupertinoIcons.sun_max_fill : Icons.light_mode_rounded)
-                        : (isIos ? CupertinoIcons.device_phone_portrait : Icons.brightness_auto_rounded)),
+                          ? (isIos
+                                ? CupertinoIcons.sun_max_fill
+                                : Icons.light_mode_rounded)
+                          : (isIos
+                                ? CupertinoIcons.device_phone_portrait
+                                : Icons.brightness_auto_rounded)),
                 color: isIos
-                    ? CupertinoColors.activeBlue
+                    ? CupertinoTheme.of(context).primaryColor
                     : Theme.of(context).colorScheme.primary,
                 size: 22,
               ),
@@ -705,17 +805,16 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   const Text(
                     'Color Theme',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                   Text(
                     _getThemeDescription(currentMode),
                     style: TextStyle(
                       fontSize: 12,
                       color: isIos
-                          ? (isDark ? CupertinoColors.systemGrey : CupertinoColors.secondaryLabel)
+                          ? (isDark
+                                ? CupertinoColors.systemGrey
+                                : CupertinoColors.secondaryLabel)
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -726,15 +825,14 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
 
-        if (!isIos) ...[
+        if (deviceColorsAvailable) ...[
           AdaptiveSwitch(
             key: const Key('dynamic_color_switch'),
-            label: 'Dynamic colors',
-            subtitle: dynamicColorEnabled
-                ? 'Use system colors when available'
-                : 'Use the default app colors',
+            label: 'Use device colors',
             value: dynamicColorEnabled,
-            onChanged: (enabled) => ref.read(dynamicColorEnabledProvider.notifier).setEnabled(enabled),
+            onChanged: (enabled) => ref
+                .read(dynamicColorEnabledProvider.notifier)
+                .setEnabled(enabled),
           ),
           const SizedBox(height: 16),
         ],
@@ -743,17 +841,19 @@ class SettingsScreen extends ConsumerWidget {
         if (isIos)
           _buildIosSegmentedControl(context, ref, currentMode, isDark)
         else
-          _buildM3ExpressiveMorphingButtonGroup(context, ref, currentMode, isDark),
+          _buildM3ExpressiveMorphingButtonGroup(
+            context,
+            ref,
+            currentMode,
+            isDark,
+          ),
       ],
     );
 
     if (isIos) {
       return LiquidGlassCard(
         borderRadius: 20,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: cardBody,
-        ),
+        child: Padding(padding: const EdgeInsets.all(16), child: cardBody),
       );
     }
 
@@ -762,16 +862,13 @@ class SettingsScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                alpha: isDark ? 0.35 : 0.5,
-              ),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
         ),
       ),
       color: Theme.of(context).colorScheme.surfaceContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: cardBody,
-      ),
+      child: Padding(padding: const EdgeInsets.all(16), child: cardBody),
     );
   }
 
@@ -788,9 +885,7 @@ class SettingsScreen extends ConsumerWidget {
         backgroundColor: isDark
             ? CupertinoColors.systemGrey6.darkColor
             : CupertinoColors.systemGrey5,
-        thumbColor: isDark
-            ? const Color(0xFF334155)
-            : CupertinoColors.white,
+        thumbColor: Theme.of(context).colorScheme.surfaceContainerHigh,
         children: {
           ThemeMode.light: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
@@ -801,7 +896,7 @@ class SettingsScreen extends ConsumerWidget {
                   CupertinoIcons.sun_max_fill,
                   size: 16,
                   color: currentMode == ThemeMode.light
-                      ? (isDark ? CupertinoColors.white : CupertinoColors.activeBlue)
+                      ? CupertinoTheme.of(context).primaryColor
                       : CupertinoColors.secondaryLabel,
                 ),
                 const SizedBox(width: 6),
@@ -813,7 +908,7 @@ class SettingsScreen extends ConsumerWidget {
                         ? FontWeight.w700
                         : FontWeight.w500,
                     color: currentMode == ThemeMode.light
-                        ? (isDark ? CupertinoColors.white : CupertinoColors.black)
+                        ? Theme.of(context).colorScheme.onSurface
                         : CupertinoColors.secondaryLabel,
                   ),
                 ),
@@ -829,7 +924,7 @@ class SettingsScreen extends ConsumerWidget {
                   CupertinoIcons.moon_fill,
                   size: 16,
                   color: currentMode == ThemeMode.dark
-                      ? (isDark ? CupertinoColors.white : CupertinoColors.activeBlue)
+                      ? CupertinoTheme.of(context).primaryColor
                       : CupertinoColors.secondaryLabel,
                 ),
                 const SizedBox(width: 6),
@@ -841,7 +936,7 @@ class SettingsScreen extends ConsumerWidget {
                         ? FontWeight.w700
                         : FontWeight.w500,
                     color: currentMode == ThemeMode.dark
-                        ? (isDark ? CupertinoColors.white : CupertinoColors.black)
+                        ? Theme.of(context).colorScheme.onSurface
                         : CupertinoColors.secondaryLabel,
                   ),
                 ),
@@ -857,7 +952,7 @@ class SettingsScreen extends ConsumerWidget {
                   CupertinoIcons.device_phone_portrait,
                   size: 16,
                   color: currentMode == ThemeMode.system
-                      ? (isDark ? CupertinoColors.white : CupertinoColors.activeBlue)
+                      ? CupertinoTheme.of(context).primaryColor
                       : CupertinoColors.secondaryLabel,
                 ),
                 const SizedBox(width: 6),
@@ -869,7 +964,7 @@ class SettingsScreen extends ConsumerWidget {
                         ? FontWeight.w700
                         : FontWeight.w500,
                     color: currentMode == ThemeMode.system
-                        ? (isDark ? CupertinoColors.white : CupertinoColors.black)
+                        ? Theme.of(context).colorScheme.onSurface
                         : CupertinoColors.secondaryLabel,
                   ),
                 ),
@@ -935,8 +1030,8 @@ class SettingsScreen extends ConsumerWidget {
           final containerBg = isSelected
               ? (isDark ? scheme.primary : scheme.onSurface)
               : (isDark
-                  ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
-                  : scheme.secondaryContainer.withValues(alpha: 0.7));
+                    ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
+                    : scheme.secondaryContainer.withValues(alpha: 0.7));
 
           final fgColor = isSelected
               ? (isDark ? scheme.onPrimary : scheme.surface)
@@ -948,7 +1043,9 @@ class SettingsScreen extends ConsumerWidget {
               child: GestureDetector(
                 onTap: () {
                   HapticFeedback.selectionClick();
-                  ref.read(appThemeModeProvider.notifier).setThemeMode(opt.mode);
+                  ref
+                      .read(appThemeModeProvider.notifier)
+                      .setThemeMode(opt.mode);
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
@@ -987,7 +1084,9 @@ class SettingsScreen extends ConsumerWidget {
                         style: TextStyle(
                           fontFamily: theme.textTheme.labelLarge?.fontFamily,
                           fontSize: 13,
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           letterSpacing: isSelected ? 0.1 : 0,
                           color: fgColor,
                         ),
@@ -1008,7 +1107,11 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  BorderRadius _getM3ExpressiveCornerRadius(int index, int total, int selectedIndex) {
+  BorderRadius _getM3ExpressiveCornerRadius(
+    int index,
+    int total,
+    int selectedIndex,
+  ) {
     const double fullRadius = 9999.0;
     const double innerRadius = 4.0;
     const double neighborRadius = 8.0;

@@ -38,9 +38,7 @@ Widget _buildTestApp({
     theme: themeData,
     darkTheme: themeData,
     themeMode: brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
-    home: Scaffold(
-      body: Center(child: child),
-    ),
+    home: Scaffold(body: Center(child: child)),
   );
 }
 
@@ -48,28 +46,33 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('AdaptiveSurfaceCard Tests', () {
-    testWidgets('renders Android surfaceContainer with radius 28 and responds to tap', (tester) async {
-      bool tapped = false;
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.android,
-          child: AdaptiveSurfaceCard(
-            accentColor: Colors.green,
-            onTap: () => tapped = true,
-            child: const Text('Surface Content'),
+    testWidgets(
+      'renders Android surfaceContainer with radius 28 and responds to tap',
+      (tester) async {
+        bool tapped = false;
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.android,
+            child: AdaptiveSurfaceCard(
+              accentColor: Colors.green,
+              onTap: () => tapped = true,
+              child: const Text('Surface Content'),
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Surface Content'), findsOneWidget);
-      expect(find.byType(InkWell), findsOneWidget);
+        expect(find.text('Surface Content'), findsOneWidget);
+        expect(find.byType(InkWell), findsOneWidget);
 
-      await tester.tap(find.text('Surface Content'));
-      await tester.pumpAndSettle();
-      expect(tapped, isTrue);
-    });
+        await tester.tap(find.text('Surface Content'));
+        await tester.pumpAndSettle();
+        expect(tapped, isTrue);
+      },
+    );
 
-    testWidgets('renders iOS LiquidGlassCard with radius 20 and press-fade', (tester) async {
+    testWidgets('renders iOS LiquidGlassCard with radius 20 and press-fade', (
+      tester,
+    ) async {
       bool tapped = false;
       await tester.pumpWidget(
         _buildTestApp(
@@ -92,7 +95,9 @@ void main() {
   });
 
   group('AdaptiveMetricCard Tests', () {
-    testWidgets('renders label, icon chip, amount, and handles taps', (tester) async {
+    testWidgets('renders label, icon chip, amount, and handles taps', (
+      tester,
+    ) async {
       bool tapped = false;
       await tester.pumpWidget(
         _buildTestApp(
@@ -100,7 +105,7 @@ void main() {
           child: AdaptiveMetricCard(
             label: "You'll Get",
             amountInCents: 154000,
-            accentColor: AppColors.receivableGreen,
+            accentColor: FinancialColors.lightIncome,
             icon: const Icon(Icons.arrow_downward),
             amountVariant: AmountVariant.large,
             trailing: const Icon(Icons.chevron_right),
@@ -121,7 +126,9 @@ void main() {
   });
 
   group('AdaptiveSearchField Tests', () {
-    testWidgets('renders Android M3 SearchBar and triggers onChanged/onClear', (tester) async {
+    testWidgets('renders Android M3 SearchBar and triggers onChanged/onClear', (
+      tester,
+    ) async {
       final controller = TextEditingController(text: 'Initial');
       String changed = '';
       bool cleared = false;
@@ -152,7 +159,9 @@ void main() {
       expect(controller.text, equals(''));
     });
 
-    testWidgets('renders iOS LiquidGlassContainer with CupertinoIcons.search', (tester) async {
+    testWidgets('renders iOS LiquidGlassContainer with CupertinoIcons.search', (
+      tester,
+    ) async {
       final controller = TextEditingController();
       String changed = '';
 
@@ -180,46 +189,51 @@ void main() {
   });
 
   group('AdaptiveIconSurfaceButton Tests', () {
-    testWidgets('renders on Android and iOS with active tint and responds to tap', (tester) async {
-      bool androidTapped = false;
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.android,
-          child: AdaptiveIconSurfaceButton(
-            icon: Icons.sort_rounded,
-            isActive: true,
-            onTap: () => androidTapped = true,
+    testWidgets(
+      'renders on Android and iOS with active tint and responds to tap',
+      (tester) async {
+        bool androidTapped = false;
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.android,
+            child: AdaptiveIconSurfaceButton(
+              icon: Icons.sort_rounded,
+              isActive: true,
+              onTap: () => androidTapped = true,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.sort_rounded));
-      await tester.pumpAndSettle();
-      expect(androidTapped, isTrue);
+        expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.sort_rounded));
+        await tester.pumpAndSettle();
+        expect(androidTapped, isTrue);
 
-      bool iosTapped = false;
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.iOS,
-          child: AdaptiveIconSurfaceButton(
-            icon: CupertinoIcons.sort_down,
-            isActive: false,
-            onTap: () => iosTapped = true,
+        bool iosTapped = false;
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.iOS,
+            child: AdaptiveIconSurfaceButton(
+              icon: CupertinoIcons.sort_down,
+              isActive: false,
+              onTap: () => iosTapped = true,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byType(LiquidGlassContainer), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.sort_down), findsOneWidget);
-      await tester.tap(find.byIcon(CupertinoIcons.sort_down));
-      await tester.pumpAndSettle();
-      expect(iosTapped, isTrue);
-    });
+        expect(find.byType(LiquidGlassContainer), findsOneWidget);
+        expect(find.byIcon(CupertinoIcons.sort_down), findsOneWidget);
+        await tester.tap(find.byIcon(CupertinoIcons.sort_down));
+        await tester.pumpAndSettle();
+        expect(iosTapped, isTrue);
+      },
+    );
   });
 
   group('AdaptiveChip and AdaptiveChipRow Tests', () {
-    testWidgets('single-select chip row selects item on both platforms', (tester) async {
+    testWidgets('single-select chip row selects item on both platforms', (
+      tester,
+    ) async {
       int? selected = 1;
 
       await tester.pumpWidget(
@@ -301,7 +315,9 @@ void main() {
   });
 
   group('AdaptiveSwitch and AdaptiveDropdownField Tests', () {
-    testWidgets('AdaptiveSwitch toggles value with label and subtitle', (tester) async {
+    testWidgets('AdaptiveSwitch toggles value with label and subtitle', (
+      tester,
+    ) async {
       bool isChecked = false;
 
       await tester.pumpWidget(
@@ -326,128 +342,142 @@ void main() {
       expect(isChecked, isTrue);
     });
 
-    testWidgets('AdaptiveDropdownField renders selected value and opens picker', (tester) async {
-      String? selectedVal = 'INR';
+    testWidgets(
+      'AdaptiveDropdownField renders selected value and opens picker',
+      (tester) async {
+        String? selectedVal = 'INR';
 
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.android,
-          child: AdaptiveDropdownField<String>(
-            label: 'Currency',
-            value: selectedVal,
-            items: const [
-              AdaptivePickerItem(value: 'INR', label: 'Indian Rupee (INR)'),
-              AdaptivePickerItem(value: 'USD', label: 'US Dollar (USD)'),
-            ],
-            onChanged: (val) => selectedVal = val,
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.android,
+            child: AdaptiveDropdownField<String>(
+              label: 'Currency',
+              value: selectedVal,
+              items: const [
+                AdaptivePickerItem(value: 'INR', label: 'Indian Rupee (INR)'),
+                AdaptivePickerItem(value: 'USD', label: 'US Dollar (USD)'),
+              ],
+              onChanged: (val) => selectedVal = val,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Currency'), findsOneWidget);
-      expect(find.text('Indian Rupee (INR)'), findsOneWidget);
+        expect(find.text('Currency'), findsOneWidget);
+        expect(find.text('Indian Rupee (INR)'), findsOneWidget);
 
-      await tester.tap(find.text('Currency'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Currency'));
+        await tester.pumpAndSettle();
 
-      // Bottom sheet with picker options appears
-      expect(find.text('US Dollar (USD)'), findsOneWidget);
-      await tester.tap(find.text('US Dollar (USD)'));
-      await tester.pumpAndSettle();
+        // Bottom sheet with picker options appears
+        expect(find.text('US Dollar (USD)'), findsOneWidget);
+        await tester.tap(find.text('US Dollar (USD)'));
+        await tester.pumpAndSettle();
 
-      expect(selectedVal, equals('USD'));
-    });
+        expect(selectedVal, equals('USD'));
+      },
+    );
   });
 
   group('AdaptiveDateField Tests', () {
-    testWidgets('AdaptiveDateField renders formatted date and responds to tap', (tester) async {
-      DateTime chosen = DateTime(2026, 9, 23);
+    testWidgets(
+      'AdaptiveDateField renders formatted date and responds to tap',
+      (tester) async {
+        DateTime chosen = DateTime(2026, 9, 23);
 
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.android,
-          child: AdaptiveDateField(
-            label: 'Transaction Date',
-            selectedDate: chosen,
-            onDateSelected: (d) => chosen = d,
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.android,
+            child: AdaptiveDateField(
+              label: 'Transaction Date',
+              selectedDate: chosen,
+              onDateSelected: (d) => chosen = d,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Transaction Date'), findsOneWidget);
-      expect(find.text('23/09/2026'), findsOneWidget);
+        expect(find.text('Transaction Date'), findsOneWidget);
+        expect(find.text('23/09/2026'), findsOneWidget);
 
-      await tester.tap(find.text('Transaction Date'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Transaction Date'));
+        await tester.pumpAndSettle();
 
-      // Android DatePicker dialog appears
-      expect(find.byType(DatePickerDialog), findsOneWidget);
-    });
+        // Android DatePicker dialog appears
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+      },
+    );
   });
 
   group('AdaptiveListRow and AdaptiveSwipeBackgrounds Tests', () {
-    testWidgets('AdaptiveListRow renders title, subtitle, leading initials, and trailing widget', (tester) async {
-      bool tapped = false;
+    testWidgets(
+      'AdaptiveListRow renders title, subtitle, leading initials, and trailing widget',
+      (tester) async {
+        bool tapped = false;
 
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.android,
-          child: AdaptiveListRow(
-            title: 'Apex Industrial Solutions',
-            subtitle: 'Updated 2 hours ago',
-            initials: 'AI',
-            trailing: const Text('₹1,500.00'),
-            onTap: () => tapped = true,
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.android,
+            child: AdaptiveListRow(
+              title: 'Apex Industrial Solutions',
+              subtitle: 'Updated 2 hours ago',
+              initials: 'AI',
+              trailing: const Text('₹1,500.00'),
+              onTap: () => tapped = true,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Apex Industrial Solutions'), findsOneWidget);
-      expect(find.text('Updated 2 hours ago'), findsOneWidget);
-      expect(find.text('AI'), findsOneWidget);
-      expect(find.text('₹1,500.00'), findsOneWidget);
-      expect(find.byType(Divider), findsOneWidget);
+        expect(find.text('Apex Industrial Solutions'), findsOneWidget);
+        expect(find.text('Updated 2 hours ago'), findsOneWidget);
+        expect(find.text('AI'), findsOneWidget);
+        expect(find.text('₹1,500.00'), findsOneWidget);
+        expect(find.byType(Divider), findsOneWidget);
 
-      await tester.tap(find.text('Apex Industrial Solutions'));
-      await tester.pumpAndSettle();
-      expect(tapped, isTrue);
-    });
+        await tester.tap(find.text('Apex Industrial Solutions'));
+        await tester.pumpAndSettle();
+        expect(tapped, isTrue);
+      },
+    );
 
-    testWidgets('AdaptiveSwipeBackgrounds renders edit and delete backgrounds on iOS and Android', (tester) async {
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.iOS,
-          child: Column(
-            children: [
-              Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.edit(ctx)),
-              Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.delete(ctx)),
-            ],
+    testWidgets(
+      'AdaptiveSwipeBackgrounds renders edit and delete backgrounds on iOS and Android',
+      (tester) async {
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.iOS,
+            child: Column(
+              children: [
+                Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.edit(ctx)),
+                Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.delete(ctx)),
+              ],
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Edit'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
+        expect(find.text('Edit'), findsOneWidget);
+        expect(find.text('Delete'), findsOneWidget);
 
-      await tester.pumpWidget(
-        _buildTestApp(
-          platform: TargetPlatform.android,
-          child: Column(
-            children: [
-              Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.edit(ctx)),
-              Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.delete(ctx)),
-            ],
+        await tester.pumpWidget(
+          _buildTestApp(
+            platform: TargetPlatform.android,
+            child: Column(
+              children: [
+                Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.edit(ctx)),
+                Builder(builder: (ctx) => AdaptiveSwipeBackgrounds.delete(ctx)),
+              ],
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Edit'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
-    });
+        expect(find.text('Edit'), findsOneWidget);
+        expect(find.text('Delete'), findsOneWidget);
+      },
+    );
   });
 
   group('AdaptiveSectionHeader Tests', () {
-    testWidgets('renders uppercase on iOS and titleSmall on Android', (tester) async {
+    testWidgets('renders uppercase on iOS and titleSmall on Android', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _buildTestApp(
           platform: TargetPlatform.iOS,
@@ -487,13 +517,16 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
     });
 
-    testWidgets('iOS feedback is non-blocking and replaces previous feedback', (tester) async {
+    testWidgets('iOS feedback is non-blocking and replaces previous feedback', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _buildTestApp(
           platform: TargetPlatform.iOS,
           child: Builder(
             builder: (ctx) => ElevatedButton(
-              onPressed: () => showAppFeedback(ctx, 'Network failure', isError: true),
+              onPressed: () =>
+                  showAppFeedback(ctx, 'Network failure', isError: true),
               child: const Text('Show Error'),
             ),
           ),
@@ -514,18 +547,22 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('Loading button holds its size and blocks taps on $platform', (tester) async {
+    testWidgets('Loading button holds its size and blocks taps on $platform', (
+      tester,
+    ) async {
       var taps = 0;
       const buttonKey = Key('loading_button');
-      Future<void> pumpButton(bool loading) => tester.pumpWidget(_buildTestApp(
-        platform: platform,
-        child: AdaptiveButton(
-          key: buttonKey,
-          isLoading: loading,
-          onPressed: () => taps++,
-          child: const Text('Save transaction'),
+      Future<void> pumpButton(bool loading) => tester.pumpWidget(
+        _buildTestApp(
+          platform: platform,
+          child: AdaptiveButton(
+            key: buttonKey,
+            isLoading: loading,
+            onPressed: () => taps++,
+            child: const Text('Save transaction'),
+          ),
         ),
-      ));
+      );
       await pumpButton(false);
       final idleSize = tester.getSize(find.byKey(buttonKey));
       await pumpButton(true);
@@ -538,57 +575,80 @@ void main() {
     });
   }
 
-  testWidgets('Android segmented control respects reduced motion', (tester) async {
-    await tester.pumpWidget(_buildTestApp(
-      child: MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: AdaptiveSegmentedControl<int>(
-          groupValue: 0,
-          onValueChanged: (_) {},
-          children: const {0: Text('This month'), 1: Text('Last month')},
+  testWidgets('Android segmented control respects reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: AdaptiveSegmentedControl<int>(
+            groupValue: 0,
+            onValueChanged: (_) {},
+            children: const {0: Text('This month'), 1: Text('Last month')},
+          ),
         ),
       ),
-    ));
+    );
     final segments = find.descendant(
       of: find.byType(AdaptiveSegmentedControl<int>),
       matching: find.byType(AnimatedContainer),
     );
     expect(segments, findsNWidgets(2));
-    expect(tester.widgetList<AnimatedContainer>(segments).map((segment) => segment.duration),
-        everyElement(Duration.zero));
+    expect(
+      tester
+          .widgetList<AnimatedContainer>(segments)
+          .map((segment) => segment.duration),
+      everyElement(Duration.zero),
+    );
   });
 
   group('AppColors Semantic Colors Tests', () {
-    testWidgets('returns light and dark semantic colors matching specifications', (tester) async {
-      await tester.pumpWidget(
-        _buildTestApp(
-          brightness: Brightness.light,
-          child: Builder(
-            builder: (ctx) {
-              expect(AppColors.income(ctx), equals(const Color(0xFF16A34A)));
-              expect(AppColors.expense(ctx), equals(const Color(0xFFDC2626)));
-              expect(Theme.of(ctx).colorScheme.income, equals(const Color(0xFF16A34A)));
-              expect(Theme.of(ctx).colorScheme.expense, equals(const Color(0xFFDC2626)));
-              return const SizedBox();
-            },
+    testWidgets(
+      'returns light and dark semantic colors matching specifications',
+      (tester) async {
+        await tester.pumpWidget(
+          _buildTestApp(
+            brightness: Brightness.light,
+            child: Builder(
+              builder: (ctx) {
+                expect(AppColors.income(ctx), equals(const Color(0xFF16A34A)));
+                expect(AppColors.expense(ctx), equals(const Color(0xFFDC2626)));
+                expect(
+                  Theme.of(ctx).colorScheme.income,
+                  equals(const Color(0xFF16A34A)),
+                );
+                expect(
+                  Theme.of(ctx).colorScheme.expense,
+                  equals(const Color(0xFFDC2626)),
+                );
+                return const SizedBox();
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpWidget(
-        _buildTestApp(
-          brightness: Brightness.dark,
-          child: Builder(
-            builder: (ctx) {
-              expect(AppColors.income(ctx), equals(const Color(0xFF4ADE80)));
-              expect(AppColors.expense(ctx), equals(const Color(0xFFF87171)));
-              expect(Theme.of(ctx).colorScheme.income, equals(const Color(0xFF4ADE80)));
-              expect(Theme.of(ctx).colorScheme.expense, equals(const Color(0xFFF87171)));
-              return const SizedBox();
-            },
+        await tester.pumpWidget(
+          _buildTestApp(
+            brightness: Brightness.dark,
+            child: Builder(
+              builder: (ctx) {
+                expect(AppColors.income(ctx), equals(const Color(0xFF4ADE80)));
+                expect(AppColors.expense(ctx), equals(const Color(0xFFF87171)));
+                expect(
+                  Theme.of(ctx).colorScheme.income,
+                  equals(const Color(0xFF4ADE80)),
+                );
+                expect(
+                  Theme.of(ctx).colorScheme.expense,
+                  equals(const Color(0xFFF87171)),
+                );
+                return const SizedBox();
+              },
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   });
 }

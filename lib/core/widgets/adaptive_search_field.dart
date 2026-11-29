@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:real_liquid_glass/real_liquid_glass.dart';
-import '../constants/colors.dart';
 import '../theme/adaptive_theme.dart';
 
 /// Platform-adaptive search input field.
@@ -45,7 +44,9 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
   void didUpdateWidget(covariant AdaptiveSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
-      (oldWidget.controller ?? _internalController)?.removeListener(_onControllerChanged);
+      (oldWidget.controller ?? _internalController)?.removeListener(
+        _onControllerChanged,
+      );
       _effectiveController.addListener(_onControllerChanged);
     }
   }
@@ -86,23 +87,24 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   CupertinoIcons.search,
                   size: 18,
-                  color: AppColors.textMutedLight,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: _effectiveController,
                     focusNode: widget.focusNode,
-                    onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     onChanged: widget.onChanged,
                     decoration: InputDecoration(
                       hintText: widget.hint,
-                      hintStyle: const TextStyle(
+                      hintStyle: TextStyle(
                         fontSize: 14,
-                        color: AppColors.textMutedLight,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -115,10 +117,10 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
                 if (hasText)
                   GestureDetector(
                     onTap: _clearSearch,
-                    child: const Icon(
+                    child: Icon(
                       CupertinoIcons.clear_circled_solid,
                       size: 16,
-                      color: AppColors.textMutedLight,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
               ],
@@ -133,10 +135,9 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
             ),
             side: WidgetStatePropertyAll(
               BorderSide(
-                color: Theme.of(context)
-                    .colorScheme
-                    .outlineVariant
-                    .withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.outlineVariant.withValues(alpha: 0.6),
                 width: 1.0,
               ),
             ),
@@ -144,10 +145,9 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
               RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
                 side: BorderSide(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .outlineVariant
-                      .withValues(alpha: 0.6),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: 0.6),
                   width: 1.0,
                 ),
               ),
@@ -169,10 +169,7 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
             ],
             onChanged: widget.onChanged,
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            constraints: const BoxConstraints(
-              minHeight: 48,
-              maxHeight: 48,
-            ),
+            constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
           );
 
     if (widget.padding != null) {

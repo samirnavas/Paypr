@@ -1,3 +1,4 @@
+import '../../core/constants/colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,11 +96,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
   static Color _getThresholdColor(BuildContext context, double percentUsed) {
     if (percentUsed >= 100.0) {
-      return Theme.of(context).colorScheme.error;
+      return Theme.of(context).colorScheme.expense;
     } else if (percentUsed >= 80.0) {
-      return Theme.of(context).colorScheme.tertiary;
+      return Theme.of(context).colorScheme.warning;
     } else {
-      return Theme.of(context).colorScheme.primary;
+      return Theme.of(context).colorScheme.income;
     }
   }
 
@@ -578,7 +579,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     amountInCents: overall.remainingInCents,
                     currencyCode: company.currencyCode,
                     overrideColor: overall.remainingInCents < 0
-                        ? theme.colorScheme.error
+                        ? theme.colorScheme.expense
                         : theme.colorScheme.primary,
                     variant: AmountVariant.medium,
                   ),

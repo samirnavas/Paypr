@@ -56,16 +56,14 @@ class _SplittingProfileFabState extends State<SplittingProfileFab>
       ),
     );
 
-    _cancelSlideAnimation = Tween<Offset>(
-      begin: const Offset(0.5, 0.0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _splitController,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      ),
-    );
+    _cancelSlideAnimation =
+        Tween<Offset>(begin: const Offset(0.5, 0.0), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _splitController,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
+        );
 
     _gapAnimation = Tween<double>(begin: 0.0, end: 12.0).animate(
       CurvedAnimation(
@@ -102,21 +100,15 @@ class _SplittingProfileFabState extends State<SplittingProfileFab>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     final editBgColor = colorScheme.primaryContainer;
     final editFgColor = colorScheme.onPrimaryContainer;
 
-    final saveBgColor = AppColors.receivableGreen;
-    const saveFgColor = Colors.white;
+    final saveBgColor = colorScheme.income;
+    final saveFgColor = colorScheme.onFinancial;
 
-    final cancelBgColor = isDark
-        ? const Color(0xFF451A1A)
-        : const Color(0xFFFEE2E2);
-    final cancelFgColor = isDark
-        ? const Color(0xFFFCA5A5)
-        : AppColors.payableRed;
-
+    final cancelBgColor = colorScheme.errorContainer;
+    final cancelFgColor = colorScheme.onErrorContainer;
     return AnimatedBuilder(
       animation: _splitController,
       builder: (context, _) {
@@ -143,7 +135,11 @@ class _SplittingProfileFabState extends State<SplittingProfileFab>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.close_rounded, color: cancelFgColor, size: 22),
+                          Icon(
+                            Icons.close_rounded,
+                            color: cancelFgColor,
+                            size: 22,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             'Cancel',
@@ -166,14 +162,19 @@ class _SplittingProfileFabState extends State<SplittingProfileFab>
             // 2. Main Action Button (Morphs between Edit Account & Save Changes)
             _SpringFabButton(
               backgroundColor: mainBg,
-              tooltip: widget.isEditing ? 'Save account changes' : 'Edit account',
+              tooltip: widget.isEditing
+                  ? 'Save account changes'
+                  : 'Edit account',
               onTap: widget.isEditing ? widget.onSave : widget.onEdit,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 transitionBuilder: (child, animation) => FadeTransition(
                   opacity: animation,
                   child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.9, end: 1.0).animate(animation),
+                    scale: Tween<double>(
+                      begin: 0.9,
+                      end: 1.0,
+                    ).animate(animation),
                     child: child,
                   ),
                 ),
@@ -182,7 +183,11 @@ class _SplittingProfileFabState extends State<SplittingProfileFab>
                         key: const ValueKey('save_fab_content'),
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.check_circle_rounded, color: mainFg, size: 22),
+                          Icon(
+                            Icons.check_circle_rounded,
+                            color: mainFg,
+                            size: 22,
+                          ),
                           const SizedBox(width: 10),
                           Text(
                             'Save Changes',

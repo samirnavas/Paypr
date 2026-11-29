@@ -124,31 +124,10 @@ class AdaptiveBottomNav extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // Android Material 3 Expressive NavigationBar
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? Colors.black : null,
-        border: isDark
-            ? Border(
-                top: BorderSide(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withValues(alpha: 0.3),
-                  width: 1,
-                ),
-              )
-            : null,
-      ),
-      child: NavigationBar(
-        backgroundColor: isDark
-            ? Colors.black
-            : Theme.of(context).colorScheme.surfaceContainerHigh,
-        selectedIndex: currentIndex.clamp(0, effectiveDestinations.length - 1),
-        onDestinationSelected: onTap,
-        destinations: effectiveDestinations,
-      ),
+    return NavigationBar(
+      selectedIndex: currentIndex.clamp(0, effectiveDestinations.length - 1),
+      onDestinationSelected: onTap,
+      destinations: effectiveDestinations,
     );
   }
 }

@@ -23,10 +23,7 @@ import '../providers/sync_providers.dart';
 class ProfileScreen extends ConsumerStatefulWidget {
   final bool? isStandalone;
 
-  const ProfileScreen({
-    super.key,
-    this.isStandalone,
-  });
+  const ProfileScreen({super.key, this.isStandalone});
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -34,7 +31,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  
+
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
   late TextEditingController _emailController;
@@ -74,7 +71,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   void _onFieldChanged() {
     final current = ref.read(userProfileProvider);
-    final changed = _nameController.text != current.name ||
+    final changed =
+        _nameController.text != current.name ||
         _phoneController.text != current.phoneNumber ||
         _emailController.text != current.email;
 
@@ -126,7 +124,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         email: _emailController.text.trim(),
       );
 
-      final saved = await ref.read(userProfileProvider.notifier)
+      final saved = await ref
+          .read(userProfileProvider.notifier)
           .saveProfile(updatedProfile);
       if (!mounted) return;
       if (!saved) {
@@ -158,9 +157,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const Flexible(child: Text('Account details saved')),
             ],
           ),
-          backgroundColor: AppColors.receivableGreen,
+          backgroundColor: Theme.of(context).colorScheme.income,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -196,14 +197,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
           title: Row(
             children: [
               Icon(
                 AdaptiveThemeHelper.isIos(context)
                     ? CupertinoIcons.square_arrow_right
                     : Icons.logout_rounded,
-                color: AppColors.payableRed,
+                color: Theme.of(context).colorScheme.error,
               ),
               const SizedBox(width: 10),
               const Text('Logout'),
@@ -217,8 +220,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.payableRed,
-                foregroundColor: Colors.white,
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
               ),
               onPressed: () {
                 Navigator.pop(context);
@@ -271,7 +274,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     });
 
     final route = ModalRoute.of(context);
-    final isStandalone = widget.isStandalone ?? (route != null && !route.isFirst);
+    final isStandalone =
+        widget.isStandalone ?? (route != null && !route.isFirst);
 
     final formContent = Form(
       key: _formKey,
@@ -286,158 +290,181 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              // 1. Header Card with Avatar
-              _buildHeaderCard(context, profile, isIos, isDark),
+                // 1. Header Card with Avatar
+                _buildHeaderCard(context, profile, isIos, isDark),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-              // 2. Personal Information Section
-              _buildSectionHeader(context, 'Personal Information', Icons.person_outline_rounded, isIos),
-              const SizedBox(height: 12),
-              AnimatedCrossFade(
-                duration: const Duration(milliseconds: 320),
-                firstCurve: Curves.easeInOutCubic,
-                secondCurve: Curves.easeInOutCubic,
-                sizeCurve: Curves.easeInOutCubic,
-                crossFadeState: _isEditing ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-                firstChild: _buildReadOnlyCard(context, isIos, [
-                  _buildReadOnlyRow(
-                    context,
-                    'Full Name',
-                    profile.name.isNotEmpty
-                        ? profile.name
-                        : (ref.watch(authControllerProvider).userName ?? ''),
-                    isIos ? CupertinoIcons.person : Icons.person_outline,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildReadOnlyRow(
-                    context,
-                    'Phone Number',
-                    profile.phoneNumber.isNotEmpty
-                        ? profile.phoneNumber
-                        : (ref.watch(authControllerProvider).phoneNumber ?? ''),
-                    isIos ? CupertinoIcons.phone : Icons.phone_outlined,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildReadOnlyRow(
-                    context,
-                    'Email Address',
-                    profile.email.isNotEmpty
-                        ? profile.email
-                        : (ref.watch(authControllerProvider).email ?? ''),
-                    isIos ? CupertinoIcons.mail : Icons.email_outlined,
-                  ),
-                ]),
-                secondChild: Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildInputField(
-                        context,
-                        controller: _nameController,
-                        label: 'Full Name',
-                        icon: isIos ? CupertinoIcons.person : Icons.person_outline,
-                        enabled: _isEditing,
-                        validator: (val) => val == null || val.trim().isEmpty ? 'Name cannot be empty' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      _buildInputField(
-                        context,
-                        controller: _phoneController,
-                        label: 'Phone Number',
-                        icon: isIos ? CupertinoIcons.phone : Icons.phone_outlined,
-                        keyboardType: TextInputType.phone,
-                        enabled: _isEditing,
-                        validator: (val) => val == null || val.trim().isEmpty ? 'Phone number cannot be empty' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      _buildInputField(
-                        context,
-                        controller: _emailController,
-                        label: 'Email Address',
-                        icon: isIos ? CupertinoIcons.mail : Icons.email_outlined,
-                        keyboardType: TextInputType.emailAddress,
-                        enabled: _isEditing,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              if (!isExpense) ...[
+                // 2. Personal Information Section
                 _buildSectionHeader(
                   context,
-                  'Workspace details',
-                  Icons.business_outlined,
+                  'Personal Information',
+                  Icons.person_outline_rounded,
                   isIos,
                 ),
                 const SizedBox(height: 12),
-                _buildActionTile(
-                  context,
-                  title: 'Edit business and bank details',
-                  subtitle: activeCompany.name,
-                  icon: isIos
-                      ? CupertinoIcons.building_2_fill
-                      : Icons.account_balance_outlined,
-                  isIos: isIos,
-                  onTap: () => showEditProfileSheet(context, activeCompany),
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // 5. Logout Section Button inside Profile
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: AppColors.payableRed.withValues(alpha: 0.3),
-                    width: 1.2,
-                  ),
-                ),
-                child: InkWell(
-                  onTap: () => _confirmLogout(context),
-                  borderRadius: BorderRadius.circular(18),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                AnimatedCrossFade(
+                  duration: const Duration(milliseconds: 320),
+                  firstCurve: Curves.easeInOutCubic,
+                  secondCurve: Curves.easeInOutCubic,
+                  sizeCurve: Curves.easeInOutCubic,
+                  crossFadeState: _isEditing
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
+                  firstChild: _buildReadOnlyCard(context, isIos, [
+                    _buildReadOnlyRow(
+                      context,
+                      'Full Name',
+                      profile.name.isNotEmpty
+                          ? profile.name
+                          : (ref.watch(authControllerProvider).userName ?? ''),
+                      isIos ? CupertinoIcons.person : Icons.person_outline,
+                    ),
+                    const SizedBox(height: 16),
+                    _buildReadOnlyRow(
+                      context,
+                      'Phone Number',
+                      profile.phoneNumber.isNotEmpty
+                          ? profile.phoneNumber
+                          : (ref.watch(authControllerProvider).phoneNumber ??
+                                ''),
+                      isIos ? CupertinoIcons.phone : Icons.phone_outlined,
+                    ),
+                    const SizedBox(height: 16),
+                    _buildReadOnlyRow(
+                      context,
+                      'Email Address',
+                      profile.email.isNotEmpty
+                          ? profile.email
+                          : (ref.watch(authControllerProvider).email ?? ''),
+                      isIos ? CupertinoIcons.mail : Icons.email_outlined,
+                    ),
+                  ]),
+                  secondChild: Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          isIos ? CupertinoIcons.square_arrow_right : Icons.logout_rounded,
-                          color: AppColors.payableRed,
-                          size: 20,
+                        _buildInputField(
+                          context,
+                          controller: _nameController,
+                          label: 'Full Name',
+                          icon: isIos
+                              ? CupertinoIcons.person
+                              : Icons.person_outline,
+                          enabled: _isEditing,
+                          validator: (val) => val == null || val.trim().isEmpty
+                              ? 'Name cannot be empty'
+                              : null,
                         ),
-                        const SizedBox(width: 10),
-                        const Text(
-                          'Logout from Account',
-                          style: TextStyle(
-                            color: AppColors.payableRed,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        const SizedBox(height: 14),
+                        _buildInputField(
+                          context,
+                          controller: _phoneController,
+                          label: 'Phone Number',
+                          icon: isIos
+                              ? CupertinoIcons.phone
+                              : Icons.phone_outlined,
+                          keyboardType: TextInputType.phone,
+                          enabled: _isEditing,
+                          validator: (val) => val == null || val.trim().isEmpty
+                              ? 'Phone number cannot be empty'
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        _buildInputField(
+                          context,
+                          controller: _emailController,
+                          label: 'Email Address',
+                          icon: isIos
+                              ? CupertinoIcons.mail
+                              : Icons.email_outlined,
+                          keyboardType: TextInputType.emailAddress,
+                          enabled: _isEditing,
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 32),
-            ],
+                const SizedBox(height: 24),
+
+                if (!isExpense) ...[
+                  _buildSectionHeader(
+                    context,
+                    'Workspace details',
+                    Icons.business_outlined,
+                    isIos,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildActionTile(
+                    context,
+                    title: 'Edit business and bank details',
+                    subtitle: activeCompany.name,
+                    icon: isIos
+                        ? CupertinoIcons.building_2_fill
+                        : Icons.account_balance_outlined,
+                    isIos: isIos,
+                    onTap: () => showEditProfileSheet(context, activeCompany),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
+                // 5. Logout Section Button inside Profile
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.error.withValues(alpha: 0.3),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: InkWell(
+                    onTap: () => _confirmLogout(context),
+                    borderRadius: BorderRadius.circular(18),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            isIos
+                                ? CupertinoIcons.square_arrow_right
+                                : Icons.logout_rounded,
+                            color: Theme.of(context).colorScheme.error,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Logout from Account',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
 
     if (isStandalone) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('My Account'),
-        ),
+        appBar: AppBar(title: const Text('My Account')),
         floatingActionButton: SplittingProfileFab(
           isEditing: _isEditing,
           onEdit: () {
@@ -508,7 +535,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Text(
                   profile.name.isNotEmpty
                       ? profile.name
-                      : (ref.watch(authControllerProvider).userName ?? 'My Account'),
+                      : (ref.watch(authControllerProvider).userName ??
+                            'My Account'),
                   style: AppTypography.titleMedium.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -517,22 +545,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Text(
                   activeCompany.name.isNotEmpty
                       ? activeCompany.name
-                      : (isExpense ? 'Personal Workspace' : 'Business Workspace'),
+                      : (isExpense
+                            ? 'Personal Workspace'
+                            : 'Business Workspace'),
                   style: AppTypography.bodySmall.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     profile.phoneNumber.isNotEmpty
                         ? profile.phoneNumber
-                        : (ref.watch(authControllerProvider).phoneNumber ?? 'No Phone'),
+                        : (ref.watch(authControllerProvider).phoneNumber ??
+                              'No Phone'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -548,10 +584,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
 
     if (isIos) {
-      return LiquidGlassCard(
-        borderRadius: 22,
-        child: cardContent,
-      );
+      return LiquidGlassCard(borderRadius: 22, child: cardContent);
     }
 
     return Card(
@@ -559,7 +592,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.5),
         ),
       ),
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -567,14 +602,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildSectionHeader(BuildContext context, String title, IconData icon, bool isIos) {
+  Widget _buildSectionHeader(
+    BuildContext context,
+    String title,
+    IconData icon,
+    bool isIos,
+  ) {
     return Row(
       children: [
-        Icon(
-          icon,
-          size: 18,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 8),
         Flexible(
           child: Text(
@@ -613,9 +649,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               : CupertinoColors.secondarySystemGroupedBackground,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark
-                ? const Color(0xFF38383A)
-                : const Color(0xFFE5E5EA),
+            color: isDark ? const Color(0xFF38383A) : const Color(0xFFE5E5EA),
             width: 1.0,
           ),
         ),
@@ -625,7 +659,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           keyboardType: keyboardType,
           maxLines: maxLines,
           validator: validator,
-          cursorColor: CupertinoColors.activeBlue,
+          cursorColor: CupertinoTheme.of(context).primaryColor,
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w500,
@@ -640,9 +674,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               color: isDark ? const Color(0xFF8E8E93) : const Color(0xFF6C6C70),
               fontWeight: FontWeight.w500,
             ),
-            floatingLabelStyle: const TextStyle(
+            floatingLabelStyle: TextStyle(
               fontSize: 12,
-              color: CupertinoColors.activeBlue,
+              color: CupertinoTheme.of(context).primaryColor,
               fontWeight: FontWeight.w600,
             ),
             prefixIcon: Icon(
@@ -656,7 +690,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             disabledBorder: InputBorder.none,
             errorBorder: InputBorder.none,
             focusedErrorBorder: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 14,
+            ),
             filled: false,
           ),
         ),
@@ -694,7 +731,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           margin: const EdgeInsets.only(left: 12, right: 10),
           child: Icon(icon, size: 20, color: colorScheme.onSurfaceVariant),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 24),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 40,
+          minHeight: 24,
+        ),
         filled: true,
         fillColor: colorScheme.surfaceContainerLowest,
         border: OutlineInputBorder(
@@ -717,26 +757,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide(
-            color: colorScheme.primary,
-            width: 2.0,
-          ),
+          borderSide: BorderSide(color: colorScheme.primary, width: 2.0),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide(
-            color: colorScheme.error,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: colorScheme.error, width: 1.5),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide(
-            color: colorScheme.error,
-            width: 2.0,
-          ),
+          borderSide: BorderSide(color: colorScheme.error, width: 2.0),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 16,
+        ),
       ),
     );
   }
@@ -762,10 +796,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: CupertinoColors.activeBlue.withValues(alpha: 0.15),
+                  color: CupertinoTheme.of(
+                    context,
+                  ).primaryColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: CupertinoColors.activeBlue, size: 20),
+                child: Icon(
+                  icon,
+                  color: CupertinoTheme.of(context).primaryColor,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -774,7 +814,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
                     ),
                     Text(
                       subtitle,
@@ -790,7 +833,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               ?trailing,
               const SizedBox(width: 6),
-              const Icon(CupertinoIcons.chevron_forward, size: 16, color: CupertinoColors.systemGrey3),
+              const Icon(
+                CupertinoIcons.chevron_forward,
+                size: 16,
+                color: CupertinoColors.systemGrey3,
+              ),
             ],
           ),
         ),
@@ -822,7 +869,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildReadOnlyCard(BuildContext context, bool isIos, List<Widget> children) {
+  Widget _buildReadOnlyCard(
+    BuildContext context,
+    bool isIos,
+    List<Widget> children,
+  ) {
     if (isIos) {
       return LiquidGlassCard(
         borderRadius: 16,
@@ -835,7 +886,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       );
     }
-    
+
     return Card(
       elevation: 0,
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -850,17 +901,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildReadOnlyRow(BuildContext context, String label, String value, IconData icon) {
+  Widget _buildReadOnlyRow(
+    BuildContext context,
+    String label,
+    String value,
+    IconData icon,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.5),
+            color: Theme.of(
+              context,
+            ).colorScheme.primaryContainer.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(

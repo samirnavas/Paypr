@@ -99,7 +99,7 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
             ? (isDark
                 ? const Color(0xFF1C1C1E)
                 : CupertinoColors.systemBackground)
-            : Theme.of(context).colorScheme.surfaceContainerHighest);
+            : Theme.of(context).colorScheme.surfaceContainerLow);
 
     final effectiveSnapSizes = widget.snapSizes ??
         (widget.initialChildSize < widget.maxChildSize

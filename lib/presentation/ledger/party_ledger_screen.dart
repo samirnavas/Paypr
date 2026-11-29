@@ -62,7 +62,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open the phone app. Check that calling is available on this device.')),
+          SnackBar(
+            content: Text(
+              'Could not open the phone app. Check that calling is available on this device.',
+            ),
+          ),
         );
       }
     }
@@ -132,10 +136,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       } catch (_) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Could not archive this party. Try again.'),
-              backgroundColor: AppColors.payableRed,
-            ),
+            SnackBar(content: Text('Could not archive this party. Try again.')),
           );
         }
       }
@@ -211,9 +212,8 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
           .deleteEntry(entry.id, party.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Transaction voided.'),
-            backgroundColor: AppColors.payableRed,
             duration: Duration(seconds: 2),
           ),
         );
@@ -260,7 +260,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
         ),
         error: (err, _) => AdaptiveScaffold(
           title: 'Party Ledger',
-          body: Center(child: Text('Could not load this party. Reopen the ledger to retry.')),
+          body: Center(
+            child: Text(
+              'Could not load this party. Reopen the ledger to retry.',
+            ),
+          ),
         ),
         data: (party) {
           return AdaptiveScaffold(
@@ -356,7 +360,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                     horizontal: 24,
                                     vertical: 60,
                                   ),
-                                  child: Center(child: Text('Could not load entries. Pull down to retry.')),
+                                  child: Center(
+                                    child: Text(
+                                      'Could not load entries. Pull down to retry.',
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -383,7 +391,6 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                   ),
                                   children: [
                                     EmptyStateView(
-
                                       fallbackIcon: isIos
                                           ? CupertinoIcons.doc_plaintext
                                           : Icons.receipt_long_outlined,
@@ -428,18 +435,22 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                             vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: AppColors.payableRed
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .adjustment
                                                 .withValues(alpha: 0.12),
                                             borderRadius: BorderRadius.circular(
                                               6,
                                             ),
                                           ),
-                                          child: const Text(
+                                          child: Text(
                                             'GAVE',
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w800,
-                                              color: AppColors.payableRed,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.adjustment,
                                               letterSpacing: 0.5,
                                             ),
                                           ),
@@ -451,18 +462,22 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                             vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: AppColors.receivableGreen
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .transfer
                                                 .withValues(alpha: 0.12),
                                             borderRadius: BorderRadius.circular(
                                               6,
                                             ),
                                           ),
-                                          child: const Text(
+                                          child: Text(
                                             'GOT',
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w800,
-                                              color: AppColors.receivableGreen,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.transfer,
                                               letterSpacing: 0.5,
                                             ),
                                           ),

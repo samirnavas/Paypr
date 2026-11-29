@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../constants/colors.dart';
 import '../theme/adaptive_theme.dart';
 
 /// Displays a platform-adaptive confirmation dialog asking the user whether
@@ -78,9 +77,7 @@ Future<bool> showAdaptiveConfirmDialog({
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         title: Text(
           title,
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
@@ -103,9 +100,11 @@ Future<bool> showAdaptiveConfirmDialog({
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: isDestructive
-                  ? AppColors.payableRed
+                  ? Theme.of(context).colorScheme.error
                   : Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: isDestructive
+                  ? Theme.of(context).colorScheme.onError
+                  : Theme.of(context).colorScheme.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
@@ -154,9 +153,7 @@ Future<void> showAdaptiveInfoDialog({
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         title: Text(
           title,
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
@@ -186,4 +183,3 @@ Future<void> showAdaptiveInfoDialog({
     );
   }
 }
-

@@ -143,7 +143,9 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
       setState(() => _parsedResult = null);
       List<String> warnings;
       try {
-        final duplicates = await repo.findImportDuplicates(preview.importedParties);
+        final duplicates = await repo.findImportDuplicates(
+          preview.importedParties,
+        );
         warnings = [
           if (duplicates.isNotEmpty)
             'Existing or archived party: ${duplicates.join(', ')}',
@@ -151,7 +153,8 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
       } catch (_) {
         warnings = const ['Could not check existing parties. Preview again.'];
       }
-      if (!mounted || request != _previewRequest ||
+      if (!mounted ||
+          request != _previewRequest ||
           company.id != ref.read(activeCompanyProvider).id) {
         return;
       }
@@ -228,7 +231,8 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
 
     try {
       if (widget.csvOnly) {
-        await ref.read(driftLedgerRepositoryProvider)
+        await ref
+            .read(driftLedgerRepositoryProvider)
             .importLedgerParties(result.importedParties);
       } else {
         final ledgerRepo = ref.read(ledgerRepositoryProvider);
@@ -246,7 +250,6 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
             content: Text(
               'Successfully imported ${result.importedParties.length} parties!',
             ),
-            backgroundColor: AppColors.receivableGreen,
           ),
         );
         Navigator.pop(context);
@@ -254,12 +257,9 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
     } catch (e) {
       if (mounted) {
         setState(() => _isImporting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to import records: $e'),
-            backgroundColor: AppColors.payableRed,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to import records: $e')));
       }
     }
   }
@@ -394,14 +394,16 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.receivableGreen.withValues(alpha: 0.15),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.income.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '${result.importedParties.length} Parties •',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: AppColors.receivableGreen,
+                    color: Theme.of(context).colorScheme.income,
                     fontSize: 11,
                   ),
                 ),

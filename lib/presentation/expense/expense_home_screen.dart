@@ -1,3 +1,4 @@
+import '../../core/constants/colors.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -33,12 +34,14 @@ import '../providers/database_providers.dart';
 import '../providers/expense_providers.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
+import '../providers/recurring_providers.dart';
 import '../providers/sync_providers.dart';
 import 'accounts_screen.dart';
 import 'budgets_screen.dart';
 import 'expense_reports_screen.dart';
 import 'providers/expense_tab_controller.dart';
 import 'quick_add_transaction_sheet.dart';
+import 'recurring_screen.dart';
 import 'transaction_details_screen.dart';
 import 'transactions_screen.dart';
 import 'widgets/category_breakdown_card.dart';
@@ -71,10 +74,12 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
     final filters = ref.read(transactionFiltersProvider);
     final month = ref.read(selectedMonthProvider);
     final start = filters.startDate ?? DateTime(month.year, month.month);
-    final end = filters.endDate ??
-        DateTime(month.year, month.month + 1).subtract(
-          const Duration(milliseconds: 1),
-        );
+    final end =
+        filters.endDate ??
+        DateTime(
+          month.year,
+          month.month + 1,
+        ).subtract(const Duration(milliseconds: 1));
     try {
       final transactions = await ref.read(transactionsProvider.future);
       if (!mounted || workspaceId != ref.read(activeCompanyProvider).id) return;
@@ -86,7 +91,11 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       );
     } catch (_) {
       if (mounted && workspaceId == ref.read(activeCompanyProvider).id) {
-        showAppFeedback(context, 'Could not load transactions for export. Try again.', isError: true);
+        showAppFeedback(
+          context,
+          'Could not load transactions for export. Try again.',
+          isError: true,
+        );
       }
     }
   }
@@ -404,17 +413,12 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
           child: ActiveProfileIndicatorPill(),
         ),
         actions: actions,
-        floatingActionButton: isIos ||
+        floatingActionButton:
+            isIos ||
                 (clampedIndex == 0 && !showHomeAdd) ||
                 (clampedIndex == _transactionsTab && !showTransactionsAdd)
             ? null
-            : _buildFab(
-                context,
-                ref,
-                clampedIndex,
-                showBudgetAdd,
-                colorScheme,
-              ),
+            : _buildFab(context, ref, clampedIndex, showBudgetAdd, colorScheme),
         bottomNavigationBar: AdaptiveBottomNav(
           currentIndex: clampedIndex,
           onTap: slideToTab,
@@ -577,8 +581,9 @@ class _ExpenseHomeView extends ConsumerWidget {
           categoryTotalsInCents: data.expenseCategoryTotalsInCents,
           categories: items,
           currencyCode: company.currencyCode,
-          onOverviewTap: () =>
-              ref.read(expenseTabControllerProvider.notifier).setTab(reportsTab),
+          onOverviewTap: () => ref
+              .read(expenseTabControllerProvider.notifier)
+              .setTab(reportsTab),
           onCategoryTap: (id) {
             final current = ref.read(transactionFiltersProvider);
             ref
@@ -613,6 +618,10 @@ class _ExpenseHomeView extends ConsumerWidget {
     final budgets = hasBudgets
         ? ref.watch(budgetsListProvider).asData?.value
         : null;
+    final hasRecurring = company.isModuleEnabled(AppModule.recurring);
+    final rules = hasRecurring
+        ? ref.watch(recurringRulesListProvider).asData?.value
+        : null;
     final actions = <(String, VoidCallback)>[
       // First use already has one prominent inline action.
       if (history.hasActivity && needsWallet)
@@ -629,6 +638,11 @@ class _ExpenseHomeView extends ConsumerWidget {
         (
           'Create a budget',
           () => BudgetsScreen.showAddBudgetSheet(context, ref),
+        ),
+      if (rules?.isEmpty == true)
+        (
+          'Create automation',
+          () => RecurringScreen.showAddRuleSheet(context, ref),
         ),
     ];
     if (actions.isEmpty) return const SizedBox.shrink();
@@ -669,6 +683,8 @@ class _ExpenseHomeView extends ConsumerWidget {
                     ? Icons.account_balance_wallet_outlined
                     : label.contains('budget')
                     ? Icons.pie_chart_outline
+                    : label.contains('automation')
+                    ? Icons.repeat_rounded
                     : Icons.receipt_long_outlined,
               ),
               title: Text(label),
@@ -1066,11 +1082,11 @@ class _ExpenseHomeView extends ConsumerWidget {
 
                   Color progressColor;
                   if (rawRatio >= 1.0) {
-                    progressColor = theme.colorScheme.error;
+                    progressColor = theme.colorScheme.expense;
                   } else if (rawRatio >= 0.8) {
-                    progressColor = theme.colorScheme.tertiary;
+                    progressColor = theme.colorScheme.warning;
                   } else {
-                    progressColor = primaryColor;
+                    progressColor = theme.colorScheme.income;
                   }
 
                   return AdaptiveSurfaceCard(
@@ -1281,7 +1297,11 @@ class _ExpenseHomeView extends ConsumerWidget {
                                   final isIncome = t.type == VoucherType.income;
                                   final isTransfer =
                                       t.type == VoucherType.transfer;
-                                  final color = theme.colorScheme.primary;
+                                  final color = isTransfer
+                                      ? theme.colorScheme.transfer
+                                      : (isIncome
+                                            ? theme.colorScheme.income
+                                            : theme.colorScheme.expense);
                                   final icon = isTransfer
                                       ? (isIos
                                             ? CupertinoIcons
@@ -1333,6 +1353,7 @@ class _ExpenseHomeView extends ConsumerWidget {
                                           : (isIncome
                                                 ? t.totalAmountInCents
                                                 : -t.totalAmountInCents),
+                                      showSign: !isTransfer,
                                       currencyCode: company.currencyCode,
                                       variant: AmountVariant.medium,
                                       overrideColor: color,

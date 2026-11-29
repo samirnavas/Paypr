@@ -28,21 +28,10 @@ class EntryNumericKeypad extends StatelessWidget {
     bool isAction = false,
   }) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
-        CupertinoTheme.of(context).brightness == Brightness.dark;
-
-    final buttonBg = isDark
-        ? (isAction ? const Color(0xFF1C1C1C) : const Color(0xFF242424))
-        : (isAction
-            ? Theme.of(context).colorScheme.surfaceContainerHighest
-            : Theme.of(context).colorScheme.surfaceContainerHigh);
-    final buttonFg = isDark
-        ? Colors.white
-        : Theme.of(context).colorScheme.onSurface;
-    final borderColor = isDark
-        ? const Color(0xFF333333)
-        : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4);
-
+    final colors = Theme.of(context).colorScheme;
+    final buttonBg = isAction ? colors.surfaceContainerHighest : colors.surfaceContainerHigh;
+    final buttonFg = colors.onSurface;
+    final borderColor = colors.outlineVariant.withValues(alpha: 0.4);
     if (isIos) {
       return Expanded(
         child: Container(

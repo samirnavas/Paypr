@@ -126,12 +126,15 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
       final uuidRegex = RegExp(
         r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
       );
-      final resolvedOwnerId = uuidRegex.hasMatch(currentUid) ? currentUid : null;
+      final resolvedOwnerId = uuidRegex.hasMatch(currentUid)
+          ? currentUid
+          : null;
 
       final newCompany = Company(
         id: companyId,
         name: _nameCtrl.text.trim(),
-        legalName: _selectedMode == CompanyMode.expenseTracker &&
+        legalName:
+            _selectedMode == CompanyMode.expenseTracker &&
                 _legalNameCtrl.text.trim().isNotEmpty
             ? _legalNameCtrl.text.trim()
             : _nameCtrl.text.trim(),
@@ -160,7 +163,9 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         }
       }
 
-      await ref.read(companyControllerProvider.notifier).addCompany(
+      await ref
+          .read(companyControllerProvider.notifier)
+          .addCompany(
             newCompany,
             initialWalletBalancesInCents: initialWalletBalancesInCents,
           );
@@ -206,7 +211,8 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     return AdaptiveScaffold(
@@ -221,7 +227,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
                 _buildProgressHeader(isIos, isDark),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
                     child: _buildCurrentStep(isIos, isDark),
                   ),
                 ),
@@ -236,7 +245,9 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
 
   Widget _buildProgressHeader(bool isIos, bool isDark) {
     final stepPercentage = (_currentStep + 1) / _totalSteps;
-    final primaryColor = isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary;
+    final primaryColor = isIos
+        ? CupertinoTheme.of(context).primaryColor
+        : Theme.of(context).colorScheme.primary;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
@@ -331,7 +342,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
 
         // Company Name Field
         if (isIos) ...[
-          const Text('Company Name *', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const Text(
+            'Company Name *',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
           const SizedBox(height: 6),
           CupertinoTextField(
             controller: _nameCtrl,
@@ -351,7 +365,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         ],
 
         const SizedBox(height: 24),
-        const Text('Operating Currency', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        const Text(
+          'Operating Currency',
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
@@ -359,7 +376,12 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           children: _commonCurrencies.map((curr) {
             final isSelected = _currencyCode == curr;
             return ChoiceChip(
-              label: Text(curr, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+              label: Text(
+                curr,
+                style: TextStyle(
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
               selected: isSelected,
               onSelected: (val) {
                 if (val) {
@@ -401,9 +423,14 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           isDark: isDark,
           mode: CompanyMode.ledger,
           title: 'Business Ledger',
-          badge: ref.watch(ledgerCreationEnabledProvider) ? null : 'Unavailable',
-          subtitle: 'Customer and supplier transactions, balances, and statements.',
-          icon: isIos ? CupertinoIcons.chart_bar_alt_fill : Icons.account_balance_rounded,
+          badge: ref.watch(ledgerCreationEnabledProvider)
+              ? null
+              : 'Unavailable',
+          subtitle:
+              'Customer and supplier transactions, balances, and statements.',
+          icon: isIos
+              ? CupertinoIcons.chart_bar_alt_fill
+              : Icons.account_balance_rounded,
         ),
 
         const SizedBox(height: 16),
@@ -414,7 +441,8 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           isDark: isDark,
           mode: CompanyMode.expenseTracker,
           title: 'Expense Tracker',
-          subtitle: 'Personal cashflow & small business wallets, budget tracking, recurring bills, and streamlined categorization.',
+          subtitle:
+              'Personal cashflow & small business wallets, budget tracking, recurring bills, and streamlined categorization.',
           badge: 'Lightweight',
           icon: isIos ? CupertinoIcons.creditcard_fill : Icons.wallet_rounded,
         ),
@@ -432,20 +460,27 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
     required IconData icon,
   }) {
     final isSelected = _selectedMode == mode;
-    final primaryColor = isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary;
+    final primaryColor = isIos
+        ? CupertinoTheme.of(context).primaryColor
+        : Theme.of(context).colorScheme.primary;
 
     return GestureDetector(
-      onTap: mode == CompanyMode.ledger &&
+      onTap:
+          mode == CompanyMode.ledger &&
               !ref.watch(ledgerCreationEnabledProvider)
           ? null
           : () => _onModeChanged(mode),
       child: LiquidGlassCard(
         borderRadius: 16,
-        borderColor: isSelected ? primaryColor : (isDark ? Colors.white12 : Colors.black12),
+        borderColor: isSelected
+            ? primaryColor
+            : (isDark ? Colors.white12 : Colors.black12),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: isSelected ? Border.all(color: primaryColor, width: 2) : null,
+            border: isSelected
+                ? Border.all(color: primaryColor, width: 2)
+                : null,
           ),
           padding: const EdgeInsets.all(18),
           child: Row(
@@ -454,12 +489,16 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isSelected ? primaryColor.withValues(alpha: 0.15) : (isDark ? Colors.white10 : Colors.black12),
+                  color: isSelected
+                      ? primaryColor.withValues(alpha: 0.15)
+                      : (isDark ? Colors.white10 : Colors.black12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   icon,
-                  color: isSelected ? primaryColor : (isDark ? Colors.white70 : Colors.black54),
+                  color: isSelected
+                      ? primaryColor
+                      : (isDark ? Colors.white70 : Colors.black54),
                   size: 28,
                 ),
               ),
@@ -481,9 +520,14 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
                         if (badge != null) ...[
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
-                              color: isSelected ? primaryColor : (isDark ? Colors.white24 : Colors.black12),
+                              color: isSelected
+                                  ? primaryColor
+                                  : (isDark ? Colors.white24 : Colors.black12),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -491,7 +535,11 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                                color: isSelected
+                                    ? Colors.white
+                                    : (isDark
+                                          ? Colors.white70
+                                          : Colors.black87),
                               ),
                             ),
                           ),
@@ -514,8 +562,12 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
               ),
               const SizedBox(width: 8),
               Icon(
-                isSelected ? Icons.check_circle_rounded : Icons.radio_button_off_rounded,
-                color: isSelected ? primaryColor : (isDark ? Colors.white24 : Colors.black26),
+                isSelected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_off_rounded,
+                color: isSelected
+                    ? primaryColor
+                    : (isDark ? Colors.white24 : Colors.black26),
               ),
             ],
           ),
@@ -547,7 +599,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
 
         // Cash Wallet Opening Balance
         if (isIos) ...[
-          const Text('Cash in Wallet Opening Balance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const Text(
+            'Cash in Wallet Opening Balance',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
           const SizedBox(height: 6),
           CupertinoTextField(
             controller: _cashOpeningCtrl,
@@ -555,12 +610,18 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             prefix: Padding(
               padding: const EdgeInsets.only(left: 12),
-              child: Text(_currencyCode, style: const TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(
+                _currencyCode,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
             padding: const EdgeInsets.all(12),
           ),
           const SizedBox(height: 16),
-          const Text('Bank Account Opening Balance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const Text(
+            'Bank Account Opening Balance',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
           const SizedBox(height: 6),
           CupertinoTextField(
             controller: _bankOpeningCtrl,
@@ -568,7 +629,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             prefix: Padding(
               padding: const EdgeInsets.only(left: 12),
-              child: Text(_currencyCode, style: const TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(
+                _currencyCode,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
             padding: const EdgeInsets.all(12),
           ),
@@ -602,7 +666,11 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: (isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary).withValues(alpha: 0.1),
+            color:
+                (isIos
+                        ? CupertinoTheme.of(context).primaryColor
+                        : Theme.of(context).colorScheme.primary)
+                    .withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -625,7 +693,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         ),
         if (isIos) ...[
           const SizedBox(height: 16),
-          const Text('Legal / Trade Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const Text(
+            'Legal / Trade Name',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
           const SizedBox(height: 6),
           CupertinoTextField(
             controller: _legalNameCtrl,
@@ -655,7 +726,9 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
         color: isDark ? Colors.black26 : Colors.white,
-        border: Border(top: BorderSide(color: isDark ? Colors.white12 : Colors.black12)),
+        border: Border(
+          top: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
+        ),
       ),
       child: Row(
         children: [
@@ -673,11 +746,14 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
               flex: 1,
               child: AdaptiveButton(
                 type: AdaptiveButtonType.secondary,
-                onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                onPressed: _isSubmitting
+                    ? null
+                    : () => Navigator.of(context).pop(),
                 child: const Text('Cancel'),
               ),
             ),
-          if (_currentStep > 0 || (!widget.isOnboarding && Navigator.canPop(context)))
+          if (_currentStep > 0 ||
+              (!widget.isOnboarding && Navigator.canPop(context)))
             const SizedBox(width: 12),
           Expanded(
             flex: 2,

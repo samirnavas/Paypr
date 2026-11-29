@@ -67,8 +67,11 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
       itemBuilder: (context, index) {
         final entry = widget.entries[index];
         final isGave = entry.type == EntryType.gave;
-        final color = isGave ? AppColors.payableRed : AppColors.receivableGreen;
-        final isNew = !MediaQuery.disableAnimationsOf(context) &&
+        final color = isGave
+            ? Theme.of(context).colorScheme.adjustment
+            : Theme.of(context).colorScheme.transfer;
+        final isNew =
+            !MediaQuery.disableAnimationsOf(context) &&
             _newlyAddedEntryIds.contains(entry.id);
 
         // Check if group header should be shown (grouping by date)
@@ -133,12 +136,11 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
               indent: 16,
               endIndent: 16,
               color: Theme.of(context).colorScheme.outlineVariant.withValues(
-                    alpha: isDark ? 0.2 : 0.35,
-                  ),
+                alpha: isDark ? 0.2 : 0.35,
+              ),
             ),
           ],
         );
-
       },
     );
   }
@@ -150,8 +152,9 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
     Color color,
   ) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final effectiveColor =
-        entry.isVoided ? color.withValues(alpha: 0.45) : color;
+    final effectiveColor = entry.isVoided
+        ? color.withValues(alpha: 0.45)
+        : color;
 
     return Row(
       children: [
@@ -164,15 +167,15 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
                 children: [
                   Flexible(
                     child: Text(
-                      LedgerPaymentMethod.strip(entry.note) ?? (isGave ? 'You Gave' : 'You Got'),
+                      LedgerPaymentMethod.strip(entry.note) ??
+                          (isGave ? 'You Gave' : 'You Got'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: entry.isVoided
-                            ? Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.45)
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.45)
                             : Theme.of(context).colorScheme.onSurface,
                         decoration: entry.isVoided
                             ? TextDecoration.lineThrough
@@ -190,15 +193,17 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
                         vertical: 1.5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.payableRed.withValues(alpha: 0.12),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.expense.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
+                      child: Text(
                         'VOID',
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.payableRed,
+                          color: Theme.of(context).colorScheme.expense,
                           letterSpacing: 0.4,
                         ),
                       ),
@@ -231,16 +236,14 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withValues(alpha: 0.1),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: Theme.of(context)
-                                    .colorScheme
-                                    .primary
-                                    .withValues(alpha: 0.25),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.primary.withValues(alpha: 0.25),
                               width: 0.8,
                             ),
                           ),
@@ -248,7 +251,9 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                isIos ? CupertinoIcons.doc_text : Icons.receipt_long_rounded,
+                                isIos
+                                    ? CupertinoIcons.doc_text
+                                    : Icons.receipt_long_rounded,
                                 size: 13,
                                 color: Theme.of(context).colorScheme.primary,
                               ),
@@ -263,7 +268,9 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
                               ),
                               const SizedBox(width: 3),
                               Icon(
-                                isIos ? CupertinoIcons.arrow_up_right : Icons.open_in_new_rounded,
+                                isIos
+                                    ? CupertinoIcons.arrow_up_right
+                                    : Icons.open_in_new_rounded,
                                 size: 11,
                                 color: Theme.of(context).colorScheme.primary,
                               ),
@@ -336,10 +343,7 @@ class _HighlightedLedgerCardState extends State<_HighlightedLedgerCard>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: AppMotion.layout,
-    );
+    _controller = AnimationController(vsync: this, duration: AppMotion.layout);
     _animation = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOutCubic,

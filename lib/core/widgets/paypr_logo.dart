@@ -1,27 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// The Paypr mark with contrast adapted to the surrounding theme.
+/// The Paypr mark with contrast and corner accent adapted to the surrounding theme.
 class PayprLogo extends StatelessWidget {
   const PayprLogo({super.key, required this.size});
 
   final double size;
 
+  static const _accentColor = Color(0xFF61EE66);
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return SvgPicture.asset(
       'assets/icons/paypr_black.svg',
       width: size * 253 / 336,
       height: size,
-      colorMapper: isDark ? const _DarkLogoColorMapper() : null,
+      colorMapper: _LogoColorMapper(
+        isDark: isDark,
+        primaryColor: theme.colorScheme.primary,
+      ),
       excludeFromSemantics: true,
     );
   }
 }
 
-class _DarkLogoColorMapper extends ColorMapper {
-  const _DarkLogoColorMapper();
+class _LogoColorMapper extends ColorMapper {
+  const _LogoColorMapper({required this.isDark, required this.primaryColor});
+
+  final bool isDark;
+  final Color primaryColor;
 
   @override
   Color substitute(
@@ -30,6 +39,8 @@ class _DarkLogoColorMapper extends ColorMapper {
     String attributeName,
     Color color,
   ) {
-    return color == Colors.black ? Colors.white : color;
+    if (color == PayprLogo._accentColor) return primaryColor;
+    if (isDark && color == Colors.black) return Colors.white;
+    return color;
   }
 }
