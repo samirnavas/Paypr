@@ -9,7 +9,6 @@ import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_button.dart';
-import '../../core/widgets/adaptive_chip.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_controls.dart';
 import '../../core/widgets/adaptive_form_sheet.dart';
@@ -27,6 +26,7 @@ import '../../core/widgets/skeleton_list_tile.dart';
 import '../../core/widgets/spring_morphing_fab.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/company_model.dart';
+import '../../data/models/expense/expense_wallet_model.dart';
 import '../../data/models/user_profile_model.dart';
 import '../auth/phone_input_screen.dart';
 import '../home/company_switcher_sheet.dart';
@@ -35,6 +35,7 @@ import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
 import '../providers/profile_provider.dart';
+import '../providers/workspace_appearance.dart';
 import 'archived_categories_screen.dart';
 import 'arrange_categories_screen.dart';
 import 'recurring_screen.dart';
@@ -147,7 +148,7 @@ class ExpenseAccountsScreen extends ConsumerStatefulWidget {
 }
 
 class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
-  bool _hideWalletBalances = false;
+  bool _hideWalletBalances = true;
   late int _selectedTab; // 0 = Profile, 1 = Wallet, 2 = Category
   late final PageController _pageController;
   Object? _sectionTransition;
@@ -226,7 +227,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
   ) async {
     final nameController = TextEditingController();
     final balanceController = TextEditingController();
-    AccountType walletType = AccountType.asset;
+    var walletType = ExpenseWalletType.cash;
 
     Future<void> doSave(BuildContext sheetCtx) async {
       final name = nameController.text.trim();
@@ -242,16 +243,17 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         final repo = ref.read(expenseRepositoryProvider);
         await repo.createWallet(
           name: name,
-          type: walletType,
+          type: walletType.accountType,
+          walletType: walletType.toDbValue(),
           openingBalanceInCents: cents,
         );
         if (context.mounted) {
           Navigator.of(sheetCtx).pop();
           showAppFeedback(context, 'Wallet saved successfully');
         }
-      } catch (e) {
+      } catch (_) {
         if (context.mounted) {
-          showAppFeedback(context, 'Error creating wallet: $e', isError: true);
+          showAppFeedback(context, 'Could not create the wallet. Check the details and try again.', isError: true);
         }
       }
     }
@@ -262,7 +264,6 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
       doneLabel: 'Done',
       builder: (sheetContext) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final theme = Theme.of(ctx);
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: Column(
@@ -280,37 +281,18 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Wallet Type',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    AdaptiveChip(
-                      label: 'Asset (Cash/Bank)',
-                      isSelected: walletType == AccountType.asset,
-                      onSelected: (val) {
-                        if (val) {
-                          setDialogState(() => walletType = AccountType.asset);
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    AdaptiveChip(
-                      label: 'Liability (Card)',
-                      isSelected: walletType == AccountType.liability,
-                      onSelected: (val) {
-                        if (val) {
-                          setDialogState(
-                            () => walletType = AccountType.liability,
-                          );
-                        }
-                      },
-                    ),
+                AdaptiveDropdownField<ExpenseWalletType>(
+                  label: 'Wallet Type',
+                  value: walletType,
+                  items: [
+                    for (final type in ExpenseWalletType.selectable)
+                      AdaptivePickerItem(label: type.label, value: type),
                   ],
+                  onChanged: (type) {
+                    if (type != null && ctx.mounted) {
+                      setDialogState(() => walletType = type);
+                    }
+                  },
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -407,9 +389,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             : updatedOpening,
       );
       if (mounted) showAppFeedback(context, 'Wallet updated');
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        showAppFeedback(context, 'Error editing wallet: $e', isError: true);
+        showAppFeedback(context, 'Could not update the wallet. Check the details and try again.', isError: true);
       }
     }
   }
@@ -442,9 +424,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             '${wallet.name} cannot be deleted because it is used by '
             'one or more transactions.',
       );
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        showAppFeedback(context, 'Error deleting wallet: $e', isError: true);
+        showAppFeedback(context, 'Could not delete the wallet. Try again.', isError: true);
       }
     }
   }
@@ -518,9 +500,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             initialCategory != null ? 'Category updated' : 'Category saved',
           );
         }
-      } catch (e) {
+      } catch (_) {
         if (context.mounted) {
-          showAppFeedback(context, 'Error saving category: $e', isError: true);
+          showAppFeedback(context, 'Could not save the category. Check the details and try again.', isError: true);
         }
       } finally {
         saving = false;
@@ -665,11 +647,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                 : '${cat.name} was moved to Archived Categories.',
           );
         }
-      } catch (e) {
+      } catch (_) {
         if (mounted) {
           showAppFeedback(
             context,
-            'Error deleting category: $e',
+            'Could not delete the category. Try again.',
             isError: true,
           );
         }
@@ -680,6 +662,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
   @override
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
+    final profileIcon = ref.watch(
+      workspaceAppearanceForProfileProvider(company.id),
+    )?.profileIcon?.icon;
     final profile = ref.watch(userProfileProvider);
     final walletsAsync = ref.watch(walletsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -715,7 +700,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                   itemBuilder: (context, index) => KeyedSubtree(
                     key: PageStorageKey<int>(index),
                     child: switch (index) {
-                      0 => _buildProfileTab(context, company, profile),
+                      0 => _buildProfileTab(
+                        context,
+                        company,
+                        profile,
+                        profileIcon,
+                      ),
                       1 => _buildWalletsTab(context, company, walletsAsync),
                       _ => _buildCategoriesTab(
                         context,
@@ -752,7 +742,6 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
           ? 'Wallets'
           : ModeStrings.of(company.mode).accountsTab,
       actions: [
-        if (_selectedTab == 1) _walletPrivacyButton(context),
         if (_selectedTab != 1 && company.isModuleEnabled(AppModule.recurring))
           if (isIos)
             Tooltip(
@@ -804,6 +793,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     BuildContext context,
     Company company,
     UserProfile profile,
+    IconData? profileIcon,
   ) {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
@@ -963,7 +953,10 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
               ),
               AdaptiveListRow(
-                leading: Icon(Icons.business_rounded, color: primaryColor),
+                leading: Icon(
+                  profileIcon ?? Icons.business_rounded,
+                  color: primaryColor,
+                ),
                 title: 'Active Company',
                 subtitle: company.name,
                 trailing: const Icon(Icons.chevron_right_rounded, size: 20),
@@ -998,8 +991,8 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
               ),
               AdaptiveListRow(
                 leading: Icon(Icons.cloud_sync_outlined, color: primaryColor),
-                title: 'Cloud Sync & Backup',
-                subtitle: 'Manage local database sync and cloud backup',
+                title: 'Sync & storage',
+                subtitle: 'Manage cloud sync for this workspace',
                 trailing: const Icon(Icons.chevron_right_rounded, size: 20),
                 onTap: () => SyncSettingsSheet.show(context),
               ),
@@ -1162,33 +1155,6 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     }
   }
 
-  Widget _walletPrivacyButton(BuildContext context) {
-    final label = _hideWalletBalances ? 'Show balances' : 'Hide balances';
-    void toggle() => setState(() => _hideWalletBalances = !_hideWalletBalances);
-    if (AdaptiveThemeHelper.isIos(context)) {
-      return Tooltip(
-        message: label,
-        child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          onPressed: toggle,
-          child: Icon(
-            _hideWalletBalances ? CupertinoIcons.eye_slash : CupertinoIcons.eye,
-            size: 22,
-          ),
-        ),
-      );
-    }
-    return IconButton(
-      tooltip: label,
-      onPressed: toggle,
-      icon: Icon(
-        _hideWalletBalances
-            ? Icons.visibility_off_outlined
-            : Icons.visibility_outlined,
-      ),
-    );
-  }
-
   Future<void> _archiveWallet(AccountModel wallet) async {
     final confirmed = await showAdaptiveConfirmDialog(
       context: context,
@@ -1234,15 +1200,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
-            if (!widget.isStandalone)
-              Align(
-                alignment: Alignment.centerRight,
-                child: _walletPrivacyButton(context),
-              ),
             WalletOverview(
               wallets: wallets,
               currency: company.currencyCode,
               hideBalances: _hideWalletBalances,
+              onToggleBalances: () =>
+                  setState(() => _hideWalletBalances = !_hideWalletBalances),
               onAdd: () => showAddWalletDialogStatic(context, ref, company),
               onTransfer: wallets.length < 2
                   ? null
@@ -1288,7 +1251,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         itemCount: 4,
         itemBuilder: (_, index) => const SkeletonListTile(),
       ),
-      error: (e, _) => Center(child: Text('Error loading wallets: $e')),
+      error: (e, _) => Center(child: Text('Could not load wallets. Reopen this screen to retry.')),
     );
   }
 
@@ -1330,7 +1293,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     final isIos = AdaptiveThemeHelper.isIos(context);
     final kind = WalletKind.of(wallet);
     final color = kind.color(context);
-    final liability = kind == WalletKind.credit;
+    final liability = wallet.type == AccountType.liability;
     final balance = wallet.currentBalanceInCents;
     final label = kind == WalletKind.other ? 'Asset Wallet' : kind.label;
     final actions = {
@@ -1752,7 +1715,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         itemCount: 5,
         itemBuilder: (_, index) => const SkeletonListTile(),
       ),
-      error: (e, _) => Center(child: Text('Error loading categories: $e')),
+      error: (e, _) => Center(child: Text('Could not load categories. Reopen this screen to retry.')),
     );
   }
 }

@@ -18,7 +18,8 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     if (isIos) {
@@ -30,7 +31,10 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
             (key, widget) => MapEntry(
               key,
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: widget,
               ),
             ),
@@ -44,9 +48,7 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
           backgroundColor: isDark
               ? CupertinoColors.systemGrey6.darkColor
               : CupertinoColors.systemGrey5,
-          thumbColor: isDark
-              ? const Color(0xFF334155)
-              : CupertinoColors.white,
+          thumbColor: isDark ? const Color(0xFF334155) : CupertinoColors.white,
         ),
       );
     } else {
@@ -69,8 +71,8 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
             final containerBg = isSelected
                 ? (isDark ? scheme.primary : scheme.onSurface)
                 : (isDark
-                    ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
-                    : scheme.secondaryContainer.withValues(alpha: 0.7));
+                      ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
+                      : scheme.secondaryContainer.withValues(alpha: 0.7));
 
             final fgColor = isSelected
                 ? (isDark ? scheme.onPrimary : scheme.surface)
@@ -85,7 +87,7 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
                     onValueChanged(entry.key);
                   },
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
+                    duration: AppMotion.duration(context, AppMotion.selection),
                     curve: Curves.easeOutCubic,
                     height: 44,
                     decoration: BoxDecoration(
@@ -105,7 +107,9 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
                       child: DefaultTextStyle(
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: fgColor,
                         ),
                         child: IconTheme.merge(
@@ -124,7 +128,11 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
     }
   }
 
-  static BorderRadius _getM3ExpressiveCornerRadius(int index, int total, int selectedIndex) {
+  static BorderRadius _getM3ExpressiveCornerRadius(
+    int index,
+    int total,
+    int selectedIndex,
+  ) {
     const double fullRadius = 9999.0;
     const double innerRadius = 4.0;
     const double neighborRadius = 8.0;
@@ -153,5 +161,3 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
     );
   }
 }
-
-

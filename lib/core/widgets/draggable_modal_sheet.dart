@@ -77,9 +77,13 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
       < -700 => stops.firstWhere((stop) => stop > size, orElse: () => stops.last),
       _ => stops.reduce((a, b) => (a - size).abs() <= (b - size).abs() ? a : b),
     };
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.jumpTo(target);
+      return;
+    }
     _controller.animateTo(
       target,
-      duration: const Duration(milliseconds: 250),
+      duration: AppMotion.content,
       curve: Curves.easeOut,
     );
   }

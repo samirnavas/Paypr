@@ -92,6 +92,7 @@ class AuthController extends Notifier<AuthState> {
     _authSub = repo.authStateStream.listen((isAuth) {
       state = state.copyWith(
         isAuthenticated: isAuth,
+        isLoading: isAuth ? false : null,
         userId: repo.currentUserId,
         phoneNumber: repo.currentPhoneNumber,
         email: repo.currentUserEmail,
@@ -290,6 +291,57 @@ class AuthController extends Notifier<AuthState> {
       }
       state = state.copyWith(isLoading: false, error: msg);
       return false;
+    }
+  }
+
+  Future<bool> signInWithGoogle() async {
+    state = state.copyWith(
+      isLoading: true,
+      error: null,
+      isEmailConfirmationPending: false,
+    );
+    try {
+      final repository = _repository;
+      final started = await repository.signInWithGoogle();
+      if (!started) {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Google Sign-In was cancelled or could not be launched.',
+        );
+      } else if (repository.isAuthenticated) {
+        state = state.copyWith(
+          isLoading: false,
+          isAuthenticated: true,
+          userId: repository.currentUserId,
+          phoneNumber: repository.currentPhoneNumber,
+          email: repository.currentUserEmail,
+          userName: repository.currentUserName,
+        );
+      }
+      return started;
+    } on AuthException catch (e) {
+      String msg = e.message;
+      if (e is AuthRetryableFetchException ||
+          msg.contains('SocketException') ||
+          msg.contains('Failed host lookup') ||
+          msg.contains('ClientException')) {
+        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
+      }
+      state = state.copyWith(isLoading: false, error: msg);
+      return false;
+    } catch (e) {
+      String msg = e.toString().replaceFirst('Exception: ', '');
+      if (msg.contains('SocketException') || msg.contains('Failed host lookup')) {
+        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
+      }
+      state = state.copyWith(isLoading: false, error: msg);
+      return false;
+    }
+  }
+
+  void resetLoading() {
+    if (state.isLoading) {
+      state = state.copyWith(isLoading: false);
     }
   }
 

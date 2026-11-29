@@ -3,16 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/adaptive_theme.dart';
-import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
-import '../../core/widgets/adaptive_button.dart';
-import '../../core/widgets/adaptive_form_sheet.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
 import '../../core/widgets/empty_state_view.dart';
+import '../../core/widgets/skeleton_list_tile.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
@@ -56,7 +54,7 @@ class WalletReportScreen extends ConsumerWidget {
         ref.watch(archivedWalletsProvider).asData?.value ??
         const <AccountModel>[];
     final walletState = ref.watch(_walletBalanceProvider(wallet.id));
-    final currentWallet = walletState.asData?.value;
+    final currentWallet = walletState.value;
     final categories =
         ref.watch(categoriesProvider).asData?.value ?? const <AccountModel>[];
     final names = {
@@ -71,11 +69,16 @@ class WalletReportScreen extends ConsumerWidget {
       title: currentWallet?.name ?? wallet.name,
       body: Material(
         type: MaterialType.transparency,
-        child: walletState.asData != null && currentWallet == null
+        child: walletState.hasValue && currentWallet == null
             ? const Center(child: Text('Wallet unavailable'))
             : transactions.when(
-                loading: () =>
-                    const Center(child: CircularProgressIndicator.adaptive()),
+                loading: () => const Column(
+                  children: [
+                    SkeletonLedgerTile(),
+                    SkeletonLedgerTile(),
+                    SkeletonLedgerTile(),
+                  ],
+                ),
                 error: (_, _) => const Center(
                   child: Text('Could not load wallet transactions'),
                 ),
@@ -93,12 +96,17 @@ class WalletReportScreen extends ConsumerWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _WalletSummary(
-                            wallet: currentWallet ?? wallet,
-                            spent: spent,
-                            currency: currency,
-                            hideBalances: hideBalances,
-                          ),
+                          if (currentWallet != null)
+                            _WalletSummary(
+                              wallet: currentWallet,
+                              spent: spent,
+                              currency: currency,
+                              hideBalances: hideBalances,
+                            )
+                          else if (walletState.hasError)
+                            const Text(
+                              'Could not load the current wallet balance.',
+                            ),
                           const AdaptiveSectionHeader(
                             title: 'All Transactions',
                           ),
@@ -138,6 +146,7 @@ class WalletReportScreen extends ConsumerWidget {
                     final note = item.narration?.trim() ?? '';
                     return AdaptiveListRow(
                       key: ValueKey('wallet_transaction_${item.id}'),
+                      showLeading: false,
                       title: note.isEmpty ? typeLabel : note,
                       subtitle: [
                         if (note.isNotEmpty) typeLabel,
@@ -232,113 +241,6 @@ class _WalletSummary extends StatelessWidget {
               currencyCode: currency,
               overrideColor: foreground,
             ),
-          if (!hideBalances) ...[
-            const SizedBox(height: 12),
-            AdaptiveButton(
-              type: AdaptiveButtonType.secondary,
-              onPressed: () => _compareBalance(context),
-              child: const Text('Check balance'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _compareBalance(BuildContext context) {
-    return showAdaptiveFormSheet<void>(
-      context: context,
-      title: 'Check balance',
-      doneLabel: 'Done',
-      builder: (context) =>
-          _WalletBalanceCheck(wallet: wallet, currency: currency),
-    );
-  }
-}
-
-class _WalletBalanceCheck extends ConsumerStatefulWidget {
-  const _WalletBalanceCheck({required this.wallet, required this.currency});
-
-  final AccountModel wallet;
-  final String currency;
-
-  @override
-  ConsumerState<_WalletBalanceCheck> createState() =>
-      _WalletBalanceCheckState();
-}
-
-class _WalletBalanceCheckState extends ConsumerState<_WalletBalanceCheck> {
-  String _input = '';
-
-  @override
-  Widget build(BuildContext context) {
-    if (ref.watch(activeCompanyProvider.select((company) => company.id)) !=
-        widget.wallet.companyId) {
-      return const Padding(
-        padding: EdgeInsets.all(20),
-        child: Text('Wallet unavailable in this workspace.'),
-      );
-    }
-    final wallet = ref
-        .watch(_walletBalanceProvider(widget.wallet.id))
-        .asData
-        ?.value;
-    final valid = RegExp(
-      r'^-?(\d{1,12}(\.\d{0,2})?|\.\d{1,2})$',
-    ).hasMatch(_input.trim());
-    final difference = wallet == null || !valid
-        ? null
-        : CurrencyFormatter.parseToCents(_input) - wallet.currentBalanceInCents;
-    final isCredit = widget.wallet.type == AccountType.liability;
-    const keyboard = TextInputType.numberWithOptions(
-      decimal: true,
-      signed: true,
-    );
-    final isIos = AdaptiveThemeHelper.isIos(context);
-    final label = isCredit ? 'Statement amount owed' : 'Actual balance';
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            wallet == null
-                ? 'Loading recorded balance…'
-                : 'Recorded balance ${CurrencyFormatter.format(wallet.currentBalanceInCents, currencyCode: widget.currency)}',
-          ),
-          const SizedBox(height: 8),
-          Text(
-            isCredit
-                ? 'Enter the amount owed, or a negative amount if your card has a credit.'
-                : 'Enter the current balance from your statement or count your cash.',
-          ),
-          const SizedBox(height: 12),
-          if (isIos)
-            CupertinoTextField(
-              placeholder: label,
-              keyboardType: keyboard,
-              onChanged: (value) => setState(() => _input = value),
-            )
-          else
-            TextField(
-              decoration: InputDecoration(
-                labelText: label,
-                border: const OutlineInputBorder(),
-              ),
-              keyboardType: keyboard,
-              onChanged: (value) => setState(() => _input = value),
-            ),
-          const SizedBox(height: 12),
-          if (difference == 0)
-            const Text('Your recorded balance matches.')
-          else if (difference != null)
-            Text(
-              'Your actual balance is ${CurrencyFormatter.format(difference.abs(), currencyCode: widget.currency)} ${difference > 0 ? 'higher' : 'lower'} than recorded.',
-            ),
-          if (!valid && _input.isNotEmpty)
-            const Text('Enter an amount with up to two decimal places.'),
         ],
       ),
     );

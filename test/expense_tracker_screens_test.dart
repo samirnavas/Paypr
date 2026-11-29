@@ -406,10 +406,9 @@ void main() {
         child: const ExpenseAccountsScreen(initialTab: 1),
       ));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(
-        of: find.byKey(Key('wallet_card_$cashId')),
-        matching: find.text('Cash'),
-      ));
+      await tester.tap(find.byTooltip('Show balances'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('wallet_card_$cashId')));
       await tester.pumpAndSettle();
 
       expect(find.text('Remaining balance'), findsOneWidget);
@@ -447,9 +446,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Shows initial wallets
-      expect(find.text('Cash'), findsOneWidget);
-      expect(find.text('Bank Account'), findsOneWidget);
-      expect(find.text('Total Liquid Assets'), findsOneWidget);
+      expect(find.byKey(Key('wallet_card_$cashWalletId')), findsOneWidget);
+      expect(find.text('Bank Account'), findsWidgets);
+      expect(find.text('Total balance'), findsOneWidget);
+      await tester.tap(find.byTooltip('Show balances'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(Key('wallet_menu_$cashWalletId')));
       await tester.pumpAndSettle();

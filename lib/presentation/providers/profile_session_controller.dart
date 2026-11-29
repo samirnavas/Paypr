@@ -21,6 +21,9 @@ import 'ledger_creation_provider.dart';
 import 'profile_provider.dart';
 import 'profile_session_state.dart';
 
+String firstUseWorkspacePreferenceKey(String userId) =>
+    'first_use_workspace_$userId';
+
 class DriftProfileRepository implements IProfileRepository {
   final AppDatabase db;
   final SyncEngine syncEngine;
@@ -182,13 +185,23 @@ class DriftProfileRepository implements IProfileRepository {
         }
         final id = workspace['id'] as String;
         final lifecycle = workspace['lifecycle_state'] as String;
+        final revision = (workspace['revision'] as num).toInt();
         final existing = await (db.select(db.profiles)
               ..where((row) => row.id.equals(id)))
             .getSingleOrNull();
         if (existing != null && existing.ownerId != accountId) {
           throw StateError('Workspace belongs to a different local account.');
         }
-        if (lifecycle != 'deleted') visibleIds.add(id);
+        if (existing != null && revision < existing.revision) {
+          if (!existing.isDeleted) visibleIds.add(id);
+          continue;
+        }
+        if (lifecycle != 'deleted') {
+          visibleIds.add(id);
+          if (existing != null && existing.syncStatus != SyncRecordStatus.synced) {
+            continue;
+          }
+        }
         await db.into(db.profiles).insertOnConflictUpdate(
               ProfilesCompanion.insert(
                 id: id,
@@ -200,7 +213,7 @@ class DriftProfileRepository implements IProfileRepository {
                 isDeleted: Value(lifecycle == 'deleted'),
                 createdAt: Value(decodeTime(workspace['created_at'])),
                 updatedAt: Value(decodeTime(workspace['updated_at'])),
-                revision: Value((workspace['revision'] as num).toInt()),
+                revision: Value(revision),
                 syncStatus: const Value(SyncRecordStatus.synced),
               ),
             );
@@ -738,18 +751,18 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
 
   @override
   ProfileSessionState build() {
-    final authState = ref.watch(authControllerProvider);
-    if (!authState.isAuthenticated ||
-        authState.userId == null ||
-        authState.userId!.isEmpty) {
+    final userId = ref.watch(
+      authControllerProvider.select(
+        (auth) => auth.isAuthenticated ? auth.userId : null,
+      ),
+    );
+    if (userId == null || userId.isEmpty) {
       _currentActiveUserId = null;
       _currentActiveProfile = null;
       _currentAvailableProfiles = null;
       _currentIsOffline = false;
       return const GuestReadySessionState();
     }
-
-    final userId = authState.userId!;
 
     // Token refresh or non-identity auth change guard:
     // If active profile is already established for this exact user, preserve it
@@ -778,7 +791,10 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
     // 1. Guard against concurrent duplicate calls for the same user
     if (_currentlyLoadingUserId == userId && _loadingCompleter != null) {
       await _loadingCompleter!.future;
-      if (isLogin && state is ActiveProfileReadySessionState) {
+      if (isLogin &&
+          ref.mounted &&
+          ref.read(activeUserIdProvider) == userId &&
+          state is ActiveProfileReadySessionState) {
         final ready = state as ActiveProfileReadySessionState;
         if (ready.availableProfiles.length > 1) {
           _currentActiveProfile = null;
@@ -806,10 +822,13 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
       final repo = ref.read(profileRepositoryProvider);
       List<WorkspaceProfileHeader> localProfiles = [];
       try {
+        await _recoverInterruptedFirstUse(userId);
+        if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
         localProfiles = await repo.getAccessibleProfiles(userId);
       } catch (e) {
         debugPrint('ProfileSessionController: Error reading local cache: $e');
       }
+      if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
 
       // FAST PATH: On app reopen / restart (!isLogin), if local workspaces already exist,
       // activate the workspace immediately from SQLite cache.
@@ -822,7 +841,8 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
           isLogin: false,
         );
 
-        // Perform background remote synchronization
+        if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+        // Refresh workspace membership after opening the local workspace.
         try {
           final freshProfiles = await repo.syncAndLoadRemoteWorkspaces(userId);
           if (ref.mounted && ref.read(activeUserIdProvider) == userId) {
@@ -841,22 +861,25 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
                   availableProfiles: freshProfiles,
                   isOffline: false,
                 );
-              } else if (freshProfiles.isNotEmpty) {
-                if (freshProfiles.length == 1) {
-                  await switchProfile(freshProfiles.first);
-                } else {
-                  state = ProfileSelectionRequiredSessionState(
-                    userId: userId,
-                    profiles: freshProfiles,
-                  );
-                }
+              } else if (freshProfiles.length == 1) {
+                await switchProfile(freshProfiles.first);
+              } else {
+                _currentActiveProfile = null;
+                state = freshProfiles.isEmpty
+                    ? NoAccessibleWorkspaceSessionState(userId)
+                    : ProfileSelectionRequiredSessionState(
+                        userId: userId,
+                        profiles: freshProfiles,
+                      );
               }
             }
           }
         } catch (e) {
           debugPrint('ProfileSessionController: Background workspace sync note: $e');
           if (DriftProfileRepository._isNetworkException(e)) {
-            if (ref.mounted && state is ActiveProfileReadySessionState) {
+            if (ref.mounted &&
+                ref.read(activeUserIdProvider) == userId &&
+                state is ActiveProfileReadySessionState) {
               final ready = state as ActiveProfileReadySessionState;
               state = OfflineActiveProfileReadySessionState(
                 userId: userId,
@@ -936,8 +959,8 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
         isLogin: isLogin,
       );
     } catch (e) {
-      if (ref.mounted) {
-        state = SessionErrorState(e.toString());
+      if (ref.mounted && ref.read(activeUserIdProvider) == userId) {
+        _showWorkspaceLoadError(e);
       }
     } finally {
       if (_currentlyLoadingUserId == userId) {
@@ -947,6 +970,79 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
       if (!completer.isCompleted) {
         completer.complete();
       }
+    }
+  }
+
+  void _showWorkspaceLoadError(Object error) {
+    final offline = DriftProfileRepository._isNetworkException(error);
+    state = SessionErrorState(
+      offline
+          ? 'Could not fetch your workspace data. Check your internet connection and try again.'
+          : error.toString(),
+      isNetworkError: offline,
+    );
+  }
+
+  Future<void> _recoverInterruptedFirstUse(String userId) async {
+    final workspaceId = ref.read(sharedPreferencesProvider)?.getString(
+      firstUseWorkspacePreferenceKey(userId),
+    );
+    if (workspaceId == null) return;
+    final db = ref.read(appDatabaseProvider);
+    final engine = ref.read(syncEngineProvider);
+    final sync = engine.workspaceSync;
+    if (sync == null) return;
+
+    // Older builds cleared a local workspace after its initial upload failed.
+    // Replay the queued creation and let the confirmed snapshot restore it.
+    final interrupted = await (db.select(db.profiles)..where((row) =>
+        row.id.equals(workspaceId) & row.ownerId.equals(userId) &
+        row.revision.equals(0) & row.isDeleted.equals(true))).getSingleOrNull();
+    if (interrupted == null || !await sync.hasPendingCreation(workspaceId)) {
+      return;
+    }
+    if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+    await engine.syncAll(companyId: workspaceId);
+  }
+
+  Future<void> _syncWorkspaceBeforeOpening(
+    String userId,
+    WorkspaceProfileHeader profile,
+  ) async {
+    final engine = ref.read(syncEngineProvider);
+    final sync = engine.workspaceSync;
+    if (sync == null ||
+        await sync.checkpoint(profile.id) != null ||
+        await sync.hasPendingCreation(profile.id)) {
+      return;
+    }
+    if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+
+    // A workspace created on this device is already usable before its first
+    // upload, even if its creation has yet to reach the command outbox.
+    final db = ref.read(appDatabaseProvider);
+    final localCreation = await (db.select(db.profiles)..where(
+          (row) =>
+              row.id.equals(profile.id) &
+              row.ownerId.equals(userId) &
+              row.revision.equals(0) &
+              row.syncStatus.equalsValue(SyncRecordStatus.pending),
+        ))
+        .getSingleOrNull();
+    if (!ref.mounted ||
+        ref.read(activeUserIdProvider) != userId ||
+        localCreation != null) {
+      return;
+    }
+
+    state = LoadingProfilesSessionState(
+      userId,
+      syncingWorkspaceName: profile.name,
+    );
+    await engine.syncAll(companyId: profile.id);
+    if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+    if (await sync.checkpoint(profile.id) == null) {
+      throw StateError('Workspace data could not be fetched. Please try again.');
     }
   }
 
@@ -969,6 +1065,8 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
       final single = profiles.first;
       await prefs?.setString(activeWorkspacePreferenceKey(userId), single.id);
       if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+      await _syncWorkspaceBeforeOpening(userId, single);
+      if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
 
       _currentActiveUserId = userId;
       _currentActiveProfile = single;
@@ -989,13 +1087,6 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
             );
 
       _syncActiveCompany(single);
-      if (!isOffline) {
-        try {
-          ref
-              .read(syncEngineProvider)
-              .triggerBackgroundSync(companyId: single.id);
-        } catch (_) {}
-      }
       return;
     }
 
@@ -1015,6 +1106,8 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
     // App restart / session restoration: attempt to restore previously selected workspace
     final matched = profiles.where((p) => p.id == lastActiveId).firstOrNull;
     if (matched != null) {
+      await _syncWorkspaceBeforeOpening(userId, matched);
+      if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
       _currentActiveUserId = userId;
       _currentActiveProfile = matched;
       _currentAvailableProfiles = profiles;
@@ -1034,13 +1127,6 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
             );
 
       _syncActiveCompany(matched);
-      if (!isOffline) {
-        try {
-          ref
-              .read(syncEngineProvider)
-              .triggerBackgroundSync(companyId: matched.id);
-        } catch (_) {}
-      }
     } else {
       // Previously selected workspace no longer accessible or not set:
       // Fall back safely to profile selector
@@ -1138,6 +1224,9 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
       final isOffline = state is ActiveProfileReadySessionState &&
           (state as ActiveProfileReadySessionState).isOffline;
 
+      await _syncWorkspaceBeforeOpening(userId, targetProfile);
+      if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+
       _currentActiveUserId = userId;
       _currentActiveProfile = targetProfile;
       _currentAvailableProfiles = freshProfiles;
@@ -1157,16 +1246,9 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
             );
 
       _syncActiveCompany(targetProfile);
-      if (!isOffline) {
-        try {
-          ref
-              .read(syncEngineProvider)
-              .triggerBackgroundSync(companyId: targetProfile.id);
-        } catch (_) {}
-      }
     } catch (e) {
-      if (ref.mounted) {
-        state = SessionErrorState(e.toString());
+      if (ref.mounted && ref.read(activeUserIdProvider) == userId) {
+        _showWorkspaceLoadError(e);
       }
     }
   }

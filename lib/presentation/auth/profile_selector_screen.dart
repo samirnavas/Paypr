@@ -12,6 +12,7 @@ import '../../domain/models/workspace_profile_header.dart';
 import '../providers/auth_providers.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
+import '../providers/workspace_appearance.dart';
 import 'app_root_gate.dart';
 import 'profile_onboarding_screen.dart';
 
@@ -41,6 +42,12 @@ class ProfileSelectorScreen extends ConsumerWidget {
     final activeId = sessionState is ActiveProfileReadySessionState
         ? sessionState.activeProfile.id
         : null;
+    final profileIcons = {
+      for (final profile in profiles)
+        profile.id: ref.watch(
+          workspaceAppearanceProvider((userId, profile.id)),
+        )?.profileIcon?.icon,
+    };
 
     return AdaptiveScaffold(
       title: 'Select Workspace',
@@ -97,6 +104,7 @@ class ProfileSelectorScreen extends ConsumerWidget {
                             context: context,
                             colorScheme: colorScheme,
                             profile: p,
+                            profileIcon: profileIcons[p.id],
                             isActive: isActive,
                             isDark: isDark,
                             isIos: isIos,
@@ -205,6 +213,7 @@ class ProfileSelectorScreen extends ConsumerWidget {
     required BuildContext context,
     required ColorScheme colorScheme,
     required WorkspaceProfileHeader profile,
+    required IconData? profileIcon,
     required bool isActive,
     required bool isDark,
     required bool isIos,
@@ -225,13 +234,13 @@ class ProfileSelectorScreen extends ConsumerWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           child: Icon(
-            isExpense
+            profileIcon ?? (isExpense
                 ? (isIos
                       ? CupertinoIcons.money_dollar_circle
                       : Icons.account_balance_wallet_outlined)
                 : (isIos
                       ? CupertinoIcons.building_2_fill
-                      : Icons.business_outlined),
+                      : Icons.business_outlined)),
             color: accentColor,
             size: 24,
           ),

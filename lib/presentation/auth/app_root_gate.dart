@@ -34,8 +34,13 @@ class AppRootGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionState = ref.watch(profileSessionProvider);
 
-    if (sessionState is SessionInitializingState ||
-        sessionState is LoadingProfilesSessionState) {
+    if (sessionState is LoadingProfilesSessionState) {
+      return _buildLoadingScreen(
+        context,
+        workspaceName: sessionState.syncingWorkspaceName,
+      );
+    }
+    if (sessionState is SessionInitializingState) {
       return _buildLoadingScreen(context);
     }
 
@@ -106,7 +111,7 @@ class AppRootGate extends ConsumerWidget {
     return const PayprWelcomeScreen();
   }
 
-  Widget _buildLoadingScreen(BuildContext context) {
+  Widget _buildLoadingScreen(BuildContext context, {String? workspaceName}) {
     final isIos = AdaptiveThemeHelper.isIos(context);
     final isDark =
         Theme.of(context).brightness == Brightness.dark ||
@@ -120,30 +125,44 @@ class AppRootGate extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: backgroundColor,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const PayprLogo(size: 72),
-            const SizedBox(height: 24),
-            Text(
-              'Loading your workspaces...',
-              style: AppTypography.titleSmall.copyWith(
-                fontWeight: FontWeight.w600,
-                color: isDark
-                    ? AppColors.textPrimaryDark
-                    : AppColors.textPrimaryLight,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: PayprLogo(size: 72)),
+                  if (workspaceName != null) ...[
+                    const SizedBox(height: 24),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Fetching your data…',
+                        style: Theme.of(context).textTheme.titleLarge,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Downloading $workspaceName for the first time on this device.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    const LinearProgressIndicator(
+                      minHeight: 6,
+                      borderRadius: BorderRadius.all(Radius.circular(3)),
+                      semanticsLabel: 'Workspace loading progress',
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            isIos
-                ? const CupertinoActivityIndicator(radius: 12)
-                : const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  ),
-          ],
+          ),
         ),
       ),
     );

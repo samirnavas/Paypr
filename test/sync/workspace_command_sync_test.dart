@@ -261,7 +261,7 @@ void main() {
   );
 
   test(
-    'Drift expense projection reconciles an atomic transfer and tombstone',
+    'Drift expense projection reconciles a debit-to-liability transfer and tombstone',
     () async {
       final db = AppDatabase(NativeDatabase.memory(), actor);
       addTearDown(db.close);
@@ -270,14 +270,14 @@ void main() {
       const destination = '30000000-0000-4000-8000-000000000003';
       const timestamp = '2026-01-01T00:00:00Z';
 
-      WorkspaceChange wallet(String id, String opening) => WorkspaceChange(
+      WorkspaceChange wallet(String id, String opening, String type) => WorkspaceChange(
         'expense_wallets',
         {'id': id},
         {
           'id': id,
           'workspace_id': workspace,
           'name': id,
-          'wallet_type': 'cash',
+          'wallet_type': type,
           'opening_balance_minor': opening,
           'created_at': timestamp,
           'updated_at': timestamp,
@@ -326,8 +326,8 @@ void main() {
               'revision': '1',
             },
           ),
-          wallet(source, '100'),
-          wallet(destination, '20'),
+          wallet(source, '100', 'debit_card'),
+          wallet(destination, '50', 'liability_card'),
           WorkspaceChange('expense_recurring_rules', {'id': recordId}, {
             'id': recordId,
             'workspace_id': workspace,
@@ -346,7 +346,7 @@ void main() {
           transfer(),
         ]),
       );
-      expect(await balances(), {source: 70, destination: 50});
+      expect(await balances(), {source: 70, destination: 20});
       final rule = await db.select(db.expenseRecurringRules).getSingle();
       expect(rule.nextRunDate, DateTime(2026, 2, 1));
       expect(rule.endDate, DateTime(2026, 12, 31));
@@ -363,11 +363,11 @@ void main() {
         (await db.select(db.expenseTransactions).getSingle()).isDeleted,
         isFalse,
       );
-      expect(await balances(), {source: 70, destination: 50});
+      expect(await balances(), {source: 70, destination: 20});
       await db.transaction(
         () => replica.applyBatch(workspace, [transfer(deleted: true)]),
       );
-      expect(await balances(), {source: 100, destination: 20});
+      expect(await balances(), {source: 100, destination: 50});
     },
   );
 
@@ -391,6 +391,29 @@ void main() {
     expect(await device.engine.rejectionFor(workspace, operation), isNull);
     expect(await device.engine.synchronize(), WorkspaceSyncOutcome.current);
     expect(server.commits[workspace], hasLength(1));
+  });
+
+  test('rejected SGD workspace creation preserves local setup and retries', () async {
+    final gateway = _Gateway(_Server())..deleted = true;
+    final device = await _device(gateway);
+    addTearDown(device.db.close);
+    final operation = await _enqueue(device, {
+      'id': workspace,
+      'currency_code': 'SGD',
+    }, kind: 'create_workspace');
+    gateway.failNextSubmit = const PostgrestException(
+      code: '23514',
+      message: 'workspace currency constraint',
+    );
+
+    expect(await device.engine.synchronize(), WorkspaceSyncOutcome.conflicted);
+    expect(await device.engine.checkpoint(workspace), isNull);
+    expect(await device.engine.rejectionFor(workspace, operation), '23514');
+
+    gateway.deleted = false;
+    expect(await device.engine.synchronize(), WorkspaceSyncOutcome.current);
+    expect(await device.engine.rejectionFor(workspace, operation), isNull);
+    expect(await device.engine.hasPendingCreation(workspace), isFalse);
   });
 
   test('Supabase transport sends the normalized command contract', () async {

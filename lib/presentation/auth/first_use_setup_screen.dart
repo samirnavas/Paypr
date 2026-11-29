@@ -21,15 +21,16 @@ import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
 import 'phone_input_screen.dart';
 import 'profile_onboarding_screen.dart';
+import 'welcome_feature_carousel.dart';
 import '../../core/widgets/paypr_logo.dart';
-
-String _pendingKey(String userId) => 'first_use_workspace_$userId';
 
 final pendingFirstUseWorkspaceProvider = Provider.family<String?, String>((
   ref,
   userId,
 ) {
-  return ref.watch(sharedPreferencesProvider)?.getString(_pendingKey(userId));
+  return ref.watch(sharedPreferencesProvider)?.getString(
+    firstUseWorkspacePreferenceKey(userId),
+  );
 });
 
 String _setupRecordId(String workspaceId, String record) => const Uuid().v5(
@@ -92,10 +93,8 @@ String suggestedSetupCurrency(Locale locale) => switch (locale.countryCode) {
   _ => 'INR',
 };
 
-const _walletTypes = {
-  ExpenseWalletType.cash: 'Cash',
-  ExpenseWalletType.bank: 'Bank account',
-  ExpenseWalletType.digitalWallet: 'Digital wallet',
+final _walletTypes = {
+  for (final type in ExpenseWalletType.selectable) type: type.label,
 };
 
 class PayprWelcomeScreen extends StatelessWidget {
@@ -103,38 +102,86 @@ class PayprWelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void authenticate(AuthMode mode) => Navigator.of(context).push(
+    void startAuthentication() => Navigator.of(context).push(
       createAdaptivePageRoute<void>(
-        builder: (_) => PhoneInputScreen(initialMode: mode),
+        builder: (_) => const PhoneInputScreen(initialMode: AuthMode.signUp),
       ),
     );
-    return _SetupScaffold(
-      title: 'Paypr',
-      body: _SetupFields(
-        children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: const PayprLogo(size: 64),
+    final theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Center(child: PayprLogo(size: 76)),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Paypr',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineLarge,
+                        ),
+                        const SizedBox(height: 24),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 304),
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                'Make sense of your money.',
+                                style: theme.textTheme.displaySmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Track expenses, see what’s in your wallets, and understand where your money goes.',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const Center(child: WelcomeFeatureCarousel()),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 50),
+                          child: AdaptiveButton(
+                            onPressed: startAuthentication,
+                            child: const Text('Get started'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
-          const _SetupHeading(
-            title: 'Make sense of your money.',
-            description:
-                'Track expenses, see what’s in your wallets, and understand where your money goes.',
-            icon: null,
-          ),
-          const SizedBox(height: 8),
-          AdaptiveButton(
-            isFullWidth: true,
-            onPressed: () => authenticate(AuthMode.signUp),
-            child: const Text('Get started'),
-          ),
-          AdaptiveButton(
-            type: AdaptiveButtonType.text,
-            onPressed: () => authenticate(AuthMode.login),
-            child: const Text('Sign in'),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -202,8 +249,8 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
       if (!mounted || ref.read(activeUserIdProvider) != userId) return;
       if (existing.isEmpty) {
         final workspaceId =
-            prefs.getString(_pendingKey(userId)) ?? const Uuid().v4();
-        if (!await prefs.setString(_pendingKey(userId), workspaceId)) {
+            prefs.getString(firstUseWorkspacePreferenceKey(userId)) ?? const Uuid().v4();
+        if (!await prefs.setString(firstUseWorkspacePreferenceKey(userId), workspaceId)) {
           throw StateError('Setup could not be saved');
         }
         if (!mounted || ref.read(activeUserIdProvider) != userId) return;
@@ -253,7 +300,7 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
       if (repo.currentCompanyId != workspace.id) return;
       await repo.createWallet(
         name: name,
-        type: AccountType.asset,
+        type: _walletType.accountType,
         walletType: _walletType.toDbValue(),
         openingBalanceInCents: CurrencyFormatter.parseToCents(
           opening.replaceAll(',', '.'),
@@ -268,7 +315,7 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
     _run(() async {
       final userId = widget.userId;
       final prefs = ref.read(sharedPreferencesProvider)!;
-      if (!await prefs.remove(_pendingKey(userId))) {
+      if (!await prefs.remove(firstUseWorkspacePreferenceKey(userId))) {
         throw StateError('Setup could not be closed');
       }
       if (mounted) ref.invalidate(pendingFirstUseWorkspaceProvider(userId));

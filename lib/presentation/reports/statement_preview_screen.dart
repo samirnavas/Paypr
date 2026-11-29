@@ -288,11 +288,11 @@ class _StatementPreviewScreenState
         title: AppStrings.statementPreview,
         body: partyAsync.when(
           loading: () => const Center(child: CupertinoActivityIndicator()),
-          error: (err, _) => Center(child: Text('Error: $err')),
+          error: (err, _) => Center(child: Text('Could not load the statement. Reopen it to retry.')),
           data: (party) {
             return entriesAsync.when(
               loading: () => const Center(child: CupertinoActivityIndicator()),
-              error: (err, _) => Center(child: Text('Error: $err')),
+              error: (err, _) => Center(child: Text('Could not load the statement. Reopen it to retry.')),
               data: (allEntries) {
                 final now = DateTime.now();
                 final thirtyDaysAgo = now.subtract(const Duration(days: 30));

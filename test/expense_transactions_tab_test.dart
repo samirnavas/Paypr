@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide Column, isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/data/models/voucher_model.dart';
 import 'package:paypr/core/network/sync_engine.dart';
@@ -22,6 +23,7 @@ import 'package:paypr/data/models/user_profile_model.dart';
 import 'package:paypr/presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:paypr/presentation/expense/transactions_screen.dart';
 import 'package:paypr/presentation/expense/transaction_details_screen.dart';
+import 'package:paypr/presentation/expense/widgets/expense_create_empty_state.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
 import 'package:paypr/presentation/providers/expense_providers.dart';
@@ -137,6 +139,222 @@ void main() {
   }
 
   group('Prompt UI-4 – Transactions Tab Matches Party List', () {
+    testWidgets('shared illustration adapts to theme and large text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 390);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var createTaps = 0;
+
+      for (final (platform, brightness) in [
+        (TargetPlatform.android, Brightness.light),
+        (TargetPlatform.android, Brightness.dark),
+        (TargetPlatform.iOS, Brightness.dark),
+        (TargetPlatform.iOS, Brightness.light),
+      ]) {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: platform == TargetPlatform.android
+              ? Colors.teal
+              : Colors.deepPurple,
+          brightness: brightness,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.from(
+              colorScheme: scheme,
+            ).copyWith(platform: platform),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(2),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  SliverExpenseCreateEmptyState(
+                    illustrationAsset: 'assets/icons/empty_transactions.svg',
+                    title: 'No transactions found',
+                    description:
+                        'Record your first expense, income, or transfer to see it here.',
+                    createLabel: 'Add transaction',
+                    onCreate: () => createTaps++,
+                    quickActions: {
+                      'Expense': () {},
+                      'Income': () {},
+                      'Transfer': () {},
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final svg = tester.widget<SvgPicture>(find.byType(SvgPicture));
+        expect(svg.excludeFromSemantics, isTrue);
+        final mapper = (svg.bytesLoader as SvgAssetLoader).colorMapper!;
+        final palette = [
+          ('path', 'fill', const Color(0xfffbd8c9), scheme.secondaryContainer),
+          ('g', 'stroke', const Color(0xff805039), scheme.onSecondaryContainer),
+          ('circle', 'fill', const Color(0xff805039), scheme.primary),
+          ('path', 'stroke', const Color(0xfffff5ef), scheme.onPrimary),
+          ('path', 'fill', const Color(0xfffff5ef), scheme.surfaceContainerLowest),
+          ('rect', 'fill', const Color(0xffe9c4b4), scheme.primaryContainer),
+        ];
+        for (final (element, attribute, source, expected) in palette) {
+          expect(mapper.substitute(null, element, attribute, source), expected);
+        }
+        await tester.ensureVisible(find.text('No transactions found'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(find.text('No transactions found')),
+          isSemantics(isHeader: true, label: 'No transactions found'),
+        );
+        final create = find.widgetWithText(FilledButton, 'Add transaction');
+        await tester.ensureVisible(create);
+        await tester.pumpAndSettle();
+        await tester.tap(create);
+        expect(tester.takeException(), isNull);
+      }
+      expect(createTaps, 4);
+    });
+
+    testWidgets('empty history centers quick-add actions below the filters', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byType(ExpenseTransactionsScreen))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ExpenseTransactionsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final fab = find.byKey(const Key('transactions_quick_add_fab'));
+      final emptyState = find.byKey(const Key('empty_transactions_view'));
+      final primary = find.widgetWithText(FilledButton, 'Add transaction');
+      expect(fab, findsNothing);
+      expect(primary, findsOneWidget);
+      expect(find.text('No transactions found'), findsOneWidget);
+      expect(
+        find.text('Record your first expense, income, or transfer to see it here.'),
+        findsOneWidget,
+      );
+
+      final typeFilters = tester.widget<AdaptiveChipRow<VoucherType?>>(
+        find.byType(AdaptiveChipRow<VoucherType?>),
+      );
+      expect(typeFilters.items.map((item) => item.label), [
+        'All',
+        'Expenses',
+        'Income',
+        'Transfer',
+      ]);
+      expect(typeFilters.selectedValue, isNull);
+      final header = tester.widget<SliverFloatingHeader>(
+        find.byKey(const Key('transactions_floating_header')),
+      );
+      final scrollView = find.byKey(
+        const PageStorageKey('transactions_scroll_$expenseCompanyId'),
+      );
+      final illustration = find.descendant(
+        of: emptyState,
+        matching: find.byType(SvgPicture),
+      );
+      final loader = tester.widget<SvgPicture>(illustration).bytesLoader
+          as SvgAssetLoader;
+      expect(loader.assetName, 'assets/icons/empty_transactions.svg');
+      expect(tester.getSize(illustration), const Size(192, 144));
+
+      final actions = {
+        'Expense': 'NEW EXPENSE',
+        'Income': 'NEW INCOME',
+        'Transfer': 'NEW TRANSFER',
+      };
+      final chipsBottom = tester
+          .getBottomRight(find.widgetWithText(ActionChip, 'Transfer'))
+          .dy;
+      final headerBottom = tester.getBottomRight(find.byWidget(header.child)).dy;
+      final viewportBottom = tester.getBottomRight(scrollView).dy;
+      expect(
+        (tester.getTopLeft(illustration).dy + chipsBottom) / 2,
+        closeTo((headerBottom + viewportBottom) / 2, 1),
+      );
+
+      await tester.tap(find.text('Expenses'));
+      await tester.pumpAndSettle();
+      expect(find.text('Try adjusting your filters.'), findsOneWidget);
+      expect(illustration, findsNothing);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      expect(illustration, findsOneWidget);
+
+      for (final action in actions.entries) {
+        await tester.tap(find.widgetWithText(ActionChip, action.key));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: action.key);
+        final sheet = find.byType(QuickAddTransactionSheet);
+        expect(
+          find.descendant(of: sheet, matching: find.text(action.value)),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(of: sheet, matching: find.byIcon(Icons.close_rounded)),
+        );
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        expect(find.text('Discard unsaved changes?'), findsNothing);
+      }
+
+      await tester.tap(primary);
+      await tester.pumpAndSettle();
+      expect(find.text('NEW EXPENSE'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+      await expenseRepo.addExpense(
+        categoryAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+        walletAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+        amountInCents: 100,
+      );
+      await tester.pumpAndSettle();
+      expect(primary, findsNothing);
+      expect(fab, findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'no matching record');
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pumpAndSettle();
+      expect(find.text('No matches for "no matching record"'), findsOneWidget);
+      expect(fab, findsNothing);
+      expect(illustration, findsNothing);
+
+      final container = ProviderScope.containerOf(tester.element(emptyState));
+      await tester.enterText(find.byType(TextField), '');
+      final month = container.read(selectedMonthProvider);
+      container.read(selectedMonthProvider.notifier).setMonth(
+        DateTime(month.year, month.month - 1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No transactions to show for this month.'), findsOneWidget);
+      expect(illustration, findsOneWidget);
+    });
+
     for (final receipt in <String?>[null, '/missing/invoice.png']) {
       testWidgets('history opens details with invoice state: $receipt', (
         tester,
@@ -246,7 +464,9 @@ void main() {
       final expandedWidth = tester.getSize(fab).width;
       final summary = find.byKey(const Key('transactions_summary'));
       expect(summary.hitTestable(), findsOneWidget);
-      final scroll = find.byKey(const PageStorageKey('transactions_scroll'));
+      final scroll = find.byKey(
+        const PageStorageKey('transactions_scroll_$expenseCompanyId'),
+      );
       final search = find.byKey(const Key('transaction_search_field'));
       expect(search.hitTestable(), findsOneWidget);
       await tester.drag(scroll, const Offset(0, -700));
@@ -460,6 +680,7 @@ void main() {
       // Enter search query
       final searchFinder = find.byKey(const Key('transaction_search_field'));
       await tester.enterText(searchFinder, 'Croissant');
+      await tester.pump(const Duration(milliseconds: 180));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Coffee and Croissant'), findsOneWidget);

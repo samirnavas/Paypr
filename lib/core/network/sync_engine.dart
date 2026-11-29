@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/local/database.dart';
 import '../../data/local/outbox_helper.dart';
 import '../../data/models/account_model.dart';
+import '../../data/models/expense/expense_wallet_model.dart';
 import '../../data/models/company_mode.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/transaction_model.dart';
@@ -1407,6 +1408,9 @@ class SyncEngine {
         ? 'cmp_default'
         : companyId;
     return _synchronizedSync(() async {
+      if (!await _workspaceSyncEnabled(cid)) {
+        return SyncResult(status: SyncEngineStatus.idle);
+      }
       final normalized = workspaceSync;
       if (normalized != null) {
         if (cid == 'cmp_default') {
@@ -1417,6 +1421,16 @@ class SyncEngine {
       }
       return _pushQueueInternal(companyId: cid);
     });
+  }
+
+  Future<bool> _workspaceSyncEnabled(String companyId) async {
+    if (companyId == 'cmp_default') return true;
+    final companies = db.companies;
+    final row = await (db.selectOnly(companies)
+          ..addColumns([companies.isCloudSyncEnabled])
+          ..where(companies.id.equals(companyId)))
+        .getSingleOrNull();
+    return row?.read(companies.isCloudSyncEnabled) != false;
   }
 
   // A failed child can be retried once its referenced local parent is present.
@@ -3665,6 +3679,9 @@ class SyncEngine {
     if (workspaceSync != null) return syncAll(companyId: companyId);
     final cid = companyId ?? 'cmp_default';
     return _synchronizedSync(() async {
+      if (!await _workspaceSyncEnabled(cid)) {
+        return SyncResult(status: SyncEngineStatus.idle);
+      }
       return _pullChangesInternal(companyId: cid);
     });
   }
@@ -4559,17 +4576,21 @@ class SyncEngine {
         }
 
         int balance = wallet.startingBalanceInCents;
+        final direction = ExpenseWalletType.fromString(wallet.walletType).isLiability
+            ? -1
+            : 1;
         for (final tx in txns) {
           final type = tx.transactionType.toLowerCase();
+          final amount = tx.amountInCents * direction;
           if (tx.walletId == wallet.id) {
             if (type == 'expense' || type == 'transfer') {
-              balance -= tx.amountInCents;
+              balance -= amount;
             } else if (type == 'income') {
-              balance += tx.amountInCents;
+              balance += amount;
             }
           }
           if (tx.toWalletId == wallet.id && type == 'transfer') {
-            balance += tx.amountInCents;
+            balance += amount;
           }
         }
 
@@ -4954,6 +4975,9 @@ class SyncEngine {
         ? companyId
         : 'cmp_default';
     return _synchronizedSync(() async {
+      if (!await _workspaceSyncEnabled(cid)) {
+        return SyncResult(status: SyncEngineStatus.idle);
+      }
       final normalized = workspaceSync;
       if (normalized != null) {
         final account = await _pushQueueInternal(

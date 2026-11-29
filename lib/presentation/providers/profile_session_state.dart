@@ -29,7 +29,9 @@ class AuthenticatingSessionState extends ProfileSessionState {
 /// Authenticated user session is active, currently loading remote workspaces and profile.
 class LoadingProfilesSessionState extends ProfileSessionState {
   final String userId;
-  const LoadingProfilesSessionState(this.userId);
+  final String? syncingWorkspaceName;
+
+  const LoadingProfilesSessionState(this.userId, {this.syncingWorkspaceName});
 }
 
 /// User is authenticated, but no accessible workspaces exist locally or remotely.

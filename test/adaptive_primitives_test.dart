@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/constants/colors.dart';
+import 'package:paypr/core/widgets/adaptive_button.dart';
 import 'package:paypr/core/widgets/adaptive_chip.dart';
 import 'package:paypr/core/widgets/adaptive_controls.dart';
 import 'package:paypr/core/widgets/adaptive_date_field.dart';
@@ -11,6 +12,7 @@ import 'package:paypr/core/widgets/adaptive_metric_card.dart';
 import 'package:paypr/core/widgets/adaptive_picker.dart';
 import 'package:paypr/core/widgets/adaptive_search_field.dart';
 import 'package:paypr/core/widgets/adaptive_section_header.dart';
+import 'package:paypr/core/widgets/adaptive_segmented_control.dart';
 import 'package:paypr/core/widgets/adaptive_surface_card.dart';
 import 'package:paypr/core/widgets/amount_text.dart';
 import 'package:paypr/core/widgets/app_feedback.dart';
@@ -485,7 +487,7 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
     });
 
-    testWidgets('iOS displays CupertinoAlertDialog on error', (tester) async {
+    testWidgets('iOS feedback is non-blocking and replaces previous feedback', (tester) async {
       await tester.pumpWidget(
         _buildTestApp(
           platform: TargetPlatform.iOS,
@@ -501,9 +503,59 @@ void main() {
       await tester.tap(find.text('Show Error'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
       expect(find.text('Network failure'), findsOneWidget);
+      await tester.tap(find.text('Show Error'));
+      await tester.pump();
+      expect(find.text('Network failure'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Network failure'), findsNothing);
     });
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Loading button holds its size and blocks taps on $platform', (tester) async {
+      var taps = 0;
+      const buttonKey = Key('loading_button');
+      Future<void> pumpButton(bool loading) => tester.pumpWidget(_buildTestApp(
+        platform: platform,
+        child: AdaptiveButton(
+          key: buttonKey,
+          isLoading: loading,
+          onPressed: () => taps++,
+          child: const Text('Save transaction'),
+        ),
+      ));
+      await pumpButton(false);
+      final idleSize = tester.getSize(find.byKey(buttonKey));
+      await pumpButton(true);
+      expect(tester.getSize(find.byKey(buttonKey)), idleSize);
+      await tester.tap(find.byKey(buttonKey));
+      expect(taps, 0);
+      await pumpButton(false);
+      await tester.tap(find.byKey(buttonKey));
+      expect(taps, 1);
+    });
+  }
+
+  testWidgets('Android segmented control respects reduced motion', (tester) async {
+    await tester.pumpWidget(_buildTestApp(
+      child: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: AdaptiveSegmentedControl<int>(
+          groupValue: 0,
+          onValueChanged: (_) {},
+          children: const {0: Text('This month'), 1: Text('Last month')},
+        ),
+      ),
+    ));
+    final segments = find.descendant(
+      of: find.byType(AdaptiveSegmentedControl<int>),
+      matching: find.byType(AnimatedContainer),
+    );
+    expect(segments, findsNWidgets(2));
+    expect(tester.widgetList<AnimatedContainer>(segments).map((segment) => segment.duration),
+        everyElement(Duration.zero));
   });
 
   group('AppColors Semantic Colors Tests', () {

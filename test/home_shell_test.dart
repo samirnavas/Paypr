@@ -461,7 +461,7 @@ void main() {
 
       // Verify ONLY the 4 permitted items are visible
       expect(find.text('Switch Workspace'), findsOneWidget);
-      expect(find.text('Sync & Backup Center'), findsOneWidget);
+      expect(find.text('Sync & storage'), findsOneWidget);
       expect(find.text('Export'), findsOneWidget);
       expect(find.text('Settings & Preferences'), findsOneWidget);
 
@@ -516,7 +516,8 @@ void main() {
       // Personal & account information is shown
       expect(find.text('Full Name'), findsWidgets);
       expect(find.text('Phone Number'), findsWidgets);
-      expect(find.text('Account Name'), findsWidgets);
+      expect(find.text('Email Address'), findsWidgets);
+      expect(find.text('Edit business and bank details'), findsNothing);
     });
 
     testWidgets('SettingsScreen hides GSTIN, cheque printing, signature, and e-invoice in expense mode', (tester) async {
@@ -550,7 +551,7 @@ void main() {
 
       // Verify GSTIN is hidden in subtitle
       expect(find.textContaining('GSTIN:'), findsNothing);
-      expect(find.text('Personal Expense Tracker'), findsOneWidget);
+      expect(find.text('Personal expenses'), findsOneWidget);
 
       // Verify Invoicing & Statutory section is hidden
       expect(find.text('INVOICING, BRANDING & STATUTORY'), findsNothing);

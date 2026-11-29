@@ -248,7 +248,7 @@ class _ReceivablesPayablesScreenState
             error: (err, _) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('Failed to load records: $err'),
+                child: Text('Could not load records. Pull down to retry.'),
               ),
             ),
           );

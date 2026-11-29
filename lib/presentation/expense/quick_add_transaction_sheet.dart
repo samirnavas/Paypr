@@ -33,13 +33,22 @@ import 'widgets/category_icons.dart';
 /// and adaptive chips.
 class QuickAddTransactionSheet extends ConsumerStatefulWidget {
   final VoucherModel? initialVoucher;
+  final VoucherType initialType;
   final String? onboardingWalletId;
   final String? onboardingTransactionId;
   final Widget? onboardingHeader;
   final VoidCallback? onOnboardingComplete;
 
-  const QuickAddTransactionSheet({super.key, this.initialVoucher})
-    : onboardingWalletId = null,
+  const QuickAddTransactionSheet({
+    super.key,
+    this.initialVoucher,
+    this.initialType = VoucherType.expense,
+  }) : assert(
+         initialType == VoucherType.expense ||
+             initialType == VoucherType.income ||
+             initialType == VoucherType.transfer,
+       ),
+       onboardingWalletId = null,
       onboardingTransactionId = null,
       onboardingHeader = null,
       onOnboardingComplete = null;
@@ -51,6 +60,7 @@ class QuickAddTransactionSheet extends ConsumerStatefulWidget {
     required Widget header,
     required VoidCallback onComplete,
   }) : initialVoucher = null,
+       initialType = VoucherType.expense,
        onboardingWalletId = walletId,
        onboardingTransactionId = transactionId,
        onboardingHeader = header,
@@ -62,6 +72,7 @@ class QuickAddTransactionSheet extends ConsumerStatefulWidget {
   static Future<bool?> show(
     BuildContext context, {
     VoucherModel? initialVoucher,
+    VoucherType initialType = VoucherType.expense,
   }) async {
     if (_isSheetOpen) return null;
     final workspace = ProviderScope.containerOf(
@@ -85,8 +96,10 @@ class QuickAddTransactionSheet extends ConsumerStatefulWidget {
         useSafeArea: true,
         backgroundColor: Colors.transparent,
         barrierColor: Colors.black.withValues(alpha: 0.35),
-        builder: (ctx) =>
-            QuickAddTransactionSheet(initialVoucher: initialVoucher),
+        builder: (ctx) => QuickAddTransactionSheet(
+          initialVoucher: initialVoucher,
+          initialType: initialType,
+        ),
       );
     } finally {
       _isSheetOpen = false;
@@ -117,10 +130,12 @@ class _QuickAddTransactionSheetState
   DateTime? _endDate;
   String? _receiptPhotoUrl;
   bool _isSubmitting = false;
+  bool _savedWithoutRepeat = false;
   String? _errorMessage;
   bool _isRepeating = false;
   RecurringIntervalType _recurringInterval = RecurringIntervalType.monthly;
   bool get _isFirstExpense => widget.onboardingWalletId != null;
+  bool? _lastCleanState;
 
   bool get _isClean {
     if (widget.initialVoucher != null) {
@@ -143,7 +158,7 @@ class _QuickAddTransactionSheetState
     return (_amountString == '0' || _amountString.isEmpty) &&
         _noteController.text.trim().isEmpty &&
         _refController.text.trim().isEmpty &&
-        _selectedType == VoucherType.expense &&
+        _selectedType == widget.initialType &&
         _selectedCategoryId == null &&
         _selectedToWalletId == null &&
         !_pickedWallet &&
@@ -172,7 +187,7 @@ class _QuickAddTransactionSheetState
       _selectedDate = v.date;
       _receiptPhotoUrl = v.receiptPhotoUrl;
     } else {
-      _selectedType = VoucherType.expense;
+      _selectedType = widget.initialType;
       _selectedWalletId = widget.onboardingWalletId;
       _amountString = '0';
       _amountController = TextEditingController(text: '0');
@@ -182,48 +197,22 @@ class _QuickAddTransactionSheetState
     }
     _initialDate = _selectedDate;
     _amountFocusNode = FocusNode();
+    if (!_isFirstExpense) {
+      _amountController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _amountController.text.length,
+      );
+    }
 
     _amountController.addListener(_onAmountControllerChanged);
     _noteController.addListener(_onFieldChanged);
     _refController.addListener(_onFieldChanged);
-
-    if (_isFirstExpense) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focusAmountAndShowKeyboard();
-      final route = ModalRoute.of(context);
-      route?.animation?.addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _focusAmountAndShowKeyboard();
-        }
-      });
-    });
-
-    // Staggered fallbacks to ensure soft keyboard opens reliably on all Android/iOS window transitions
-    Future.delayed(const Duration(milliseconds: 150), () {
-      if (mounted) _focusAmountAndShowKeyboard();
-    });
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) _focusAmountAndShowKeyboard();
-    });
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) _focusAmountAndShowKeyboard();
-    });
-  }
-
-  void _focusAmountAndShowKeyboard() {
-    if (!mounted) return;
-    if (!_amountFocusNode.hasFocus) {
-      _amountFocusNode.requestFocus();
-    }
-    _amountController.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: _amountController.text.length,
-    );
-    SystemChannels.textInput.invokeMethod('TextInput.show');
   }
 
   void _onAmountControllerChanged() {
-    String raw = _amountController.text;
+    final value = _amountController.value;
+    if (value.composing.isValid && !value.composing.isCollapsed) return;
+    final raw = value.text;
     if (raw.length > 1 && raw.startsWith('0') && !raw.startsWith('0.')) {
       final cleaned = raw.replaceFirst(RegExp(r'^0+'), '');
       final newText = cleaned.isEmpty ? '0' : cleaned;
@@ -233,16 +222,19 @@ class _QuickAddTransactionSheetState
       );
       return;
     }
-    if (mounted) {
+    final amount = raw.isEmpty ? '0' : raw;
+    if (mounted && amount != _amountString) {
       setState(() {
-        _amountString = raw.isEmpty ? '0' : raw;
+        _amountString = amount;
         _errorMessage = null;
       });
     }
   }
 
   void _onFieldChanged() {
-    if (mounted) setState(() {});
+    if (mounted && !_isFirstExpense && _lastCleanState != _isClean) {
+      setState(() {});
+    }
   }
 
   @override
@@ -352,7 +344,7 @@ class _QuickAddTransactionSheetState
   }
 
   Future<void> _saveTransaction(Company company) async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _savedWithoutRepeat) return;
     if (!company.isExpense ||
         ref.read(activeCompanyProvider).id != _workspace.id ||
         company.id != _workspace.id ||
@@ -399,6 +391,7 @@ class _QuickAddTransactionSheetState
       _errorMessage = null;
     });
 
+    var savedLocally = false;
     try {
       final repo = ref.read(expenseRepositoryProvider);
       final recurringService =
@@ -465,6 +458,7 @@ class _QuickAddTransactionSheetState
           );
         }
 
+        savedLocally = true;
         // If repeat option is enabled, register a recurring rule starting on the next interval date
         if (recurringService != null) {
           final nextDate = RecurringService.advanceDate(
@@ -501,13 +495,14 @@ class _QuickAddTransactionSheetState
           finish();
         }
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = _isFirstExpense
-              ? 'Could not save the expense. Check your entries and try again.'
-              : e.toString().replaceFirst('Exception: ', '');
+          _savedWithoutRepeat = savedLocally;
+          _errorMessage = savedLocally
+              ? null
+              : 'Could not save the transaction. Check your details and try again.';
         });
       }
     }
@@ -867,40 +862,410 @@ class _QuickAddTransactionSheetState
           ],
         );
       }
-      return Padding(
-        padding: EdgeInsets.only(
-          left: _isFirstExpense ? 24 : 16,
-          right: _isFirstExpense ? 24 : 16,
-          top: 0,
-          bottom: _isFirstExpense
-              ? 8
-              : MediaQuery.of(sheetContext).viewInsets.bottom + 16,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!_isFirstExpense) ...[
-              // Header: Title & Close Button
+      final header = <Widget>[
+        if (!_isFirstExpense) ...[
+          // Header: Title & Close Button
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: themeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.initialVoucher != null
+                          ? (isIos
+                                ? CupertinoIcons.pencil
+                                : Icons.edit_outlined)
+                          : (_selectedType == VoucherType.expense
+                                ? (isIos
+                                      ? CupertinoIcons.arrow_up
+                                      : Icons.arrow_upward_rounded)
+                                : (_selectedType == VoucherType.income
+                                      ? (isIos
+                                            ? CupertinoIcons.arrow_down
+                                            : Icons.arrow_downward_rounded)
+                                      : (isIos
+                                            ? CupertinoIcons
+                                                  .arrow_right_arrow_left
+                                            : Icons.swap_horiz_rounded))),
+                      size: 15,
+                      color: themeColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      widget.initialVoucher != null
+                          ? 'EDIT TRANSACTION'
+                          : (_selectedType == VoucherType.expense
+                                ? 'NEW EXPENSE'
+                                : (_selectedType == VoucherType.income
+                                      ? 'NEW INCOME'
+                                      : 'NEW TRANSFER')),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: themeColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  Navigator.of(context).maybePop();
+                },
+              ),
+            ],
+          ),
+          Text(
+            'Workspace: ${_workspace.name}',
+            style: Theme.of(context).textTheme.titleSmall,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ];
+      final formFields = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?widget.onboardingHeader,
+          if (!_isFirstExpense)
+            // Type Switcher (Expense, Income, Transfer)
+            TransactionTypeSwitcher(
+              selectedType: _selectedType,
+              onTypeChanged: (type) {
+                setState(() {
+                  _selectedType = type;
+                  _selectedCategoryId = null;
+                  _errorMessage = null;
+                });
+              },
+            ),
+          const SizedBox(height: 12),
+
+          // Amount Display with Device Keyboard (Numberpad)
+          EntryAmountDisplay(
+            amountString: _amountString,
+            themeColor: themeColor,
+            errorMessage: _savedWithoutRepeat ? null : _errorMessage,
+            currencyCode: company.currencyCode,
+            controller: _amountController,
+            focusNode: _amountFocusNode,
+            autofocus: !_isFirstExpense,
+            showKeypadIcon: false,
+            textFieldKey: const Key('quick_add_amount_field'),
+            onTap: () => _amountFocusNode.requestFocus(),
+          ),
+          const SizedBox(height: 12),
+
+          // Category Selector (Expense & Income)
+          if (_selectedType != VoucherType.transfer) ...[
+            categoriesAsync.when(
+              data: (cats) => _buildCategorySelector(
+                sheetContext,
+                cats,
+                themeColor,
+              ),
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: CupertinoActivityIndicator(),
+                ),
+              ),
+              error: (e, _) => Text(
+                'Could not load categories. Reopen this form to retry.',
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          if (_isFirstExpense)
+            Text(
+              'Wallet: ${wallets?.where((wallet) => wallet.id == _selectedWalletId).firstOrNull?.name ?? ''}',
+            ),
+          // Wallet Selector (Source Wallet)
+          if (!_isFirstExpense)
+            walletsAsync.when(
+              data: (wallets) => _buildWalletSelector(
+                context: sheetContext,
+                title: _selectedType == VoucherType.transfer
+                    ? 'From Wallet'
+                    : 'Paid With / To',
+                wallets: wallets,
+                selectedId: _selectedWalletId,
+                onSelected: (id) {
+                  setState(() {
+                    _selectedWalletId = id;
+                    _pickedWallet = true;
+                    _errorMessage = null;
+                  });
+                },
+                themeColor: themeColor,
+                currencyCode: company.currencyCode,
+                keyPrefix: 'wallet_chip_',
+              ),
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: CupertinoActivityIndicator(),
+                ),
+              ),
+              error: (e, _) => Text(
+                'Could not load wallets. Reopen this form to retry.',
+              ),
+            ),
+          const SizedBox(height: 12),
+
+          // Destination Wallet (Transfer only)
+          if (_selectedType == VoucherType.transfer) ...[
+            if (!_isFirstExpense)
+              walletsAsync.when(
+                data: (wallets) {
+                  final availableToWallets = wallets
+                      .where((w) => w.id != _selectedWalletId)
+                      .toList();
+                  return _buildWalletSelector(
+                    context: sheetContext,
+                    title: 'To Wallet',
+                    wallets: availableToWallets,
+                    selectedId: _selectedToWalletId,
+                    onSelected: (id) {
+                      setState(() {
+                        _selectedToWalletId = id;
+                        _errorMessage = null;
+                      });
+                    },
+                    themeColor: themeColor,
+                    currencyCode: company.currencyCode,
+                    keyPrefix: 'to_wallet_chip_',
+                  );
+                },
+                loading: () => const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: CupertinoActivityIndicator(),
+                  ),
+                ),
+                error: (e, _) => Text(
+                  'Could not load wallets. Reopen this form to retry.',
+                ),
+              ),
+            const SizedBox(height: 12),
+          ],
+
+          // Note, Date and Receipt
+          if (_isFirstExpense)
+            if (isIos)
+              CupertinoTextField(
+                key: const Key('quick_add_note_field'),
+                controller: _noteController,
+                placeholder: 'Note (optional)',
+                padding: const EdgeInsets.all(12),
+              )
+            else
+              TextField(
+                key: const Key('quick_add_note_field'),
+                controller: _noteController,
+                decoration: const InputDecoration(
+                  labelText: 'Note (optional)',
+                ),
+              )
+          else ...[
+            EntryNoteAndDetails(
+              noteController: _noteController,
+              selectedDate: _selectedDate,
+              receiptUrl: _receiptPhotoUrl,
+              themeColor: themeColor,
+              onPickDate: _pickDate,
+              onOpenAttachmentPicker: _openAttachmentPicker,
+              labelText: 'Note (Optional)',
+              hintText: 'e.g. Dinner with team, Bill, Shopping...',
+              noteFieldKey: const Key('quick_add_note_field'),
+            ),
+            const SizedBox(height: 8),
+
+            // Reference Number Input
+            TextFormField(
+              controller: _refController,
+              textCapitalization: TextCapitalization.characters,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(sheetContext).colorScheme.onSurface,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Reference # (Optional)',
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(
+                    sheetContext,
+                  ).colorScheme.onSurfaceVariant,
+                ),
+                hintText: 'e.g. INV-1002, TXN-5481',
+                prefixIcon: Icon(
+                  Icons.numbers_rounded,
+                  size: 18,
+                  color: themeColor,
+                ),
+                filled: true,
+                fillColor: isDark
+                    ? AppColors.surfaceCardDark
+                    : Theme.of(sheetContext)
+                          .colorScheme
+                          .surfaceContainerHighest
+                          .withValues(alpha: 0.4),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: isDark
+                        ? AppColors.borderDark
+                        : Theme.of(
+                            sheetContext,
+                          ).colorScheme.outlineVariant,
+                  ),
+                ),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          // Repeat Option
+          if (!_isFirstExpense &&
+              company.isModuleEnabled(AppModule.recurring) &&
+              widget.initialVoucher == null) ...[
+            AdaptiveSwitch(
+              key: const Key('quick_add_repeat_switch'),
+              value: _isRepeating,
+              label: 'Repeat Transaction',
+              subtitle: 'Automatically generate recurring vouchers',
+              onChanged: (val) {
+                setState(() => _isRepeating = val);
+              },
+            ),
+            if (_isRepeating) ...[
+              const SizedBox(height: 8),
+              AdaptiveDropdownField<RecurringIntervalType>(
+                key: const Key('quick_add_repeat_interval'),
+                label: 'Repeat Frequency',
+                value: _recurringInterval,
+                items: const [
+                  AdaptivePickerItem(
+                    value: RecurringIntervalType.daily,
+                    label: 'Daily',
+                  ),
+                  AdaptivePickerItem(
+                    value: RecurringIntervalType.weekly,
+                    label: 'Weekly',
+                  ),
+                  AdaptivePickerItem(
+                    value: RecurringIntervalType.monthly,
+                    label: 'Monthly',
+                  ),
+                  AdaptivePickerItem(
+                    value: RecurringIntervalType.yearly,
+                    label: 'Yearly',
+                  ),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() => _recurringInterval = val);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                  Expanded(
+                    child: AdaptiveDateField(
+                      label: 'Start Date',
+                      selectedDate: _selectedDate,
+                      onDateSelected: (d) =>
+                          setState(() => _selectedDate = d),
                     ),
-                    decoration: BoxDecoration(
-                      color: themeColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AdaptiveDateField(
+                      label: 'End Date (Optional)',
+                      selectedDate:
+                          _endDate ??
+                          _selectedDate.add(
+                            const Duration(days: 365),
+                          ),
+                      onDateSelected: (d) =>
+                          setState(() => _endDate = d),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 8),
+          ],
+        ],
+      );
+
+      final footer = <Widget>[
+        if (_savedWithoutRepeat)
+          Semantics(
+            liveRegion: true,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Saved on this device. The repeat schedule could not be created. Set it up in Recurring.',
+              ),
+            ),
+          ),
+
+        // Submit Button
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: AdaptiveButton(
+              key: const Key('quick_add_submit_button'),
+              isFullWidth: true,
+              height: 52,
+              isLoading: _isSubmitting,
+              type: AdaptiveButtonType.primary,
+              onPressed: _isSubmitting
+                  ? null
+                  : _savedWithoutRepeat
+                  ? () {
+                      final finish = widget.onOnboardingComplete;
+                      if (finish == null) {
+                        Navigator.of(context).pop(true);
+                      } else {
+                        finish();
+                      }
+                    }
+                  : () => _saveTransaction(company),
+              child: _savedWithoutRepeat
+                  ? const Text('Done')
+                  : _isFirstExpense
+                  ? const Text('Save Expense')
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
                           widget.initialVoucher != null
                               ? (isIos
-                                    ? CupertinoIcons.pencil
-                                    : Icons.edit_outlined)
+                                    ? CupertinoIcons.check_mark
+                                    : Icons.check_rounded)
                               : (_selectedType == VoucherType.expense
                                     ? (isIos
                                           ? CupertinoIcons.arrow_up
@@ -908,435 +1273,120 @@ class _QuickAddTransactionSheetState
                                     : (_selectedType == VoucherType.income
                                           ? (isIos
                                                 ? CupertinoIcons.arrow_down
-                                                : Icons.arrow_downward_rounded)
+                                                : Icons
+                                                      .arrow_downward_rounded)
                                           : (isIos
                                                 ? CupertinoIcons
                                                       .arrow_right_arrow_left
-                                                : Icons.swap_horiz_rounded))),
-                          size: 15,
-                          color: themeColor,
+                                                : Icons
+                                                      .swap_horiz_rounded))),
+                          size: 20,
+                          color: Colors.white,
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 8),
                         Text(
                           widget.initialVoucher != null
-                              ? 'EDIT TRANSACTION'
+                              ? 'Update Transaction'
                               : (_selectedType == VoucherType.expense
-                                    ? 'NEW EXPENSE'
+                                    ? 'Save Expense'
                                     : (_selectedType == VoucherType.income
-                                          ? 'NEW INCOME'
-                                          : 'NEW TRANSFER')),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: themeColor,
+                                          ? 'Save Income'
+                                          : 'Save Transfer')),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () {
-                      Navigator.of(context).maybePop();
-                    },
-                  ),
-                ],
-              ),
-              Text(
-                'Workspace: ${_workspace.name}',
-                style: Theme.of(context).textTheme.titleSmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 8),
-            ],
-            // Scrollable Form Body
-            Expanded(
-              child: SingleChildScrollView(
-                controller: scrollController,
-                physics: const ClampingScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ?widget.onboardingHeader,
-                    if (!_isFirstExpense)
-                      // Type Switcher (Expense, Income, Transfer)
-                      TransactionTypeSwitcher(
-                        selectedType: _selectedType,
-                        onTypeChanged: (type) {
-                          setState(() {
-                            _selectedType = type;
-                            _selectedCategoryId = null;
-                            _errorMessage = null;
-                          });
-                        },
-                      ),
-                    const SizedBox(height: 12),
-
-                    // Amount Display with Device Keyboard (Numberpad)
-                    EntryAmountDisplay(
-                      amountString: _amountString,
-                      themeColor: themeColor,
-                      errorMessage: _errorMessage,
-                      currencyCode: company.currencyCode,
-                      controller: _amountController,
-                      focusNode: _amountFocusNode,
-                      autofocus: !_isFirstExpense,
-                      showKeypadIcon: false,
-                      textFieldKey: const Key('quick_add_amount_field'),
-                      onTap: () => _amountFocusNode.requestFocus(),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Category Selector (Expense & Income)
-                    if (_selectedType != VoucherType.transfer) ...[
-                      categoriesAsync.when(
-                        data: (cats) => _buildCategorySelector(
-                          sheetContext,
-                          cats,
-                          themeColor,
-                        ),
-                        loading: () => const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(8.0),
-                            child: CupertinoActivityIndicator(),
-                          ),
-                        ),
-                        error: (e, _) => Text('Error loading categories: $e'),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-
-                    if (_isFirstExpense)
-                      Text(
-                        'Wallet: ${wallets?.where((wallet) => wallet.id == _selectedWalletId).firstOrNull?.name ?? ''}',
-                      ),
-                    // Wallet Selector (Source Wallet)
-                    if (!_isFirstExpense)
-                      walletsAsync.when(
-                        data: (wallets) => _buildWalletSelector(
-                          context: sheetContext,
-                          title: _selectedType == VoucherType.transfer
-                              ? 'From Wallet'
-                              : 'Paid With / To',
-                          wallets: wallets,
-                          selectedId: _selectedWalletId,
-                          onSelected: (id) {
-                            setState(() {
-                              _selectedWalletId = id;
-                              _pickedWallet = true;
-                              _errorMessage = null;
-                            });
-                          },
-                          themeColor: themeColor,
-                          currencyCode: company.currencyCode,
-                          keyPrefix: 'wallet_chip_',
-                        ),
-                        loading: () => const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(8.0),
-                            child: CupertinoActivityIndicator(),
-                          ),
-                        ),
-                        error: (e, _) => Text('Error loading wallets: $e'),
-                      ),
-                    const SizedBox(height: 12),
-
-                    // Destination Wallet (Transfer only)
-                    if (_selectedType == VoucherType.transfer) ...[
-                      if (!_isFirstExpense)
-                        walletsAsync.when(
-                          data: (wallets) {
-                            final availableToWallets = wallets
-                                .where((w) => w.id != _selectedWalletId)
-                                .toList();
-                            return _buildWalletSelector(
-                              context: sheetContext,
-                              title: 'To Wallet',
-                              wallets: availableToWallets,
-                              selectedId: _selectedToWalletId,
-                              onSelected: (id) {
-                                setState(() {
-                                  _selectedToWalletId = id;
-                                  _errorMessage = null;
-                                });
-                              },
-                              themeColor: themeColor,
-                              currencyCode: company.currencyCode,
-                              keyPrefix: 'to_wallet_chip_',
-                            );
-                          },
-                          loading: () => const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(8.0),
-                              child: CupertinoActivityIndicator(),
-                            ),
-                          ),
-                          error: (e, _) => Text('Error loading wallets: $e'),
-                        ),
-                      const SizedBox(height: 12),
-                    ],
-
-                    // Note, Date and Receipt
-                    if (_isFirstExpense)
-                      if (isIos)
-                        CupertinoTextField(
-                          key: const Key('quick_add_note_field'),
-                          controller: _noteController,
-                          placeholder: 'Note (optional)',
-                          padding: const EdgeInsets.all(12),
-                        )
-                      else
-                        TextField(
-                          key: const Key('quick_add_note_field'),
-                          controller: _noteController,
-                          decoration: const InputDecoration(
-                            labelText: 'Note (optional)',
-                          ),
-                        )
-                    else ...[
-                      EntryNoteAndDetails(
-                        noteController: _noteController,
-                        selectedDate: _selectedDate,
-                        receiptUrl: _receiptPhotoUrl,
-                        themeColor: themeColor,
-                        onPickDate: _pickDate,
-                        onOpenAttachmentPicker: _openAttachmentPicker,
-                        labelText: 'Note (Optional)',
-                        hintText: 'e.g. Dinner with team, Bill, Shopping...',
-                        noteFieldKey: const Key('quick_add_note_field'),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Reference Number Input
-                      TextFormField(
-                        controller: _refController,
-                        textCapitalization: TextCapitalization.characters,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(sheetContext).colorScheme.onSurface,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Reference # (Optional)',
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(
-                              sheetContext,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                          hintText: 'e.g. INV-1002, TXN-5481',
-                          prefixIcon: Icon(
-                            Icons.numbers_rounded,
-                            size: 18,
-                            color: themeColor,
-                          ),
-                          filled: true,
-                          fillColor: isDark
-                              ? AppColors.surfaceCardDark
-                              : Theme.of(sheetContext)
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.4),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: isDark
-                                  ? AppColors.borderDark
-                                  : Theme.of(
-                                      sheetContext,
-                                    ).colorScheme.outlineVariant,
-                            ),
-                          ),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    // Repeat Option
-                    if (!_isFirstExpense &&
-                        company.isModuleEnabled(AppModule.recurring) &&
-                        widget.initialVoucher == null) ...[
-                      AdaptiveSwitch(
-                        key: const Key('quick_add_repeat_switch'),
-                        value: _isRepeating,
-                        label: 'Repeat Transaction',
-                        subtitle: 'Automatically generate recurring vouchers',
-                        onChanged: (val) {
-                          setState(() => _isRepeating = val);
-                        },
-                      ),
-                      if (_isRepeating) ...[
-                        const SizedBox(height: 8),
-                        AdaptiveDropdownField<RecurringIntervalType>(
-                          key: const Key('quick_add_repeat_interval'),
-                          label: 'Repeat Frequency',
-                          value: _recurringInterval,
-                          items: const [
-                            AdaptivePickerItem(
-                              value: RecurringIntervalType.daily,
-                              label: 'Daily',
-                            ),
-                            AdaptivePickerItem(
-                              value: RecurringIntervalType.weekly,
-                              label: 'Weekly',
-                            ),
-                            AdaptivePickerItem(
-                              value: RecurringIntervalType.monthly,
-                              label: 'Monthly',
-                            ),
-                            AdaptivePickerItem(
-                              value: RecurringIntervalType.yearly,
-                              label: 'Yearly',
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _recurringInterval = val);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: AdaptiveDateField(
-                                label: 'Start Date',
-                                selectedDate: _selectedDate,
-                                onDateSelected: (d) =>
-                                    setState(() => _selectedDate = d),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: AdaptiveDateField(
-                                label: 'End Date (Optional)',
-                                selectedDate:
-                                    _endDate ??
-                                    _selectedDate.add(
-                                      const Duration(days: 365),
-                                    ),
-                                onDateSelected: (d) =>
-                                    setState(() => _endDate = d),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      const SizedBox(height: 8),
-                    ],
-                  ],
-                ),
-              ),
             ),
-
-            // Submit Button
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: AdaptiveButton(
-                  key: const Key('quick_add_submit_button'),
-                  isFullWidth: true,
-                  height: 52,
-                  isLoading: _isSubmitting,
-                  type: AdaptiveButtonType.primary,
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => _saveTransaction(company),
-                  child: _isFirstExpense
-                      ? const Text('Save Expense')
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              widget.initialVoucher != null
-                                  ? (isIos
-                                        ? CupertinoIcons.check_mark
-                                        : Icons.check_rounded)
-                                  : (_selectedType == VoucherType.expense
-                                        ? (isIos
-                                              ? CupertinoIcons.arrow_up
-                                              : Icons.arrow_upward_rounded)
-                                        : (_selectedType == VoucherType.income
-                                              ? (isIos
-                                                    ? CupertinoIcons.arrow_down
-                                                    : Icons
-                                                          .arrow_downward_rounded)
-                                              : (isIos
-                                                    ? CupertinoIcons
-                                                          .arrow_right_arrow_left
-                                                    : Icons
-                                                          .swap_horiz_rounded))),
-                              size: 20,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              widget.initialVoucher != null
-                                  ? 'Update Transaction'
-                                  : (_selectedType == VoucherType.expense
-                                        ? 'Save Expense'
-                                        : (_selectedType == VoucherType.income
-                                              ? 'Save Income'
-                                              : 'Save Transfer')),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-            if (_isFirstExpense)
-              SafeArea(
-                top: false,
-                child: AdaptiveButton(
-                  type: AdaptiveButtonType.text,
-                  onPressed: _isSubmitting ? null : widget.onOnboardingComplete,
-                  child: const Text('Skip for now'),
-                ),
-              ),
-          ],
+          ),
         ),
+        if (_isFirstExpense)
+          SafeArea(
+            top: false,
+            child: AdaptiveButton(
+              type: AdaptiveButtonType.text,
+              onPressed: _isSubmitting ? null : widget.onOnboardingComplete,
+              child: const Text('Skip for now'),
+            ),
+          ),
+      ];
+
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final scrollAll = constraints.maxHeight < 240 ||
+              MediaQuery.textScalerOf(context).scale(16) > 24;
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: _isFirstExpense ? 24 : 16,
+              vertical: 8,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!scrollAll) ...header,
+                Expanded(
+                  key: const ValueKey('quick_add_scroll_body'),
+                  child: SingleChildScrollView(
+                    controller: scrollController,
+                    physics: const ClampingScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (scrollAll) ...header,
+                        KeyedSubtree(
+                          key: const ValueKey('quick_add_fields'),
+                          child: formFields,
+                        ),
+                        if (scrollAll) ...footer,
+                      ],
+                    ),
+                  ),
+                ),
+                if (!scrollAll) ...footer,
+              ],
+            ),
+          );
+        },
       );
     }
 
     if (_isFirstExpense) return buildForm(context, null);
 
+    final isClean = _isClean;
+    _lastCleanState = isClean;
     return PopScope(
-      canPop: _isClean && !_isSubmitting,
+      canPop: (isClean || _savedWithoutRepeat) && !_isSubmitting,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop || _isSubmitting) return;
         final shouldDiscard = await showAdaptiveConfirmDialog(
           context: context,
           title: 'Discard unsaved changes?',
-          message: 'You have unsaved changes that will be lost if you leave.',
+          message: 'If you leave now, your changes will be lost.',
           confirmLabel: 'Discard',
-          cancelLabel: 'Keep Editing',
+          cancelLabel: 'Keep editing',
           isDestructive: true,
         );
         if (shouldDiscard && context.mounted) {
           Navigator.of(context).pop();
         }
       },
-      child: DraggableModalSheet(
-        initialChildSize: 0.95,
-        minChildSize: 0.35,
-        maxChildSize: 0.98,
-        snapSizes: const [0.95, 0.98],
-        showHandle: true,
-        shouldCloseOnMinExtent: _isClean && !_isSubmitting,
-        backgroundColor: containerColor,
-        builder: buildForm,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: DraggableModalSheet(
+          initialChildSize: 0.95,
+          minChildSize: 0.35,
+          maxChildSize: 0.98,
+          snapSizes: const [0.95, 0.98],
+          shouldCloseOnMinExtent:
+              (isClean || _savedWithoutRepeat) && !_isSubmitting,
+          backgroundColor: containerColor,
+          builder: buildForm,
+        ),
       ),
     );
   }

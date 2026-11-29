@@ -1,18 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../constants/colors.dart';
 import '../theme/adaptive_theme.dart';
 
-enum AdaptiveButtonType {
-  primary,
-  secondary,
-  destructive,
-  success,
-  text,
-}
+enum AdaptiveButtonType { primary, secondary, destructive, success, text }
 
-class AdaptiveButton extends StatefulWidget {
+class AdaptiveButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
   final AdaptiveButtonType type;
@@ -33,13 +26,6 @@ class AdaptiveButton extends StatefulWidget {
   });
 
   @override
-  State<AdaptiveButton> createState() => _AdaptiveButtonState();
-}
-
-class _AdaptiveButtonState extends State<AdaptiveButton> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
 
@@ -49,17 +35,21 @@ class _AdaptiveButtonState extends State<AdaptiveButton> {
     Color backgroundColor;
     Color foregroundColor = Colors.white;
 
-    switch (widget.type) {
+    switch (type) {
       case AdaptiveButtonType.primary:
         backgroundColor = isIos ? AppColors.primaryBlue : colorScheme.primary;
         foregroundColor = isIos ? Colors.white : colorScheme.onPrimary;
         break;
       case AdaptiveButtonType.success:
-        backgroundColor = isDark ? const Color(0xFF16A34A) : AppColors.receivableGreen;
+        backgroundColor = isDark
+            ? const Color(0xFF16A34A)
+            : AppColors.receivableGreen;
         foregroundColor = Colors.white;
         break;
       case AdaptiveButtonType.destructive:
-        backgroundColor = isDark ? const Color(0xFFDC2626) : AppColors.payableRed;
+        backgroundColor = isDark
+            ? const Color(0xFFDC2626)
+            : AppColors.payableRed;
         foregroundColor = Colors.white;
         break;
       case AdaptiveButtonType.secondary:
@@ -76,32 +66,44 @@ class _AdaptiveButtonState extends State<AdaptiveButton> {
         break;
     }
 
-    final VoidCallback? effectiveOnPressed = widget.onPressed == null || widget.isLoading
-        ? null
-        : () {
-            HapticFeedback.lightImpact();
-            widget.onPressed!();
-          };
-
-    final Widget content = widget.isLoading
-        ? SizedBox(
-            height: 20,
-            width: 20,
-            child: isIos
-                ? const CupertinoActivityIndicator(color: Colors.white)
-                : CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: foregroundColor,
-                  ),
-          )
-        : widget.child;
+    final effectiveOnPressed = isLoading ? null : onPressed;
+    final content = Stack(
+      alignment: Alignment.center,
+      children: [
+        Visibility(
+          visible: !isLoading,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: child,
+        ),
+        if (isLoading)
+          Semantics(
+            liveRegion: true,
+            label: 'In progress',
+            child: SizedBox.square(
+              dimension: 18,
+              child: isIos
+                  ? CupertinoActivityIndicator(color: foregroundColor)
+                  : CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: foregroundColor,
+                    ),
+            ),
+          ),
+      ],
+    );
 
     Widget buttonWidget;
 
     if (isIos) {
       final button = CupertinoButton(
-        padding: widget.padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        color: widget.type == AdaptiveButtonType.text ? null : backgroundColor,
+        padding:
+            padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        color: type == AdaptiveButtonType.text ? null : backgroundColor,
+        disabledColor: isLoading
+            ? backgroundColor
+            : CupertinoColors.quaternarySystemFill,
         borderRadius: BorderRadius.circular(14),
         onPressed: effectiveOnPressed,
         child: DefaultTextStyle(
@@ -114,10 +116,10 @@ class _AdaptiveButtonState extends State<AdaptiveButton> {
         ),
       );
 
-      if (widget.isFullWidth) {
+      if (isFullWidth) {
         buttonWidget = SizedBox(
           width: double.infinity,
-          height: widget.height,
+          height: height,
           child: button,
         );
       } else {
@@ -126,12 +128,15 @@ class _AdaptiveButtonState extends State<AdaptiveButton> {
     } else {
       // Material Design 3 Expressive
       Widget m3Button;
-      if (widget.type == AdaptiveButtonType.text) {
+      if (type == AdaptiveButtonType.text) {
         m3Button = TextButton(
           onPressed: effectiveOnPressed,
           style: TextButton.styleFrom(
             foregroundColor: foregroundColor,
-            padding: widget.padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            disabledForegroundColor: isLoading ? foregroundColor : null,
+            padding:
+                padding ??
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(24),
             ),
@@ -143,21 +148,27 @@ class _AdaptiveButtonState extends State<AdaptiveButton> {
           onPressed: effectiveOnPressed,
           style: FilledButton.styleFrom(
             backgroundColor: backgroundColor,
+            disabledBackgroundColor: isLoading ? backgroundColor : null,
             foregroundColor: foregroundColor,
-            elevation: widget.type == AdaptiveButtonType.secondary ? 0 : 1,
-            padding: widget.padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            disabledForegroundColor: isLoading ? foregroundColor : null,
+            elevation: type == AdaptiveButtonType.secondary ? 0 : 1,
+            padding:
+                padding ??
+                const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28), // M3 Expressive Pill Radius
+              borderRadius: BorderRadius.circular(
+                28,
+              ), // M3 Expressive Pill Radius
             ),
           ),
           child: content,
         );
       }
 
-      if (widget.isFullWidth) {
+      if (isFullWidth) {
         buttonWidget = SizedBox(
           width: double.infinity,
-          height: widget.height,
+          height: height,
           child: m3Button,
         );
       } else {
@@ -165,30 +176,6 @@ class _AdaptiveButtonState extends State<AdaptiveButton> {
       }
     }
 
-    return AnimatedScale(
-      scale: _isPressed ? 0.95 : 1.0,
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeOutCubic,
-      child: Listener(
-        onPointerDown: (_) {
-          if (widget.onPressed != null && !widget.isLoading) {
-            HapticFeedback.lightImpact();
-            setState(() => _isPressed = true);
-          }
-        },
-        onPointerUp: (_) {
-          if (_isPressed) {
-            setState(() => _isPressed = false);
-          }
-        },
-        onPointerCancel: (_) {
-          if (_isPressed) {
-            setState(() => _isPressed = false);
-          }
-        },
-        child: buttonWidget,
-      ),
-    );
+    return buttonWidget;
   }
 }
-

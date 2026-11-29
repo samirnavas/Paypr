@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/adaptive_theme.dart';
 import 'app_feedback.dart';
 
 /// A pull gesture holds the scroll position until release, even when reversed.
@@ -145,7 +146,10 @@ class _AppPullToRefreshState extends State<AppPullToRefresh> {
                                   )
                                 : AnimatedRotation(
                                     turns: _armed ? 0.5 : 0,
-                                    duration: const Duration(milliseconds: 150),
+                                    duration: AppMotion.duration(
+                                      context,
+                                      AppMotion.fast,
+                                    ),
                                     child: Icon(
                                       Icons.arrow_downward_rounded,
                                       color: colors.primary,

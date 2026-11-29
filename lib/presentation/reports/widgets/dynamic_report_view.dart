@@ -105,7 +105,7 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Error generating report: $err',
+              'Could not generate this report. Try adjusting the filters.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.payableRed),
             ),

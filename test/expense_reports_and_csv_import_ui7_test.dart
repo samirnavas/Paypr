@@ -7,6 +7,7 @@ import 'package:paypr/core/widgets/adaptive_controls.dart';
 import 'package:paypr/core/widgets/adaptive_list_row.dart';
 import 'package:paypr/core/widgets/adaptive_section_header.dart';
 import 'package:paypr/core/widgets/adaptive_surface_card.dart';
+import 'package:paypr/core/utils/currency_formatter.dart';
 import 'package:paypr/data/models/account_model.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/voucher_model.dart';
@@ -83,13 +84,17 @@ void main() {
   Widget buildAppWithScreen({
     required TargetPlatform platform,
     required Widget child,
+    List<VoucherModel>? vouchers,
+    List<AccountModel>? wallets,
   }) {
     return ProviderScope(
       overrides: [
         activeCompanyProvider.overrideWithValue(company),
-        transactionsProvider.overrideWith((ref) async => testVouchers),
+        reportTransactionsProvider.overrideWith(
+          (ref, range) async => vouchers ?? testVouchers,
+        ),
         categoriesProvider.overrideWith((ref) async => [category]),
-        walletsProvider.overrideWith((ref) async => [wallet]),
+        walletsProvider.overrideWith((ref) async => wallets ?? [wallet]),
       ],
       child: MaterialApp(
         theme: ThemeData(useMaterial3: true, platform: platform),
@@ -148,6 +153,156 @@ void main() {
   );
 
   group('Prompt UI-7 Reports & Export Sheet Tests', () {
+    testWidgets(
+      'Line chart animates and connects through a zero-income month',
+      (tester) async {
+        DateTime month(int offset) => DateTime(now.year, now.month + offset, 5);
+        await tester.pumpWidget(
+          buildAppWithScreen(
+            platform: TargetPlatform.android,
+            child: const ExpenseReportsScreen(),
+            vouchers: [
+              for (final offset in [-2, -1, 0])
+                testVouchers.first.copyWith(
+                  id: 'expense$offset',
+                  date: month(offset),
+                ),
+              for (final offset in [-2, 0])
+                testVouchers.last.copyWith(
+                  id: 'income$offset',
+                  date: month(offset),
+                ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Show line chart'));
+        await tester.pump();
+        final chart = find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Monthly trend line chart',
+        );
+        final plot = find.descendant(
+          of: chart,
+          matching: find.byType(CustomPaint),
+        );
+        final size = tester.getSize(plot);
+        final baseline = size.height - 24;
+        final slot = size.width / 6;
+        double center(int index) => index * slot + slot / 2;
+        final income = Theme.of(tester.element(plot)).colorScheme.tertiary;
+
+        expect(
+          plot,
+          paints
+            ..line(strokeWidth: 1)
+            ..line(strokeWidth: 1)
+            ..line(
+              p1: Offset(center(3), baseline),
+              p2: Offset(center(4), baseline),
+              color: income,
+            ),
+        );
+        await tester.pumpAndSettle();
+        final peak = baseline - baseline * 0.85;
+        expect(
+          plot,
+          paints
+            ..line(strokeWidth: 1)
+            ..line(strokeWidth: 1)
+            ..line(
+              p1: Offset(center(3), peak),
+              p2: Offset(center(4), baseline),
+              color: income,
+            )
+            ..line(strokeWidth: 2)
+            ..line(
+              p1: Offset(center(4), baseline),
+              p2: Offset(center(5), peak),
+              color: income,
+            ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Reports highlights one expense month, zero income, and wallet credit',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          buildAppWithScreen(
+            platform: TargetPlatform.android,
+            child: const ExpenseReportsScreen(),
+            vouchers: [testVouchers.first],
+            wallets: [
+              wallet.copyWith(currentBalanceInCents: -6800),
+              wallet.copyWith(
+                id: 'w_credit',
+                name: 'BOB',
+                type: AccountType.liability,
+                currentBalanceInCents: -4100,
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final chart = find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Monthly trend bar chart',
+        );
+        final description = tester.widget<Semantics>(chart).properties.value!;
+        expect('No activity'.allMatches(description), hasLength(5));
+        expect('Expense'.allMatches(description), hasLength(1));
+        expect(find.text('No activity'), findsOneWidget);
+        await tester.tap(find.byTooltip('Show line chart'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Show bar chart'), findsOneWidget);
+
+        final list = find.byType(Scrollable).first;
+        final average = find.text('Avg. Daily Spend');
+        await tester.scrollUntilVisible(average, 200, scrollable: list);
+        final summary = find.ancestor(
+          of: average,
+          matching: find.byType(AdaptiveSurfaceCard),
+        );
+        final colors = Theme.of(tester.element(average)).colorScheme;
+        Text summaryAmount(int cents) => tester.widget<Text>(
+          find.descendant(
+            of: summary,
+            matching: find.text(
+              CurrencyFormatter.format(cents, currencyCode: 'USD'),
+            ),
+          ),
+        );
+        expect(summaryAmount(0).style?.color, colors.onSurfaceVariant);
+        expect(summaryAmount(3500).style?.color, colors.primary);
+
+        await tester.scrollUntilVisible(
+          find.text('Credit'),
+          160,
+          scrollable: list,
+        );
+        final position = tester.state<ScrollableState>(list).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(find.text('BOB').hitTestable(), findsOneWidget);
+        expect(
+          find
+              .text(CurrencyFormatter.format(-4100, currencyCode: 'USD'))
+              .hitTestable(),
+          findsOneWidget,
+        );
+        expect(find.text('Credit').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('Category breakdown lays out three spending tiles per row', (
       tester,
     ) async {

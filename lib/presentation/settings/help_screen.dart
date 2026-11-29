@@ -73,8 +73,8 @@ class HelpScreen extends StatelessWidget {
                       const _HelpTopic(
                         question: 'How do I sync my records?',
                         answer:
-                            'Open Settings, choose Cloud Sync & Backup Hub, '
-                            'and tap Sync Now. If sync fails, check your '
+                            'Open Settings, choose Sync & storage, '
+                            'and tap Sync now. If sync fails, check your '
                             'connection and try again.',
                       ),
                     ],

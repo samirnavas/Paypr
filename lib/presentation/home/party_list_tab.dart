@@ -270,11 +270,11 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
           );
         }
         return true;
-      } catch (e) {
+      } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not archive party: $e'),
+              content: Text('Could not archive this party. Try again.'),
               backgroundColor: AppColors.payableRed,
             ),
           );
@@ -643,7 +643,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
               await ref.read(syncControllerProvider.notifier).triggerSync();
             },
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
+              duration: AppMotion.duration(context, AppMotion.content),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: KeyedSubtree(
@@ -672,7 +672,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 60),
                         child: Center(
                           child: Text(
-                            'Error loading parties: $err',
+                            'Could not load parties. Pull down to retry.',
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -686,10 +686,10 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
 
                       return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(vertical: 40),
+                        padding: EdgeInsets.only(top: 12, bottom: widget.bottomPadding),
                         children: [
                           EmptyStateView(
-                            lottieAsset: 'assets/animations/empty_ledger.json',
+
                             fallbackIcon: currentQuery.isNotEmpty
                                 ? (isIos
                                     ? CupertinoIcons.search

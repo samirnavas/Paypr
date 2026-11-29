@@ -71,6 +71,12 @@ class ReactiveMockAuthRepository implements IAuthRepository {
     return true;
   }
 
+  @override
+  Future<bool> signInWithGoogle() async {
+    emitLogin('usr_google_test', email: 'google@example.com');
+    return true;
+  }
+
   Future<bool> signInWithPhone(String phone, String password) async => true;
 
   @override

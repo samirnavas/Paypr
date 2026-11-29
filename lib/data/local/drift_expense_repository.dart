@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' show TimelineTask;
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,6 +11,7 @@ import '../local/audit_service.dart';
 import '../local/database.dart';
 import '../local/outbox_helper.dart';
 import '../models/account_model.dart';
+import '../models/expense/expense_wallet_model.dart';
 import '../models/audit_log_model.dart';
 import '../models/company_model.dart';
 import '../models/expense/expense_category_model.dart';
@@ -364,7 +366,7 @@ class DriftExpenseRepository {
     final txnDate = date ?? now;
     final txnId = customId ?? _uuid.v4();
 
-    return await _db.transaction(() async {
+    final (voucher, changed) = await _db.transaction(() async {
       final replay = await _findTransactionReplay(
         id: txnId,
         type: VoucherType.expense,
@@ -376,7 +378,7 @@ class DriftExpenseRepository {
         referenceNumber: referenceNumber,
         receiptPhotoUrl: receiptPhotoUrl,
       );
-      if (replay != null) return replay;
+      if (replay != null) return (replay, false);
       await _validateTransactionReferences(
         type: VoucherType.expense, walletId: walletAccountId, categoryId: categoryAccountId,
       );
@@ -456,9 +458,10 @@ class DriftExpenseRepository {
         },
       );
 
-      _notifyUpdates();
-      return model;
+      return (model, true);
     });
+    if (changed) _notifyUpdates();
+    return voucher;
   }
 
   Future<VoucherModel> addIncome({
@@ -482,7 +485,7 @@ class DriftExpenseRepository {
     final txnDate = date ?? now;
     final txnId = customId ?? _uuid.v4();
 
-    return await _db.transaction(() async {
+    final (voucher, changed) = await _db.transaction(() async {
       final replay = await _findTransactionReplay(
         id: txnId,
         type: VoucherType.income,
@@ -494,7 +497,7 @@ class DriftExpenseRepository {
         referenceNumber: referenceNumber,
         receiptPhotoUrl: receiptPhotoUrl,
       );
-      if (replay != null) return replay;
+      if (replay != null) return (replay, false);
       await _validateTransactionReferences(
         type: VoucherType.income, walletId: walletAccountId, categoryId: categoryAccountId,
       );
@@ -574,9 +577,10 @@ class DriftExpenseRepository {
         },
       );
 
-      _notifyUpdates();
-      return model;
+      return (model, true);
     });
+    if (changed) _notifyUpdates();
+    return voucher;
   }
 
   Future<VoucherModel> addTransfer({
@@ -603,7 +607,7 @@ class DriftExpenseRepository {
     final txnDate = date ?? now;
     final txnId = customId ?? _uuid.v4();
 
-    return await _db.transaction(() async {
+    final (voucher, changed) = await _db.transaction(() async {
       final replay = await _findTransactionReplay(
         id: txnId,
         type: VoucherType.transfer,
@@ -615,7 +619,7 @@ class DriftExpenseRepository {
         referenceNumber: referenceNumber,
         receiptPhotoUrl: receiptPhotoUrl,
       );
-      if (replay != null) return replay;
+      if (replay != null) return (replay, false);
       await _validateTransactionReferences(
         type: VoucherType.transfer, walletId: walletAccountId, toWalletId: toWalletAccountId,
       );
@@ -696,16 +700,17 @@ class DriftExpenseRepository {
         },
       );
 
-      _notifyUpdates();
-      return model;
+      return (model, true);
     });
+    if (changed) _notifyUpdates();
+    return voucher;
   }
 
   Future<VoucherModel> updateTransaction(VoucherModel voucher) async {
     await _ensureExpenseTrackerMode();
     AccessControlService.verifyPermission(_currentRole, UserAction.editExpense);
 
-    return await _db.transaction(() async {
+    final updated = await _db.transaction(() async {
       final existing = await (_db.select(_db.expenseTransactions)
             ..where((t) => t.id.equals(voucher.id) & t.profileId.equals(_currentCompanyId)))
           .getSingleOrNull();
@@ -784,21 +789,22 @@ class DriftExpenseRepository {
         },
       );
 
-      _notifyUpdates();
       return voucher.copyWith(updatedAt: now);
     });
+    _notifyUpdates();
+    return updated;
   }
 
   Future<void> voidTransaction(String voucherId) async {
     await _ensureExpenseTrackerMode();
     AccessControlService.verifyPermission(_currentRole, UserAction.voidExpense);
 
-    await _db.transaction(() async {
+    final changed = await _db.transaction(() async {
       final existing = await (_db.select(_db.expenseTransactions)
             ..where((t) => t.id.equals(voucherId) & t.profileId.equals(_currentCompanyId)))
           .getSingleOrNull();
 
-      if (existing == null) return;
+      if (existing == null || existing.isDeleted) return false;
 
       // Revert balance effect
       await _applyTransactionBalanceEffects(
@@ -832,8 +838,9 @@ class DriftExpenseRepository {
         },
       );
 
-      _notifyUpdates();
+      return true;
     });
+    if (changed) _notifyUpdates();
   }
 
   Future<void> deleteTransaction(String id) => voidTransaction(id);
@@ -842,12 +849,12 @@ class DriftExpenseRepository {
     await _ensureExpenseTrackerMode();
     AccessControlService.verifyPermission(_currentRole, UserAction.createExpense);
 
-    await _db.transaction(() async {
+    final changed = await _db.transaction(() async {
       final existing = await (_db.select(_db.expenseTransactions)
             ..where((t) => t.id.equals(voucherId) & t.profileId.equals(_currentCompanyId)))
           .getSingleOrNull();
 
-      if (existing == null) return;
+      if (existing == null || !existing.isDeleted) return false;
 
       // Re-apply balance effect
       await _applyTransactionBalanceEffects(
@@ -881,8 +888,9 @@ class DriftExpenseRepository {
         },
       );
 
-      _notifyUpdates();
+      return true;
     });
+    if (changed) _notifyUpdates();
   }
 
   Future<List<VoucherModel>> getTransactions({
@@ -899,50 +907,114 @@ class DriftExpenseRepository {
     AccessControlService.verifyPermission(_currentRole, UserAction.viewExpenses);
 
     final query = _db.select(_db.expenseTransactions)
-      ..where((t) => t.profileId.equals(_currentCompanyId))
-      ..orderBy([(t) => OrderingTerm.desc(t.transactionDate), (t) => OrderingTerm.desc(t.createdAt)]);
-
-    if (!includeVoided) {
-      query.where((t) => t.isDeleted.equals(false));
-    }
-
-    if (type != null) {
-      query.where((t) => t.transactionType.equals(type.name));
-    }
-
-    if (startDate != null) {
-      query.where((t) => t.transactionDate.isBiggerOrEqualValue(startDate));
-    }
-    if (endDate != null) {
-      query.where((t) => t.transactionDate.isSmallerOrEqualValue(endDate));
-    }
-
-    if (categoryIds != null && categoryIds.isNotEmpty) {
-      query.where((t) => t.categoryId.isIn(categoryIds));
-    }
-
-    if (walletIds != null && walletIds.isNotEmpty) {
-      query.where((t) =>
-          t.walletId.isIn(walletIds) |
-          t.toWalletId.isIn(walletIds));
-    }
+      ..where((_) => _transactionScope(
+        startDate: startDate,
+        endDate: endDate,
+        categoryIds: categoryIds,
+        walletIds: walletIds,
+        type: type,
+        includeVoided: includeVoided,
+      ))
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.transactionDate),
+        (t) => OrderingTerm.desc(t.createdAt),
+        (t) => OrderingTerm.desc(t.id),
+      ]);
 
     final textFilter = textQuery?.trim().toLowerCase() ?? '';
     if (limit != null && textFilter.isEmpty) query.limit(limit);
-    final rows = await query.get();
-    var result = rows.map(_rowToVoucher).toList();
+    final trace = TimelineTask()..start('Paypr transaction query');
+    try {
+      Iterable<ExpenseTransactionTableData> rows = await query.get();
 
-    if (textFilter.isNotEmpty) {
-      result = result.where((v) {
-        final narr = v.narration?.toLowerCase() ?? '';
-        final vNum = v.voucherNumber.toLowerCase();
-        final refNum = v.referenceNumber?.toLowerCase() ?? '';
-        return narr.contains(textFilter) || vNum.contains(textFilter) || refNum.contains(textFilter);
-      }).toList();
-      if (limit != null) result = result.take(limit).toList();
+      if (textFilter.isNotEmpty) {
+        rows = rows.where((row) {
+          final narration = row.note?.toLowerCase() ?? '';
+          final reference = (row.referenceNumber ?? row.id).toLowerCase();
+          return narration.contains(textFilter) || reference.contains(textFilter);
+        });
+        if (limit != null) rows = rows.take(limit);
+      }
+
+      return rows.map(_rowToVoucher).toList();
+    } finally {
+      trace.finish();
+    }
+  }
+
+  Expression<bool> _transactionScope({
+    DateTime? startDate,
+    DateTime? endDate,
+    List<String>? categoryIds,
+    List<String>? walletIds,
+    VoucherType? type,
+    bool includeVoided = false,
+  }) {
+    final table = _db.expenseTransactions;
+    return Expression.and([
+      table.profileId.equals(_currentCompanyId),
+      if (!includeVoided) table.isDeleted.equals(false),
+      if (type != null) table.transactionType.equals(type.name),
+      if (startDate != null) table.transactionDate.isBiggerOrEqualValue(startDate),
+      if (endDate != null) table.transactionDate.isSmallerOrEqualValue(endDate),
+      if (categoryIds != null && categoryIds.isNotEmpty) table.categoryId.isIn(categoryIds),
+      if (walletIds != null && walletIds.isNotEmpty)
+        table.walletId.isIn(walletIds) | table.toWalletId.isIn(walletIds),
+    ]);
+  }
+
+  Future<({int income, int expense, bool hasTransactions})> getTransactionTotals({
+    DateTime? startDate,
+    DateTime? endDate,
+    List<String>? categoryIds,
+    List<String>? walletIds,
+    String? textQuery,
+    VoucherType? type,
+  }) async {
+    var income = 0;
+    var expense = 0;
+    if (textQuery != null && textQuery.trim().isNotEmpty) {
+      final matches = await getTransactions(
+        startDate: startDate,
+        endDate: endDate,
+        categoryIds: categoryIds,
+        walletIds: walletIds,
+        textQuery: textQuery,
+        type: type,
+      );
+      for (final transaction in matches) {
+        if (transaction.type == VoucherType.income) income += transaction.totalAmountInCents;
+        if (transaction.type == VoucherType.expense) expense += transaction.totalAmountInCents;
+      }
+      return (income: income, expense: expense, hasTransactions: matches.isNotEmpty);
     }
 
-    return result;
+    await _ensureExpenseTrackerMode();
+    AccessControlService.verifyPermission(_currentRole, UserAction.viewExpenses);
+    final table = _db.expenseTransactions;
+    final amount = table.amountInCents.sum();
+    final totals = await (_db.selectOnly(table)
+          ..addColumns([table.transactionType, amount])
+          ..where(_transactionScope(
+            startDate: startDate,
+            endDate: endDate,
+            categoryIds: categoryIds,
+            walletIds: walletIds,
+            type: type,
+          ))
+          ..groupBy([table.transactionType]))
+        .get();
+    for (final row in totals) {
+      switch (row.read(table.transactionType)) {
+        case 'income':
+          income += row.read(amount) ?? 0;
+        case 'transfer':
+          break;
+        default:
+          expense += row.read(amount) ?? 0;
+      }
+    }
+    return (income: income, expense: expense, hasTransactions: totals.isNotEmpty);
   }
 
   Stream<List<VoucherModel>> watchTransactions({
@@ -1052,7 +1124,7 @@ class DriftExpenseRepository {
 
     if (wallet == null) return;
 
-    final isLiability = wallet.walletType == 'credit_card';
+    final isLiability = ExpenseWalletType.fromString(wallet.walletType).isLiability;
     final effectiveDelta = isLiability ? -deltaInCents : deltaInCents;
     final newBalance = wallet.currentBalanceInCents + effectiveDelta;
 
@@ -1206,7 +1278,10 @@ class DriftExpenseRepository {
     final now = DateTime.now();
     final walletId = customId ?? _uuid.v4();
     final currencyCode = (await _getActiveCompany()).currencyCode;
-    final resolvedWalletType = walletType ?? (type == AccountType.liability ? 'credit_card' : 'cash');
+    final resolvedWalletType = walletType ??
+        (type == AccountType.liability
+            ? ExpenseWalletType.creditCard.toDbValue()
+            : ExpenseWalletType.cash.toDbValue());
 
     final companion = ExpenseWalletsCompanion.insert(
       id: walletId,
@@ -1447,7 +1522,7 @@ class DriftExpenseRepository {
       if (targetWalletId != null && w.id != targetWalletId) continue;
 
       int balance = w.startingBalanceInCents;
-      final isLiability = w.walletType == 'credit_card';
+      final isLiability = ExpenseWalletType.fromString(w.walletType).isLiability;
 
       final txns = await (_db.select(_db.expenseTransactions)
             ..where((t) =>
@@ -1968,8 +2043,9 @@ class DriftExpenseRepository {
       companyId: w.profileId,
       code: w.id,
       name: w.name,
-      type: w.walletType == 'credit_card' ? AccountType.liability : AccountType.asset,
+      type: ExpenseWalletType.fromString(w.walletType).accountType,
       kind: 'wallet',
+      walletType: w.walletType,
       isSystem: false,
       isActive: !w.isArchived && !w.isDeleted,
       description: 'Wallet: ${w.name}',

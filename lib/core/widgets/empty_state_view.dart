@@ -1,18 +1,14 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:lottie/lottie.dart';
 import '../constants/colors.dart';
 import '../constants/typography.dart';
 import '../theme/adaptive_theme.dart';
 import 'adaptive_button.dart';
 
-/// A rich, animated empty state view that supports Lottie animation assets,
-/// fallback icons, titles, subtitles, and optional action buttons.
+/// Compact empty or unavailable content with an optional action.
 class EmptyStateView extends StatelessWidget {
   final String title;
   final String subtitle;
-  final String? lottieAsset;
   final IconData? fallbackIcon;
   final Widget? actionButton;
   final String? actionLabel;
@@ -24,39 +20,23 @@ class EmptyStateView extends StatelessWidget {
     required this.title,
     String? subtitle,
     String? message,
-    this.lottieAsset,
     IconData? fallbackIcon,
     IconData? icon,
     this.actionButton,
     this.actionLabel,
     VoidCallback? onActionPressed,
     VoidCallback? onAction,
-    this.animationSize = 140,
-  })  : subtitle = subtitle ?? message ?? '',
-        fallbackIcon = fallbackIcon ?? icon,
-        onActionPressed = onActionPressed ?? onAction;
+    this.animationSize = 64,
+  }) : subtitle = subtitle ?? message ?? '',
+       fallbackIcon = fallbackIcon ?? icon,
+       onActionPressed = onActionPressed ?? onAction;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Widget visualWidget;
-    if (lottieAsset != null) {
-      visualWidget = Lottie.asset(
-        lottieAsset!,
-        width: animationSize,
-        height: animationSize,
-        fit: BoxFit.contain,
-        repeat: false,
-        errorBuilder: (context, error, stackTrace) {
-          return _buildFallbackIcon(context, isDark);
-        },
-      );
-    } else {
-      visualWidget = _buildFallbackIcon(context, isDark);
-    }
-
-    final effectiveActionButton = actionButton ??
+    final effectiveActionButton =
+        actionButton ??
         (actionLabel != null && onActionPressed != null
             ? AdaptiveButton(
                 onPressed: onActionPressed!,
@@ -66,55 +46,33 @@ class EmptyStateView extends StatelessWidget {
 
     return Center(
       child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 16.0),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Animated visual (Lottie or Icon)
-            visualWidget
-                .animate()
-                .fadeIn(duration: 400.ms)
-                .scale(begin: const Offset(0.85, 0.85), end: const Offset(1.0, 1.0), duration: 400.ms, curve: Curves.easeOutBack),
-            const SizedBox(height: 16),
-
-            // Title
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-                letterSpacing: -0.2,
+            ExcludeSemantics(child: _buildFallbackIcon(context, isDark)),
+            const SizedBox(height: 12),
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-            )
-                .animate()
-                .fadeIn(delay: 150.ms, duration: 350.ms)
-                .slideY(begin: 0.15, end: 0, delay: 150.ms, duration: 350.ms),
-            const SizedBox(height: 8),
-
-            // Subtitle
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: AppTypography.bodyMedium.copyWith(
-                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                height: 1.4,
+            ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-            )
-                .animate()
-                .fadeIn(delay: 250.ms, duration: 350.ms)
-                .slideY(begin: 0.15, end: 0, delay: 250.ms, duration: 350.ms),
-
-            // Optional action button
+            ],
             if (effectiveActionButton != null) ...[
-              const SizedBox(height: 20),
-              effectiveActionButton
-                  .animate()
-                  .fadeIn(delay: 350.ms, duration: 350.ms)
-                  .scale(begin: const Offset(0.9, 0.9), end: const Offset(1.0, 1.0), delay: 350.ms, duration: 350.ms),
+              const SizedBox(height: 12),
+              effectiveActionButton,
             ],
           ],
         ),

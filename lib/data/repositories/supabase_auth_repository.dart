@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/supabase_config.dart';
 import '../../domain/repositories/i_auth_repository.dart';
 
 class SupabaseAuthRepository implements IAuthRepository {
+  static Future<void>? _googleSignInInitialization;
   static const String _keyUserId = 'supabase_auth_user_id';
   static const String _keySessionToken = 'supabase_auth_session_token';
   static const String _keyPhoneNumber = 'supabase_auth_phone_number';
@@ -29,7 +31,8 @@ class SupabaseAuthRepository implements IAuthRepository {
 
   final SupabaseClient? _client;
   final SharedPreferences? _prefs;
-  final StreamController<bool> _authStateController = StreamController<bool>.broadcast();
+  final StreamController<bool> _authStateController =
+      StreamController<bool>.broadcast();
 
   StreamSubscription<AuthState>? _supabaseAuthSub;
   String? _cachedUserId;
@@ -38,11 +41,9 @@ class SupabaseAuthRepository implements IAuthRepository {
   String? _cachedEmail;
   String? _cachedUserName;
 
-  SupabaseAuthRepository({
-    SupabaseClient? client,
-    SharedPreferences? prefs,
-  })  : _client = client ?? _getSafeSupabaseClient(),
-        _prefs = prefs {
+  SupabaseAuthRepository({SupabaseClient? client, SharedPreferences? prefs})
+    : _client = client ?? _getSafeSupabaseClient(),
+      _prefs = prefs {
     _loadFromPrefsSync();
     _init();
   }
@@ -118,10 +119,17 @@ class SupabaseAuthRepository implements IAuthRepository {
         _cachedPhoneNumber = currentSession.user.phone ?? _cachedPhoneNumber;
         _cachedEmail = currentSession.user.email ?? _cachedEmail;
         final meta = currentSession.user.userMetadata;
-        if (meta != null && meta['full_name'] != null && (meta['full_name'] as String).isNotEmpty) {
-          _cachedUserName = meta['full_name'] as String;
+        final name = meta?['full_name'] ?? meta?['name'];
+        if (name is String && name.isNotEmpty) {
+          _cachedUserName = name;
         }
-        await _persistAuthData(_cachedUserId, _cachedSessionToken, _cachedPhoneNumber, _cachedEmail, _cachedUserName);
+        await _persistAuthData(
+          _cachedUserId,
+          _cachedSessionToken,
+          _cachedPhoneNumber,
+          _cachedEmail,
+          _cachedUserName,
+        );
       }
 
       _supabaseAuthSub = client.auth.onAuthStateChange.listen((data) async {
@@ -134,10 +142,17 @@ class SupabaseAuthRepository implements IAuthRepository {
           _cachedPhoneNumber = session.user.phone ?? _cachedPhoneNumber;
           _cachedEmail = session.user.email ?? _cachedEmail;
           final meta = session.user.userMetadata;
-          if (meta != null && meta['full_name'] != null && (meta['full_name'] as String).isNotEmpty) {
-            _cachedUserName = meta['full_name'] as String;
+          final name = meta?['full_name'] ?? meta?['name'];
+          if (name is String && name.isNotEmpty) {
+            _cachedUserName = name;
           }
-          await _persistAuthData(_cachedUserId, _cachedSessionToken, _cachedPhoneNumber, _cachedEmail, _cachedUserName);
+          await _persistAuthData(
+            _cachedUserId,
+            _cachedSessionToken,
+            _cachedPhoneNumber,
+            _cachedEmail,
+            _cachedUserName,
+          );
           if (!_authStateController.isClosed) {
             _authStateController.add(true);
           }
@@ -235,8 +250,9 @@ class SupabaseAuthRepository implements IAuthRepository {
     final client = _client;
     if (client != null && client.auth.currentUser != null) {
       final meta = client.auth.currentUser!.userMetadata;
-      if (meta != null && meta['full_name'] != null && (meta['full_name'] as String).isNotEmpty) {
-        return meta['full_name'] as String;
+      final name = meta?['full_name'] ?? meta?['name'];
+      if (name is String && name.isNotEmpty) {
+        return name;
       }
     }
     return _cachedUserName;
@@ -278,7 +294,9 @@ class SupabaseAuthRepository implements IAuthRepository {
       throw Exception('Please enter a valid 10-digit phone number');
     }
 
-    final formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : '+91$digitsOnly';
+    final formattedPhone = phoneNumber.startsWith('+')
+        ? phoneNumber
+        : '+91$digitsOnly';
     final client = _client;
 
     if (client != null && SupabaseConfig.isConfigured) {
@@ -294,7 +312,9 @@ class SupabaseAuthRepository implements IAuthRepository {
   @override
   Future<bool> verifyOtp(String phoneNumber, String otp) async {
     final digitsOnly = phoneNumber.replaceAll(RegExp(r'\D'), '');
-    final formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : '+91$digitsOnly';
+    final formattedPhone = phoneNumber.startsWith('+')
+        ? phoneNumber
+        : '+91$digitsOnly';
     final trimmedOtp = otp.trim();
     final client = _client;
 
@@ -313,7 +333,12 @@ class SupabaseAuthRepository implements IAuthRepository {
           _cachedSessionToken = session.accessToken;
           _cachedPhoneNumber = session.user.phone ?? formattedPhone;
           _cachedEmail = session.user.email;
-          await _persistAuthData(_cachedUserId, _cachedSessionToken, _cachedPhoneNumber, _cachedEmail);
+          await _persistAuthData(
+            _cachedUserId,
+            _cachedSessionToken,
+            _cachedPhoneNumber,
+            _cachedEmail,
+          );
           _authStateController.add(true);
           return true;
         }
@@ -348,9 +373,7 @@ class SupabaseAuthRepository implements IAuthRepository {
       final response = await client.auth.signUp(
         email: trimmedEmail,
         password: trimmedPassword,
-        data: {
-          'full_name': trimmedName,
-        },
+        data: {'full_name': trimmedName},
       );
 
       final user = response.user;
@@ -369,7 +392,13 @@ class SupabaseAuthRepository implements IAuthRepository {
         _cachedEmail = session.user.email ?? trimmedEmail;
         _cachedUserName = trimmedName;
 
-        await _persistAuthData(_cachedUserId, _cachedSessionToken, _cachedPhoneNumber, _cachedEmail, _cachedUserName);
+        await _persistAuthData(
+          _cachedUserId,
+          _cachedSessionToken,
+          _cachedPhoneNumber,
+          _cachedEmail,
+          _cachedUserName,
+        );
         _authStateController.add(true);
 
         return SignUpResult(
@@ -386,7 +415,8 @@ class SupabaseAuthRepository implements IAuthRepository {
           requiresEmailConfirmation: true,
           userId: user.id,
           email: trimmedEmail,
-          message: 'Account created. Please check your email to confirm your account before signing in.',
+          message:
+              'Account created. Please check your email to confirm your account before signing in.',
         );
       }
     } catch (e) {
@@ -427,10 +457,18 @@ class SupabaseAuthRepository implements IAuthRepository {
         _cachedPhoneNumber = session.user.phone ?? _cachedPhoneNumber;
         _cachedEmail = session.user.email ?? trimmedEmail;
         final meta = session.user.userMetadata;
-        if (meta != null && meta['full_name'] != null && (meta['full_name'] as String).isNotEmpty) {
+        if (meta != null &&
+            meta['full_name'] != null &&
+            (meta['full_name'] as String).isNotEmpty) {
           _cachedUserName = meta['full_name'] as String;
         }
-        await _persistAuthData(_cachedUserId, _cachedSessionToken, _cachedPhoneNumber, _cachedEmail, _cachedUserName);
+        await _persistAuthData(
+          _cachedUserId,
+          _cachedSessionToken,
+          _cachedPhoneNumber,
+          _cachedEmail,
+          _cachedUserName,
+        );
         _authStateController.add(true);
         return true;
       }
@@ -444,6 +482,59 @@ class SupabaseAuthRepository implements IAuthRepository {
   }
 
   @override
+  Future<bool> signInWithGoogle() async {
+    final client = _client;
+
+    if (client == null || !SupabaseConfig.isConfigured) {
+      throw const AuthException(
+        'Cloud authentication is unavailable. Please check your network connection.',
+      );
+    }
+
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final serverClientId = SupabaseConfig.googleServerClientId;
+        if (serverClientId.isEmpty) {
+          throw const AuthException(
+            'Google Sign-In needs the Google web client ID. Build with '
+            '--dart-define=GOOGLE_SERVER_CLIENT_ID=<web-client-id>.',
+          );
+        }
+
+        final googleSignIn = GoogleSignIn.instance;
+        _googleSignInInitialization ??= googleSignIn.initialize(
+          serverClientId: serverClientId,
+        );
+        await _googleSignInInitialization;
+        final account = await googleSignIn.authenticate();
+        final idToken = account.authentication.idToken;
+        if (idToken == null || idToken.isEmpty) {
+          throw const AuthException('Google did not return an ID token.');
+        }
+
+        await client.auth.signInWithIdToken(
+          provider: OAuthProvider.google,
+          idToken: idToken,
+        );
+        return true;
+      }
+
+      return await client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : SupabaseConfig.authCallbackUrl,
+        authScreenLaunchMode: kIsWeb
+            ? LaunchMode.platformDefault
+            : LaunchMode.externalApplication,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Supabase signInWithGoogle error: $e');
+      }
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> logout() async {
     final client = _client;
     if (client != null && SupabaseConfig.isConfigured) {
@@ -451,7 +542,9 @@ class SupabaseAuthRepository implements IAuthRepository {
         await client.auth.signOut();
       } catch (e) {
         if (kDebugMode) {
-          debugPrint('Remote signOut failed (clearing local session anyway): $e');
+          debugPrint(
+            'Remote signOut failed (clearing local session anyway): $e',
+          );
         }
       }
     }

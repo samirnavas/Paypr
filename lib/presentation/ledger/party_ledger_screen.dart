@@ -59,10 +59,10 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       } else {
         await launchUrl(uriWithSlashes);
       }
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not place call to $phoneNumber: $e')),
+          SnackBar(content: Text('Could not open the phone app. Check that calling is available on this device.')),
         );
       }
     }
@@ -129,11 +129,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
             ),
           );
         }
-      } catch (e) {
+      } catch (_) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not archive party: $e'),
+              content: Text('Could not archive this party. Try again.'),
               backgroundColor: AppColors.payableRed,
             ),
           );
@@ -260,7 +260,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
         ),
         error: (err, _) => AdaptiveScaffold(
           title: 'Party Ledger',
-          body: Center(child: Text('Error: $err')),
+          body: Center(child: Text('Could not load this party. Reopen the ledger to retry.')),
         ),
         data: (party) {
           return AdaptiveScaffold(
@@ -356,7 +356,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                     horizontal: 24,
                                     vertical: 60,
                                   ),
-                                  child: Center(child: Text('Error: $err')),
+                                  child: Center(child: Text('Could not load entries. Pull down to retry.')),
                                 ),
                               ],
                             ),
@@ -383,8 +383,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                   ),
                                   children: [
                                     EmptyStateView(
-                                      lottieAsset:
-                                          'assets/animations/empty_ledger.json',
+
                                       fallbackIcon: isIos
                                           ? CupertinoIcons.doc_plaintext
                                           : Icons.receipt_long_outlined,

@@ -24,6 +24,7 @@ import '../providers/budget_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
 import 'widgets/category_icons.dart';
+import 'widgets/expense_create_empty_state.dart';
 
 /// Screen displaying category budgets, progress bars, rollover indicators,
 /// and an overall budget summary for each period.
@@ -45,15 +46,51 @@ class BudgetsScreen extends ConsumerStatefulWidget {
   ConsumerState<BudgetsScreen> createState() => _BudgetsScreenState();
 }
 
+enum _BudgetQuickStart {
+  monthlyTotal('Monthly total'),
+  food('Food', ExpenseTrackerDefaults.foodDiningId, {
+    'food',
+    'food & dining',
+    'groceries & food',
+  }),
+  bills('Bills', ExpenseTrackerDefaults.utilitiesId, {
+    'bills',
+    'utilities',
+    'utilities & bills',
+  });
+
+  const _BudgetQuickStart(this.label, [this.defaultId, this.names = const {}]);
+
+  final String label;
+  final String? defaultId;
+  final Set<String> names;
+
+  String? categoryId(List<AccountModel> categories, String companyId) {
+    if (defaultId == null) return 'all';
+    return categories
+            .where((category) => category.id == '${companyId}_$defaultId')
+            .firstOrNull
+            ?.id ??
+        categories
+            .where(
+              (category) => names.contains(category.name.trim().toLowerCase()),
+            )
+            .firstOrNull
+            ?.id;
+  }
+}
+
 class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   // Show Add/Edit Budget Sheet
   Future<void> _showAddEditBudgetSheet(
     BuildContext context, {
     BudgetModel? existingBudget,
+    _BudgetQuickStart? quickStart,
   }) => showAddEditBudgetSheetStatic(
     context,
     ref,
     existingBudget: existingBudget,
+    quickStart: quickStart,
   );
 
   static Color _getThresholdColor(BuildContext context, double percentUsed) {
@@ -70,6 +107,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     BuildContext context,
     WidgetRef ref, {
     BudgetModel? existingBudget,
+    _BudgetQuickStart? quickStart,
   }) async {
     final company = ref.read(activeCompanyProvider);
     final allCats = await ref.read(expenseRepositoryProvider).getCategories();
@@ -82,7 +120,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           ? (existingBudget.allocatedInCents / 100).toStringAsFixed(2)
           : '',
     );
-    String? selectedCategoryId = existingBudget?.categoryId ?? 'all';
+    String? selectedCategoryId = quickStart == null
+        ? existingBudget?.categoryId ?? 'all'
+        : quickStart.categoryId(expenseCategories, company.id);
     BudgetPeriodType selectedPeriod =
         existingBudget?.period ?? BudgetPeriodType.monthly;
     bool rolloverEnabled = existingBudget?.rolloverEnabled ?? false;
@@ -326,8 +366,32 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               SkeletonListTile(),
             ],
           ),
-          error: (err, _) => Center(child: Text('Error loading budgets: $err')),
+          error: (err, _) => Center(
+            child: Text('Could not load budgets. Reopen this screen to retry.'),
+          ),
           data: (progressList) {
+            if (progressList.isEmpty) {
+              return CustomScrollView(
+                slivers: [
+                  SliverExpenseCreateEmptyState(
+                    illustrationAsset: 'assets/icons/empty_budgets.svg',
+                    title: 'No budgets yet',
+                    description:
+                        'Set category limits to track spending and stay on target.',
+                    createLabel: 'Create first budget',
+                    onCreate: () => _showAddEditBudgetSheet(context),
+                    quickActions: {
+                      for (final quickStart in _BudgetQuickStart.values)
+                        quickStart.label: () => _showAddEditBudgetSheet(
+                          context,
+                          quickStart: quickStart,
+                        ),
+                    },
+                  ),
+                ],
+              );
+            }
+
             final categoryBudgets = progressList
                 .where((item) => !item.budget.isOverall)
                 .toList();
@@ -367,16 +431,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       categoryIcons[progress.budget.categoryId],
                     ),
                 ],
-
-                if (progressList.isEmpty)
-                  EmptyStateView(
-                    icon: Icons.pie_chart_outline,
-                    title: 'No Budgets Set',
-                    message:
-                        'Set category budgets to control spending and keep your finances on track.',
-                    actionLabel: 'Set First Budget',
-                    onAction: () => _showAddEditBudgetSheet(context),
-                  ),
               ],
             );
           },

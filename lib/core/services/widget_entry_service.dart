@@ -115,23 +115,27 @@ class WidgetEntryService {
     DriftExpenseRepository? repo;
     DriftBudgetRepository? budgetRepo;
     try {
-      final companyRow =
-          await (db.select(db.companies)..where(
-                (t) => t.id.equals(companyId) & t.isDeleted.equals(false),
+      final workspace =
+          await (db.select(db.profiles)..where(
+                (t) =>
+                    t.id.equals(companyId) &
+                    t.isActive.equals(true) &
+                    t.isDeleted.equals(false),
               ))
               .getSingleOrNull();
-      if (companyRow == null ||
-          CompanyMode.tryParse(companyRow.mode) != CompanyMode.expenseTracker) {
+      if (workspace == null ||
+          CompanyMode.tryParse(workspace.profileType) !=
+              CompanyMode.expenseTracker) {
         return 'Expense profile unavailable';
       }
       final company = Company(
         id: companyId,
-        name: companyRow.name,
-        legalName: companyRow.legalName,
-        currencyCode: companyRow.currencyCode,
+        name: workspace.name,
+        legalName: workspace.name,
+        currencyCode: workspace.currencyCode,
         mode: CompanyMode.expenseTracker,
-        createdAt: companyRow.createdAt,
-        updatedAt: companyRow.updatedAt,
+        createdAt: workspace.createdAt,
+        updatedAt: workspace.updatedAt,
       );
       final profile =
           await (db.select(db.userProfiles)

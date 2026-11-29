@@ -61,15 +61,6 @@ void main() {
     await db.into(db.profiles).insert(
       ProfilesCompanion.insert(id: company, name: 'Expenses', profileType: const Value('expense')),
     );
-    await db.into(db.companies).insert(
-      CompaniesCompanion.insert(
-        id: company,
-        profileId: const Value(company),
-        name: 'Expenses',
-        legalName: 'Expenses',
-        mode: const Value('expense'),
-      ),
-    );
     final wallet = await repo.createWallet(
       name: 'Cash',
       type: AccountType.asset,

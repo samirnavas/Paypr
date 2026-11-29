@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/network/sync_engine.dart';
 import 'package:paypr/core/widgets/adaptive_chip.dart';
@@ -25,6 +26,7 @@ import 'package:paypr/presentation/expense/accounts_screen.dart';
 import 'package:paypr/presentation/expense/budgets_screen.dart';
 import 'package:paypr/presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:paypr/presentation/expense/recurring_screen.dart';
+import 'package:paypr/presentation/expense/widgets/transaction_type_switcher.dart';
 import 'package:paypr/presentation/providers/budget_providers.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
@@ -182,7 +184,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Set as default wallet'));
       await tester.pumpAndSettle();
-      expect(find.text('Asset Wallet · Default'), findsOneWidget);
+      expect(find.text('Cash · Default'), findsOneWidget);
 
       final sheet = QuickAddTransactionSheet.show(
         tester.element(find.byType(ExpenseAccountsScreen)),
@@ -272,7 +274,7 @@ void main() {
     });
 
     testWidgets(
-      'Add wallet sheet with AdaptiveChip liability and opening balance',
+      'Add wallet sheet offers five types and saves the selected liability card',
       (tester) async {
         tester.view.physicalSize = const Size(1200, 2400);
         tester.view.devicePixelRatio = 1.0;
@@ -307,16 +309,25 @@ void main() {
 
         expect(find.text('Add Wallet'), findsOneWidget);
         expect(find.byKey(const Key('wallet_name_input')), findsOneWidget);
-        expect(find.text('Asset (Cash/Bank)'), findsOneWidget);
-        expect(find.text('Liability (Card)'), findsOneWidget);
+        expect(find.text('Wallet Type'), findsOneWidget);
 
         // Enter name
         await tester.enterText(
           find.byKey(const Key('wallet_name_input')),
           'HDFC Credit Card',
         );
-        // Select Liability
-        await tester.tap(find.text('Liability (Card)'));
+        await tester.tap(find.text('Wallet Type'));
+        await tester.pumpAndSettle();
+        for (final label in [
+          'Cash',
+          'Debit Card',
+          'Credit Card',
+          'Bank Account',
+          'Liability Card',
+        ]) {
+          expect(find.text(label), findsWidgets);
+        }
+        await tester.tap(find.text('Liability Card'));
         await tester.pumpAndSettle();
 
         // Enter opening balance
@@ -338,6 +349,7 @@ void main() {
         final wallets = await expenseRepo.getWallets();
         final hdfc = wallets.firstWhere((w) => w.name == 'HDFC Credit Card');
         expect(hdfc.type, equals(AccountType.liability));
+        expect(hdfc.walletType, 'liability_card');
         expect(hdfc.currentBalanceInCents, equals(1500000));
       },
     );
@@ -439,10 +451,26 @@ void main() {
         await tester.pumpAndSettle();
 
         final total = find.byKey(const Key('wallets_total_balance'));
+        expect(total, findsNothing);
+        await tester.tap(find.byTooltip('Show balances'));
+        await tester.pumpAndSettle();
         expect(tester.widget<AmountText>(total).amountInCents, 1050000);
         expect(find.text('SBI Credit Card'), findsOneWidget);
-        expect(find.text('Credit card'), findsOneWidget);
+        expect(find.text('Credit Card'), findsOneWidget);
         expect(find.text('Owed'), findsOneWidget);
+        final explanation = find.textContaining(
+          'excluded from both.',
+        );
+        expect(explanation, findsNothing);
+        await tester.tap(find.byTooltip('About total balance'));
+        await tester.pumpAndSettle();
+        expect(explanation, findsOneWidget);
+        expect(
+          find.textContaining('in active asset wallets only.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Hide balances'));
         await tester.pumpAndSettle();
         expect(total, findsNothing);
@@ -452,7 +480,7 @@ void main() {
     );
 
     testWidgets(
-      'Wallet balance comparison and archive preserve the recorded balance',
+      'Wallet details show the balance and archiving preserves it',
       (tester) async {
         tester.view.physicalSize = const Size(500, 1100);
         tester.view.devicePixelRatio = 1;
@@ -463,18 +491,12 @@ void main() {
           buildTestScope(child: const ExpenseAccountsScreen(initialTab: 1)),
         );
         await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Show balances'));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('wallet_card_${wallet.id}')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Check balance'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Actual balance'),
-          (wallet.currentBalanceInCents / 100).toStringAsFixed(2),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Your recorded balance matches.'), findsOneWidget);
-        await tester.tap(find.text('Done'));
-        await tester.pumpAndSettle();
+        expect(find.text('Remaining balance'), findsOneWidget);
+        expect(find.text('Check balance'), findsNothing);
         await tester.pageBack();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('wallet_menu_${wallet.id}')));
@@ -521,6 +543,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Add wallet'), findsOneWidget);
         expect(find.text('Activity'), findsOneWidget);
+        await tester.tap(find.byTooltip('Show balances'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Transfer'));
         await tester.pumpAndSettle();
         final amount = find.byKey(const Key('wallet_transfer_amount'));
@@ -565,6 +589,19 @@ void main() {
           )).currentBalanceInCents,
           destination.currentBalanceInCents + 10000,
         );
+        await tester.tap(find.byKey(Key('wallet_card_${source.id}')));
+        await tester.pumpAndSettle();
+        final transactionRow = find.byKey(
+          ValueKey('wallet_transaction_${transfer.id}'),
+        );
+        expect(transactionRow, findsOneWidget);
+        expect(
+          find.descendant(of: transactionRow, matching: find.text('T')),
+          findsNothing,
+        );
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.pump();
       },
     );
 
@@ -663,7 +700,7 @@ void main() {
     testWidgets(
       'Add budget sheet with category picker, period segmented, and rollover switch',
       (tester) async {
-        tester.view.physicalSize = const Size(1200, 2400);
+        tester.view.physicalSize = const Size(360, 780);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
           tester.view.resetPhysicalSize();
@@ -678,8 +715,40 @@ void main() {
         await tester.pumpWidget(buildTestScope(child: const BudgetsScreen()));
         await tester.pumpAndSettle();
 
-        // Tap 'Set First Budget'
-        await tester.tap(find.text('Set First Budget'));
+        final viewport = tester.getRect(find.byType(CustomScrollView));
+        final illustration = find.byType(SvgPicture);
+        final loader = tester.widget<SvgPicture>(illustration).bytesLoader
+            as SvgAssetLoader;
+        expect(loader.assetName, 'assets/icons/empty_budgets.svg');
+        expect(tester.getSize(illustration), const Size(192, 144));
+        final illustrationTop = tester.getTopLeft(illustration).dy;
+        final billsChip = tester.getRect(find.widgetWithText(ActionChip, 'Bills'));
+        expect(
+          (illustrationTop + billsChip.bottom) / 2,
+          closeTo(viewport.center.dy, 1),
+        );
+
+        tester.view.physicalSize = const Size(1200, 2400);
+        await tester.pumpAndSettle();
+
+        final categoryField = find.byKey(const Key('budget_category_field'));
+        final suggestions = {
+          'Monthly total': 'all',
+          'Food': '${testCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+          'Bills': '${testCompanyId}_${ExpenseTrackerDefaults.utilitiesId}',
+        };
+        for (final suggestion in suggestions.entries) {
+          await tester.tap(find.widgetWithText(ActionChip, suggestion.key));
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<AdaptiveDropdownField<String>>(categoryField).value,
+            suggestion.value,
+          );
+          Navigator.of(tester.element(categoryField)).pop();
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('Create first budget'));
         await tester.pumpAndSettle();
 
         expect(find.text('Set Budget'), findsWidgets);
@@ -843,6 +912,162 @@ void main() {
   });
 
   group('Prompt UI-6 - Recurring Transactions Screen', () {
+    testWidgets('Automation empty state centers its actions and opens templates', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        buildTestScope(
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => RecurringScreen.push(context),
+              child: const Text('View automations'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('View automations'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Automation'), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byTooltip('Run Due Transactions'), findsNothing);
+      expect(find.byKey(const Key('add_recurring_rule_button')), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Create automation'),
+        findsOneWidget,
+      );
+      expect(find.text('Quick templates'), findsOneWidget);
+
+      final viewport = tester.getRect(find.byType(CustomScrollView));
+      final illustration = find.byType(SvgPicture);
+      final loader = tester.widget<SvgPicture>(illustration).bytesLoader
+          as SvgAssetLoader;
+      expect(loader.assetName, 'assets/icons/empty_automation.svg');
+      expect(tester.getSize(illustration), const Size(192, 144));
+      final lastChip = find.widgetWithText(ActionChip, 'Subscription');
+      expect(
+        (tester.getTopLeft(illustration).dy + tester.getBottomRight(lastChip).dy) / 2,
+        closeTo(viewport.center.dy, 1),
+      );
+
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+
+      final categoryField = find.byKey(const Key('recurring_category_field'));
+      final intervalField = find.byKey(const Key('recurring_interval_field'));
+      final templates = {
+        'Monthly salary': (
+          VoucherType.income,
+          '${testCompanyId}_${ExpenseTrackerDefaults.salaryId}',
+        ),
+        'Rent / EMI': (
+          VoucherType.expense,
+          '${testCompanyId}_${ExpenseTrackerDefaults.housingRentId}',
+        ),
+        'Subscription': (VoucherType.expense, null),
+      };
+      for (final entry in templates.entries) {
+        final (type, categoryId) = entry.value;
+        await tester.tap(find.widgetWithText(ActionChip, entry.key));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TransactionTypeSwitcher>(find.byType(TransactionTypeSwitcher))
+              .selectedType,
+          type,
+        );
+        expect(
+          tester.widget<AdaptiveDropdownField<String>>(categoryField).value,
+          categoryId,
+        );
+        expect(
+          tester
+              .widget<AdaptiveDropdownField<RecurringIntervalType>>(intervalField)
+              .value,
+          RecurringIntervalType.monthly,
+        );
+        Navigator.of(tester.element(categoryField)).pop();
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Create automation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add Automation'), findsOneWidget);
+      final amount = find.byKey(const Key('recurring_amount_field'));
+      final amountInput = find.descendant(
+        of: amount,
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.widget<EditableText>(amountInput).focusNode.hasFocus,
+        isFalse,
+      );
+      final currencyPrefix = tester
+          .widget<TextField>(amount)
+          .decoration!
+          .prefixIcon!;
+      expect(
+        find.descendant(
+          of: find.byWidget(currencyPrefix),
+          matching: find.text(enabledCompany.currencyCode),
+        ),
+        findsOneWidget,
+      );
+      Navigator.of(tester.element(categoryField)).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('View automations'), findsOneWidget);
+    });
+
+    testWidgets('Automation shows play only while an active transaction is due', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final rule = await recurringService.createRule(
+        template: const RecurringTemplate(
+          type: VoucherType.expense,
+          amountInCents: 1000,
+          walletAccountId:
+              '${testCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+          categoryAccountId:
+              '${testCompanyId}_${ExpenseTrackerDefaults.housingRentId}',
+        ),
+        nextRunDate: now.add(const Duration(days: 1)),
+      );
+      await tester.pumpWidget(buildTestScope(child: const RecurringScreen()));
+      await tester.pumpAndSettle();
+
+      final play = find.byTooltip('Run Due Transactions');
+      expect(play, findsNothing);
+      expect(find.byKey(const Key('add_recurring_rule_button')), findsOneWidget);
+
+      await recurringService.updateRule(
+        rule: rule.copyWith(nextRunDate: now.subtract(const Duration(hours: 1))),
+      );
+      await tester.pumpAndSettle();
+      expect(play, findsOneWidget);
+
+      await recurringService.toggleRuleActive(rule.id, false);
+      await tester.pumpAndSettle();
+      expect(play, findsNothing);
+
+      await recurringService.toggleRuleActive(rule.id, true);
+      await tester.pumpAndSettle();
+      await tester.tap(play);
+      await tester.pumpAndSettle();
+      expect(find.text('Transactions added: 1'), findsOneWidget);
+      expect(play, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('RecurringScreen saves category edits and supports pausing', (
       tester,
     ) async {

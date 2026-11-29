@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
+import '../providers/company_providers.dart';
+import '../providers/profile_session_controller.dart';
+import '../providers/profile_session_state.dart';
 import '../providers/sync_providers.dart';
 
 class AdaptiveSyncIndicator extends ConsumerWidget {
@@ -14,19 +17,30 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final syncStatus = ref.watch(syncControllerProvider);
-    final pendingCount = ref.watch(pendingSyncCountProvider).value ?? 0;
-
-    final String statusText;
-    if (syncStatus == SyncStatus.syncing) {
-      statusText = 'Syncing...';
-    } else if (pendingCount > 0) {
-      statusText = '$pendingCount pending';
-    } else if (syncStatus == SyncStatus.error) {
-      statusText = 'Sync error';
-    } else {
-      statusText = 'Up to date';
-    }
+    final syncStatus = ref.watch(workspaceSyncStatusProvider);
+    final pending = ref.watch(pendingSyncCountProvider);
+    final pendingCount = pending.asData?.value ?? 0;
+    final cloudEnabled = ref.watch(activeCompanyProvider).isCloudSyncEnabled;
+    final offline = ref.watch(
+      profileSessionProvider.select(
+        (session) =>
+            session is ActiveProfileReadySessionState && session.isOffline,
+      ),
+    );
+    final needsAttention =
+        syncStatus == SyncStatus.error || syncStatus == SyncStatus.partial;
+    final statusText = switch ((cloudEnabled, offline, syncStatus)) {
+      (false, _, _) => 'Cloud sync off',
+      (_, true, _) => 'Offline',
+      (_, _, SyncStatus.syncing || SyncStatus.error || SyncStatus.partial) =>
+        syncStatus.label,
+      _ when pendingCount > 0 => '$pendingCount pending',
+      _ when pending.hasError => 'Queue unavailable',
+      _ when pending.isLoading => 'Checking sync',
+      _ => syncStatus.label,
+    };
+    final syncing =
+        cloudEnabled && !offline && syncStatus == SyncStatus.syncing;
 
     if (isIos) {
       // iOS: Exclusively use LiquidGlassCard and Cupertino components
@@ -38,29 +52,29 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (syncStatus == SyncStatus.syncing)
+              if (syncing)
                 const CupertinoActivityIndicator(radius: 6)
               else
                 Icon(
-                  syncStatus == SyncStatus.error
+                  needsAttention
                       ? CupertinoIcons.exclamationmark_triangle_fill
                       : pendingCount > 0
-                          ? CupertinoIcons.arrow_2_circlepath_circle
-                          : CupertinoIcons.checkmark_alt_circle_fill,
+                      ? CupertinoIcons.arrow_2_circlepath_circle
+                      : CupertinoIcons.cloud,
                   size: 14,
-                  color: syncStatus == SyncStatus.error
+                  color: needsAttention
                       ? CupertinoColors.destructiveRed
                       : pendingCount > 0
-                          ? CupertinoColors.activeOrange
-                          : CupertinoColors.activeGreen,
+                      ? CupertinoColors.activeOrange
+                      : CupertinoColors.activeGreen,
                 ),
               const SizedBox(width: 6),
               Text(
                 statusText,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: CupertinoColors.label,
+                  color: CupertinoColors.label.resolveFrom(context),
                 ),
               ),
             ],
@@ -71,21 +85,21 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
 
     // Android/Desktop: Material Design 3 Expressive styling
     final colorScheme = Theme.of(context).colorScheme;
-    final Color badgeBg = syncStatus == SyncStatus.syncing
+    final Color badgeBg = syncing
         ? colorScheme.primaryContainer
-        : syncStatus == SyncStatus.error
-            ? colorScheme.errorContainer
-            : pendingCount > 0
-                ? colorScheme.tertiaryContainer
-                : colorScheme.surfaceContainerHighest;
+        : needsAttention
+        ? colorScheme.errorContainer
+        : pendingCount > 0
+        ? colorScheme.tertiaryContainer
+        : colorScheme.surfaceContainerHighest;
 
-    final Color badgeFg = syncStatus == SyncStatus.syncing
+    final Color badgeFg = syncing
         ? colorScheme.onPrimaryContainer
-        : syncStatus == SyncStatus.error
-            ? colorScheme.onErrorContainer
-            : pendingCount > 0
-                ? colorScheme.onTertiaryContainer
-                : colorScheme.onSurfaceVariant;
+        : needsAttention
+        ? colorScheme.onErrorContainer
+        : pendingCount > 0
+        ? colorScheme.onTertiaryContainer
+        : colorScheme.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,
@@ -95,15 +109,12 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
         decoration: BoxDecoration(
           color: badgeBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: badgeFg.withValues(alpha: 0.2),
-            width: 1,
-          ),
+          border: Border.all(color: badgeFg.withValues(alpha: 0.2), width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (syncStatus == SyncStatus.syncing)
+            if (syncing)
               SizedBox(
                 width: 12,
                 height: 12,
@@ -114,11 +125,11 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
               )
             else
               Icon(
-                syncStatus == SyncStatus.error
+                needsAttention
                     ? Icons.warning_amber_rounded
                     : pendingCount > 0
-                        ? Icons.cloud_upload_outlined
-                        : Icons.check_circle_outline_rounded,
+                    ? Icons.cloud_upload_outlined
+                    : Icons.cloud_outlined,
                 size: 14,
                 color: badgeFg,
               ),

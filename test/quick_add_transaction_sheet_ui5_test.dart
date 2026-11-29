@@ -151,6 +151,38 @@ void main() {
     );
   }
 
+  testWidgets('The save button is reachable with a tall keyboard', (tester) async {
+    tester.view.physicalSize = const Size(375, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    await tester.pumpWidget(
+      buildTestApp(
+        child: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => QuickAddTransactionSheet.show(context),
+              child: const Text('Open editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+    await tester.pumpAndSettle();
+
+    final save = find.byKey(const Key('quick_add_submit_button'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
+    Navigator.of(tester.element(save)).pop();
+    await tester.pumpAndSettle();
+  });
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final type in [VoucherType.expense, VoucherType.income]) {
       testWidgets(
@@ -525,8 +557,7 @@ void main() {
       // Confirm dialog appears
       expect(find.text('Discard unsaved changes?'), findsOneWidget);
 
-      // Tap 'Keep Editing'
-      await tester.tap(find.text('Keep Editing'));
+      await tester.tap(find.text('Keep editing'));
       await tester.pumpAndSettle();
 
       // Sheet should still be open

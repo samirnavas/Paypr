@@ -2,7 +2,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants/colors.dart';
+import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
+import '../../core/widgets/empty_state_view.dart';
+import '../../core/widgets/skeleton_list_tile.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_chip.dart';
@@ -14,15 +18,16 @@ import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/adaptive_surface_card.dart';
-import '../../core/widgets/amount_text.dart';
+
 import '../../core/widgets/app_feedback.dart';
+import '../../data/models/account_model.dart';
 import '../../data/models/voucher_model.dart';
 import '../../data/reporting/expense_report_engine.dart';
 import '../../data/reporting/report_export_service.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
 import 'wallet_report_screen.dart';
-import 'widgets/category_breakdown_grid.dart';
+import 'widgets/category_breakdown_card.dart';
 import 'widgets/category_icons.dart';
 
 enum ReportDateFilter {
@@ -46,6 +51,9 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
     List<VoucherModel>? transactions,
     (DateTime start, DateTime end)? dateRange,
   }) {
+    final workspaceId = ref.read(activeCompanyProvider).id;
+    bool canExport() =>
+        context.mounted && ref.read(activeCompanyProvider).id == workspaceId;
     return showAdaptiveFormSheet<void>(
       context: context,
       title: 'Export Report',
@@ -63,6 +71,7 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
               subtitle: 'Download transaction spreadsheet',
               onTap: () async {
                 Navigator.of(sheetContext).pop();
+                if (!canExport()) return;
                 await _performExportCsv(context, ref, transactions, dateRange);
               },
             ),
@@ -76,6 +85,7 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
               subtitle: 'Print or share formatted PDF report',
               onTap: () async {
                 Navigator.of(sheetContext).pop();
+                if (!canExport()) return;
                 await _performExportPdf(context, ref, transactions, dateRange);
               },
             ),
@@ -94,16 +104,18 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
     try {
       final company = ref.read(activeCompanyProvider);
       final repo = ref.read(expenseRepositoryProvider);
-      final transactions = txns ?? await repo.getTransactions();
+      final now = DateTime.now();
+      final startDate = range?.$1 ?? DateTime(now.year, now.month);
+      final endDate = range?.$2 ?? DateTime(now.year, now.month + 1)
+          .subtract(const Duration(milliseconds: 1));
+      final transactions = txns ?? await repo.getTransactions(
+        startDate: startDate,
+        endDate: endDate,
+      );
       final categories = await repo.getCategories(includeArchived: true);
       final wallets = await repo.getWallets(includeArchived: true);
       final catNames = {for (final c in categories) c.id: c.name};
       final walNames = {for (final w in wallets) w.id: w.name};
-
-      final now = DateTime.now();
-      final startDate = range?.$1 ?? DateTime(now.year, now.month, 1);
-      final endDate =
-          range?.$2 ?? DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
 
       final file = await ReportExportService.exportTransactionsCsv(
         transactions: transactions,
@@ -114,15 +126,15 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
         endDate: endDate,
       );
 
-      if (context.mounted) {
+      if (context.mounted && ref.read(activeCompanyProvider).id == company.id) {
         await ReportExportService.shareFile(
           file: file,
           subject: '${company.name} Transactions Export',
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
-        showAppFeedback(context, 'CSV Export failed: $e', isError: true);
+        showAppFeedback(context, 'Could not export the CSV. Try again.', isError: true);
       }
     }
   }
@@ -136,17 +148,20 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
     try {
       final company = ref.read(activeCompanyProvider);
       final repo = ref.read(expenseRepositoryProvider);
-      final transactions = txns ?? await repo.getTransactions();
+      final now = DateTime.now();
+      final startDate = range?.$1 ?? DateTime(now.year, now.month);
+      final endDate = range?.$2 ?? DateTime(now.year, now.month + 1)
+          .subtract(const Duration(milliseconds: 1));
+      final transactions = txns ?? await repo.getTransactions(
+        startDate: startDate,
+        endDate: endDate,
+      );
       final categories = await repo.getCategories(includeArchived: true);
       final wallets = await repo.getWallets(includeArchived: true);
       final catNames = {for (final c in categories) c.id: c.name};
       final walNames = {for (final w in wallets) w.id: w.name};
 
-      final now = DateTime.now();
-      final startDate = range?.$1 ?? DateTime(now.year, now.month, 1);
-      final endDate =
-          range?.$2 ?? DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
-
+      if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) return;
       await ReportExportService.printTransactions(
         transactions: transactions,
         company: company,
@@ -155,9 +170,9 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
         startDate: startDate,
         endDate: endDate,
       );
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
-        showAppFeedback(context, 'PDF Export failed: $e', isError: true);
+        showAppFeedback(context, 'Could not export the PDF. Try again.', isError: true);
       }
     }
   }
@@ -180,8 +195,7 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
     _customEndDate = DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
   }
 
-  (DateTime start, DateTime end) _getDateRange() {
-    final now = DateTime.now();
+  (DateTime start, DateTime end) _getDateRange(DateTime now) {
     switch (_selectedFilter) {
       case ReportDateFilter.thisMonth:
         return (
@@ -205,10 +219,22 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final range = _getDateRange();
-    final currencyCode = ref.watch(activeCompanyProvider).currencyCode;
+    const trendMonths = 6;
+    final now = DateTime.now();
+    final range = _getDateRange(now);
+    final trendStart = DateTime(now.year, now.month - trendMonths + 1);
+    final trendEnd = DateTime(
+      now.year,
+      now.month + 1,
+    ).subtract(const Duration(milliseconds: 1));
+    final queryRange = (
+      range.$1.isBefore(trendStart) ? range.$1 : trendStart,
+      range.$2.isAfter(trendEnd) ? range.$2 : trendEnd,
+    );
+    final company = ref.watch(activeCompanyProvider);
+    final currencyCode = company.currencyCode;
 
-    final txnsAsync = ref.watch(transactionsProvider);
+    final txnsAsync = ref.watch(reportTransactionsProvider(queryRange));
     final categoriesAsync = ref.watch(categoriesProvider);
     final walletsAsync = ref.watch(walletsProvider);
     final filters = ref.watch(transactionFiltersProvider);
@@ -230,8 +256,8 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
 
             final trendReport = ExpenseReportEngine.calculateMonthlyTrend(
               vouchers: allTxns,
-              referenceDate: DateTime.now(),
-              months: 6,
+              referenceDate: now,
+              months: trendMonths,
             );
 
             final incExpReport = ExpenseReportEngine.calculateIncomeVsExpense(
@@ -243,11 +269,22 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
             final walletReport =
                 ExpenseReportEngine.calculateWalletBalanceHistory(
                   wallets: wallets,
-                  vouchers: allTxns,
+                  vouchers: allTxns
+                      .where(
+                        (txn) =>
+                            !txn.date.isBefore(range.$1) &&
+                            !txn.date.isAfter(range.$2),
+                      )
+                      .toList(),
                 );
 
             return ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 AdaptiveDropdownField<String>(
                   key: const Key('report_category_selector'),
@@ -333,23 +370,46 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
                 const SizedBox(height: 16),
 
                 // 1. Monthly Trend Card
-                _MonthlyTrendCard(report: trendReport),
+                _MonthlyTrendCard(
+                  report: trendReport,
+                  currencyCode: currencyCode,
+                ),
                 const SizedBox(height: 16),
 
                 // 2. Spending by Category Card
-                _CategoryBreakdownCard(
-                  report: catReport,
+                CategoryBreakdownCard(
+                  key: ValueKey((company.id, range, filters)),
+                  title: 'Spending by category',
+                  emptyMessage:
+                      'No expense transactions recorded in this period',
+                  categoryTotalsInCents: {
+                    for (final item in catReport.categories)
+                      item.categoryId: item.totalSpentInCents,
+                  },
+                  categories: categories,
+                  fallbackCategoryNames: {
+                    for (final item in catReport.categories)
+                      item.categoryId: item.categoryName,
+                  },
                   currencyCode: currencyCode,
                 ),
                 const SizedBox(height: 16),
 
                 // 3. Income vs Expense Card
-                _IncomeVsExpenseCard(report: incExpReport),
+                _IncomeVsExpenseCard(
+                  report: incExpReport,
+                  currencyCode: currencyCode,
+                ),
                 const SizedBox(height: 16),
 
                 // 4. Wallet Balance History Card
                 _WalletDistributionCard(
                   report: walletReport,
+                  currencyCode: currencyCode,
+                  creditWalletIds: {
+                    for (final wallet in wallets)
+                      if (wallet.type == AccountType.liability) wallet.id,
+                  },
                   onWalletTap: (id) {
                     final wallet = wallets.firstWhere(
                       (wallet) => wallet.id == id,
@@ -366,78 +426,13 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
             );
           },
           loading: () =>
-              const Center(child: CircularProgressIndicator.adaptive()),
-          error: (e, _) => Center(child: Text('Error loading reports: $e')),
-        ),
-      ),
-    );
-  }
-}
-
-// ==========================================
-// SPENDING BY CATEGORY CARD
-// ==========================================
-
-class _CategoryBreakdownCard extends StatelessWidget {
-  const _CategoryBreakdownCard({
-    required this.report,
-    required this.currencyCode,
-  });
-
-  final CategorySpendingReport report;
-  final String currencyCode;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return AdaptiveSurfaceCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AdaptiveSectionHeader(
-            padding: EdgeInsets.zero,
-            title: 'Spending by category',
-            trailing: report.categories.isEmpty
-                ? null
-                : Text(
-                    CurrencyFormatter.format(
-                      report.totalSpentInCents,
-                      currencyCode: currencyCode,
-                    ),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+              const Column(children: [SkeletonLedgerTile(), SkeletonLedgerTile(), SkeletonLedgerTile()]),
+          error: (_, _) => EmptyStateView(
+            title: 'Could not load this report',
+            actionLabel: 'Retry',
+            onActionPressed: () => ref.invalidate(reportTransactionsProvider(queryRange)),
           ),
-          const SizedBox(height: 16),
-          if (report.categories.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'No expense transactions recorded in this period',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            )
-          else
-            CategoryBreakdownGrid(
-              currencyCode: currencyCode,
-              tiles: [
-                for (final category in report.categories)
-                  (
-                    name: category.categoryName,
-                    amountInCents: category.totalSpentInCents,
-                    percentage: category.percentage,
-                    onTap: null,
-                  ),
-              ],
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -449,8 +444,9 @@ class _CategoryBreakdownCard extends StatelessWidget {
 
 class _MonthlyTrendCard extends StatefulWidget {
   final MonthlyTrendReport report;
+  final String currencyCode;
 
-  const _MonthlyTrendCard({required this.report});
+  const _MonthlyTrendCard({required this.report, required this.currencyCode});
 
   @override
   State<_MonthlyTrendCard> createState() => _MonthlyTrendCardState();
@@ -480,6 +476,24 @@ class _MonthlyTrendCardState extends State<_MonthlyTrendCard>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isIos = AdaptiveThemeHelper.isIos(context);
+    final colors = theme.colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final monthlyValues = widget.report.months
+        .map((month) {
+          if (month.totalIncomeInCents == 0 && month.totalExpenseInCents == 0) {
+            return '${month.monthLabel}: No activity';
+          }
+          final income = CurrencyFormatter.format(
+            month.totalIncomeInCents,
+            currencyCode: widget.currencyCode,
+          );
+          final expense = CurrencyFormatter.format(
+            month.totalExpenseInCents,
+            currencyCode: widget.currencyCode,
+          );
+          return '${month.monthLabel}: Income $income, Expense $expense';
+        })
+        .join('. ');
 
     return AdaptiveSurfaceCard(
       padding: const EdgeInsets.all(16),
@@ -489,48 +503,49 @@ class _MonthlyTrendCardState extends State<_MonthlyTrendCard>
           AdaptiveSectionHeader(
             padding: EdgeInsets.zero,
             title: 'Monthly trend',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Avg: ${CurrencyFormatter.format(widget.report.averageMonthlyExpenseInCents.round())}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SizedBox.square(
-                  dimension: 44,
-                  child: IconButton(
-                    iconSize: 18,
-                    padding: EdgeInsets.zero,
-                    tooltip: _showLineChart
-                        ? 'Show bar chart'
-                        : 'Show line chart',
-                    icon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _showLineChart ? Icons.bar_chart : Icons.show_chart,
-                        ),
-                        const SizedBox(width: 2),
-                        const Icon(Icons.swap_horiz_rounded, size: 14),
-                      ],
-                    ),
-                    onPressed: () {
-                      setState(() => _showLineChart = !_showLineChart);
-                    },
-                  ),
-                ),
-              ],
+            trailing: IconButton.filledTonal(
+              style: IconButton.styleFrom(
+                minimumSize: const Size(50, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: const StadiumBorder(),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              iconSize: 16,
+              tooltip: _showLineChart ? 'Show bar chart' : 'Show line chart',
+              onPressed: () {
+                setState(() => _showLineChart = !_showLineChart);
+                if (!reduceMotion) _controller.forward(from: 0);
+              },
+              icon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_showLineChart ? Icons.bar_chart : Icons.show_chart),
+                  const SizedBox(width: 2),
+                  const Icon(Icons.swap_horiz_rounded, size: 12),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _LegendDot(color: theme.colorScheme.primary, label: 'Income'),
-              const SizedBox(width: 12),
-              _LegendDot(color: theme.colorScheme.error, label: 'Expense'),
+              Text(
+                'Avg: ${CurrencyFormatter.format(widget.report.averageMonthlyExpenseInCents.round(), currencyCode: widget.currencyCode)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              _LegendDot(color: colors.primary, label: 'Expense'),
+              _LegendDot(color: colors.tertiary, label: 'Income'),
+              if (widget.report.months.any(
+                (month) =>
+                    month.totalIncomeInCents == 0 &&
+                    month.totalExpenseInCents == 0,
+              ))
+                _LegendDot(color: colors.outline, label: 'No activity'),
             ],
           ),
           const SizedBox(height: 16),
@@ -540,13 +555,21 @@ class _MonthlyTrendCardState extends State<_MonthlyTrendCard>
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, child) {
-                return CustomPaint(
-                  painter: _MonthlyTrendChartPainter(
-                    months: widget.report.months,
-                    theme: theme,
-                    isIos: isIos,
-                    showLineChart: _showLineChart,
-                    progress: Curves.easeOutCubic.transform(_controller.value),
+                return Semantics(
+                  label: _showLineChart
+                      ? 'Monthly trend line chart'
+                      : 'Monthly trend bar chart',
+                  value: monthlyValues,
+                  child: CustomPaint(
+                    painter: _MonthlyTrendChartPainter(
+                      months: widget.report.months,
+                      theme: theme,
+                      isIos: isIos,
+                      showLineChart: _showLineChart,
+                      progress: reduceMotion
+                          ? 1
+                          : Curves.easeOutCubic.transform(_controller.value),
+                    ),
                   ),
                 );
               },
@@ -568,6 +591,7 @@ class _LegendDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 8,
@@ -610,7 +634,11 @@ class _MonthlyTrendChartPainter extends CustomPainter {
     final double width = size.width;
 
     int maxVal = 1;
+    var hasIncomeSeries = false;
+    var hasExpenseSeries = false;
     for (final m in months) {
+      hasIncomeSeries |= m.totalIncomeInCents > 0;
+      hasExpenseSeries |= m.totalExpenseInCents > 0;
       if (m.totalIncomeInCents > maxVal) maxVal = m.totalIncomeInCents;
       if (m.totalExpenseInCents > maxVal) maxVal = m.totalExpenseInCents;
     }
@@ -619,8 +647,13 @@ class _MonthlyTrendChartPainter extends CustomPainter {
     final double barWidth = (groupWidth * 0.30).clamp(6.0, 18.0);
     const double spacing = 3.0;
 
-    final incomePaint = Paint()..color = theme.colorScheme.primary;
-    final expensePaint = Paint()..color = theme.colorScheme.error;
+    Paint seriesPaint(Color color) => Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final incomePaint = seriesPaint(theme.colorScheme.tertiary);
+    final expensePaint = seriesPaint(theme.colorScheme.primary);
+    final placeholderPaint = Paint()..color = theme.colorScheme.outline;
     final gridPaint = Paint()
       ..color = theme.colorScheme.outlineVariant
       ..strokeWidth = 1.0;
@@ -645,9 +678,31 @@ class _MonthlyTrendChartPainter extends CustomPainter {
     final double barRadius = isIos ? 6.0 : 8.0;
     Offset? previousIncome;
     Offset? previousExpense;
-    final linePaint = Paint()
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
+    Offset drawPoint(double x, double height, Paint paint, Offset? previous) {
+      final point = Offset(x, chartHeight - height);
+      if (previous != null) {
+        canvas.drawLine(previous, point, paint);
+      }
+      canvas.drawCircle(point, 3, paint);
+      return point;
+    }
+
+    void drawBar(double center, double height, Paint paint) {
+      if (height <= 0) return;
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(
+            center - barWidth / 2,
+            chartHeight - height,
+            barWidth,
+            height,
+          ),
+          topLeft: Radius.circular(barRadius),
+          topRight: Radius.circular(barRadius),
+        ),
+        paint,
+      );
+    }
 
     for (int i = 0; i < months.length; i++) {
       final m = months[i];
@@ -658,56 +713,42 @@ class _MonthlyTrendChartPainter extends CustomPainter {
       final double exHeight =
           (m.totalExpenseInCents / maxVal) * (chartHeight * 0.85) * progress;
 
-      if (showLineChart) {
-        final income = Offset(groupCenterX, chartHeight - inHeight);
-        final expense = Offset(groupCenterX, chartHeight - exHeight);
-        if (previousIncome != null && previousExpense != null) {
-          canvas.drawLine(
-            previousIncome,
-            income,
-            linePaint..color = incomePaint.color,
-          );
-          canvas.drawLine(
-            previousExpense,
-            expense,
-            linePaint..color = expensePaint.color,
+      final hasIncome = m.totalIncomeInCents > 0;
+      final hasExpense = m.totalExpenseInCents > 0;
+      if (!hasIncome && !hasExpense) {
+        for (final offset in [-5.0, 0.0, 5.0]) {
+          canvas.drawCircle(
+            Offset(groupCenterX + offset, chartHeight - 5),
+            1.3,
+            placeholderPaint,
           );
         }
-        canvas.drawCircle(income, 2.5, incomePaint);
-        canvas.drawCircle(expense, 2.5, expensePaint);
-        previousIncome = income;
-        previousExpense = expense;
       }
-
-      if (!showLineChart && inHeight > 0) {
-        final inRect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            groupCenterX - barWidth - (spacing / 2),
-            chartHeight - inHeight,
-            barWidth,
-            inHeight,
-          ),
-          Radius.circular(barRadius),
-        );
-        canvas.drawRRect(inRect, incomePaint);
-      }
-
-      if (!showLineChart && exHeight > 0) {
-        final exRect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            groupCenterX + (spacing / 2),
-            chartHeight - exHeight,
-            barWidth,
-            exHeight,
-          ),
-          Radius.circular(barRadius),
-        );
-        canvas.drawRRect(exRect, expensePaint);
+      if (showLineChart) {
+        final hasActivity = hasIncome || hasExpense;
+        previousIncome = hasActivity && hasIncomeSeries
+            ? drawPoint(groupCenterX, inHeight, incomePaint, previousIncome)
+            : null;
+        previousExpense = hasActivity && hasExpenseSeries
+            ? drawPoint(groupCenterX, exHeight, expensePaint, previousExpense)
+            : null;
+      } else {
+        final shift = hasIncome && hasExpense ? (barWidth + spacing) / 2 : 0.0;
+        drawBar(groupCenterX - shift, inHeight, incomePaint);
+        drawBar(groupCenterX + shift, exHeight, expensePaint);
       }
 
       // Month label
       final labelText = m.monthLabel.split(' ').first;
-      final textSpan = TextSpan(text: labelText, style: textStyle);
+      final textSpan = TextSpan(
+        text: labelText,
+        style: hasIncome || hasExpense
+            ? textStyle?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+              )
+            : textStyle,
+      );
       final textPainter = TextPainter(
         text: textSpan,
         textDirection: TextDirection.ltr,
@@ -734,13 +775,57 @@ class _MonthlyTrendChartPainter extends CustomPainter {
 // ==========================================
 
 class _IncomeVsExpenseCard extends StatelessWidget {
-  final IncomeVsExpenseReport report;
+  const _IncomeVsExpenseCard({
+    required this.report,
+    required this.currencyCode,
+  });
 
-  const _IncomeVsExpenseCard({required this.report});
+  final IncomeVsExpenseReport report;
+  final String currencyCode;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    Widget flow(
+      String label,
+      IconData icon,
+      int cents,
+      int count,
+      Color accent,
+    ) {
+      final color = cents == 0 ? colors.onSurfaceVariant : accent;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            spacing: 4,
+            children: [
+              Icon(icon, color: color, size: 18),
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            CurrencyFormatter.format(cents, currencyCode: currencyCode),
+            style: AppTypography.amountMedium.copyWith(color: color),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '$count ${count == 1 ? 'entry' : 'entries'}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
+    }
 
     return AdaptiveSurfaceCard(
       padding: const EdgeInsets.all(16),
@@ -753,100 +838,54 @@ class _IncomeVsExpenseCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.arrow_downward_rounded,
-                          color: theme.colorScheme.primary,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Income',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    AmountText(
-                      amountInCents: report.totalIncomeInCents,
-                      variant: AmountVariant.large,
-                    ),
-                    Text(
-                      '${report.incomeTransactionCount} entries',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                child: flow(
+                  'Income',
+                  Icons.arrow_downward_rounded,
+                  report.totalIncomeInCents,
+                  report.incomeTransactionCount,
+                  colors.tertiary,
                 ),
               ),
-              Container(
-                width: 1,
-                height: 48,
-                color: theme.colorScheme.outlineVariant,
-              ),
-              const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.arrow_upward_rounded,
-                          color: theme.colorScheme.error,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Expense',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    AmountText(
-                      amountInCents: report.totalExpenseInCents,
-                      variant: AmountVariant.large,
-                    ),
-                    Text(
-                      '${report.expenseTransactionCount} entries',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                child: flow(
+                  'Expense',
+                  Icons.arrow_upward_rounded,
+                  report.totalExpenseInCents,
+                  report.expenseTransactionCount,
+                  colors.primary,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Divider(color: theme.colorScheme.outlineVariant, height: 1),
+          Divider(color: colors.outlineVariant, height: 1),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: 12,
             children: [
-              Text(
-                'Avg. Daily Spend',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Text(
+                  'Avg. Daily Spend',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-              Text(
-                CurrencyFormatter.format(
-                  report.averageDailySpendInCents.round(),
+              Flexible(
+                child: Text(
+                  CurrencyFormatter.format(
+                    report.averageDailySpendInCents.round(),
+                    currencyCode: currencyCode,
+                  ),
+                  textAlign: TextAlign.end,
+                  style: AppTypography.amountSmall.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
-                style: theme.textTheme.bodyMedium,
               ),
             ],
           ),
@@ -856,56 +895,140 @@ class _IncomeVsExpenseCard extends StatelessWidget {
   }
 }
 
-// ==========================================
-// 4. WALLET BALANCE HISTORY CARD
-// ==========================================
-
 class _WalletDistributionCard extends StatelessWidget {
-  final WalletBalanceHistoryReport report;
-  final ValueChanged<String> onWalletTap;
-
   const _WalletDistributionCard({
     required this.report,
+    required this.currencyCode,
+    required this.creditWalletIds,
     required this.onWalletTap,
   });
+
+  final WalletBalanceHistoryReport report;
+  final String currencyCode;
+  final Set<String> creditWalletIds;
+  final ValueChanged<String> onWalletTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final creditColors = ColorScheme.fromSeed(
+      seedColor: AppColors.receivableGreen,
+      brightness: theme.brightness,
+    );
+
+    String amount(int cents) =>
+        CurrencyFormatter.format(cents, currencyCode: currencyCode);
 
     return AdaptiveSurfaceCard(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AdaptiveSectionHeader(
+          const AdaptiveSectionHeader(
             padding: EdgeInsets.zero,
             title: 'Wallet balance history',
-            trailing: Text(
-              'Total: ${CurrencyFormatter.format(report.totalBalanceInCents)}',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Total: ${amount(report.totalBalanceInCents)}',
+            style: AppTypography.amountSmall.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 12),
-          ...report.wallets.map((w) {
-            return AdaptiveListRow(
-              onTap: () => onWalletTap(w.walletId),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              leading: const Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 20,
+          const SizedBox(height: 8),
+          for (final (index, wallet) in report.wallets.indexed) ...[
+            if (index > 0) Divider(height: 1, color: colors.outlineVariant),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => onWalletTap(wallet.walletId),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Icon(
+                      creditWalletIds.contains(wallet.walletId)
+                          ? Icons.credit_card_rounded
+                          : Icons.account_balance_wallet_outlined,
+                      size: 20,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 6,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 10,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  wallet.walletName,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                              Flexible(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Text(
+                                    amount(wallet.currentBalanceInCents),
+                                    textAlign: TextAlign.end,
+                                    style: AppTypography.amountMedium.copyWith(
+                                      color:
+                                          wallet.currentBalanceInCents < 0 &&
+                                              !creditWalletIds.contains(
+                                                wallet.walletId,
+                                              )
+                                          ? colors.primary
+                                          : colors.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text('In: ${amount(wallet.totalInInCents)}'),
+                              Text('Out: ${amount(wallet.totalOutInCents)}'),
+                              if (creditWalletIds.contains(wallet.walletId) &&
+                                  wallet.currentBalanceInCents < 0)
+                                DecoratedBox(
+                                  decoration: ShapeDecoration(
+                                    color: creditColors.primaryContainer,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    child: Text(
+                                      'Credit',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color:
+                                                creditColors.onPrimaryContainer,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              title: w.walletName,
-              subtitle:
-                  'In: ${CurrencyFormatter.format(w.totalInInCents)} • Out: ${CurrencyFormatter.format(w.totalOutInCents)}',
-              trailing: AmountText(
-                amountInCents: w.currentBalanceInCents,
-                variant: AmountVariant.medium,
-              ),
-            );
-          }),
+            ),
+          ],
         ],
       ),
     );

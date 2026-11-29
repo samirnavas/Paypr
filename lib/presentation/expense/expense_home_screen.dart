@@ -18,8 +18,8 @@ import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
+import '../../core/widgets/app_feedback.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
-import '../../core/widgets/smart_fab_switcher.dart';
 import '../../core/widgets/spring_morphing_fab.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/company_model.dart';
@@ -55,12 +55,41 @@ class ExpenseHomeScreen extends ConsumerStatefulWidget {
   ConsumerState<ExpenseHomeScreen> createState() => _ExpenseHomeScreenState();
 }
 
+const _transactionsTab = 1;
+const _budgetsTab = 2;
+
 class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
   // Standard 56 dp FAB, Scaffold's 16 dp margin, and 8 dp breathing room.
   static const _homeFabClearance = 56.0 + 16 + 8;
   bool _fabExtended = true;
   late final PageController _pageController;
   ({int index, Object token})? _navTransition;
+
+  Future<void> _openReportExport() async {
+    HapticFeedback.lightImpact();
+    final workspaceId = ref.read(activeCompanyProvider).id;
+    final filters = ref.read(transactionFiltersProvider);
+    final month = ref.read(selectedMonthProvider);
+    final start = filters.startDate ?? DateTime(month.year, month.month);
+    final end = filters.endDate ??
+        DateTime(month.year, month.month + 1).subtract(
+          const Duration(milliseconds: 1),
+        );
+    try {
+      final transactions = await ref.read(transactionsProvider.future);
+      if (!mounted || workspaceId != ref.read(activeCompanyProvider).id) return;
+      await ExpenseReportsScreen.showExportSheet(
+        context: context,
+        ref: ref,
+        transactions: transactions,
+        dateRange: (start, end),
+      );
+    } catch (_) {
+      if (mounted && workspaceId == ref.read(activeCompanyProvider).id) {
+        showAppFeedback(context, 'Could not load transactions for export. Try again.', isError: true);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -99,30 +128,30 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
     bool hasBudgets,
   ) {
     HapticFeedback.lightImpact();
-    if (tabIndex == 0 || tabIndex == (hasBudgets ? 3 : 2)) {
+    if (tabIndex == 0 || tabIndex == _transactionsTab) {
       QuickAddTransactionSheet.show(context);
-    } else if (hasBudgets && tabIndex == 1) {
+    } else if (hasBudgets && tabIndex == _budgetsTab) {
       BudgetsScreen.showAddBudgetSheet(context, ref);
     }
   }
 
-  Widget? _buildAnimatedFab(
+  Widget? _buildFab(
     BuildContext context,
     WidgetRef ref,
     int tabIndex,
-    bool hasBudgets,
+    bool showBudgetAdd,
     ColorScheme colorScheme,
   ) {
     Widget? fabChild;
 
-    if (tabIndex == 0 || tabIndex == (hasBudgets ? 3 : 2)) {
+    if (tabIndex == 0 || tabIndex == _transactionsTab) {
       fabChild = SpringMorphingFab(
         isExtended:
             _fabExtended && MediaQuery.textScalerOf(context).scale(14) <= 21,
         key: tabIndex == 0
             ? const Key('expense_quick_add_fab')
             : const Key('transactions_quick_add_fab'),
-        icon: Symbols.add,
+        icon: Icons.add_rounded,
         label: 'Add transaction',
         backgroundColor: colorScheme.primaryContainer,
         foregroundColor: colorScheme.onPrimaryContainer,
@@ -131,7 +160,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
           QuickAddTransactionSheet.show(context);
         },
       );
-    } else if (hasBudgets && tabIndex == 1) {
+    } else if (showBudgetAdd) {
       fabChild = SpringMorphingFab(
         isExtended: _fabExtended,
         key: const Key('budget_add_fab'),
@@ -146,7 +175,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       );
     }
 
-    return SmartFabSwitcher(fab: fabChild);
+    return fabChild;
   }
 
   @override
@@ -159,8 +188,8 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
     final hasBudgets = company.isModuleEnabled(AppModule.budgets);
     final tabState = ref.watch(expenseTabControllerProvider);
     final currentTabIndex = tabState.currentIndex;
-    final transactionsIndex = hasBudgets ? 3 : 2;
-    final clampedIndex = currentTabIndex.clamp(0, transactionsIndex);
+    final reportsIndex = hasBudgets ? 3 : 2;
+    final clampedIndex = currentTabIndex.clamp(0, reportsIndex);
     final showHomeAdd =
         ref
             .watch(dashboardTransactionHistoryProvider)
@@ -168,11 +197,27 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
             ?.value
             .hasActivity ==
         true;
+    final showTransactionsAdd =
+        clampedIndex == _transactionsTab &&
+        ref.watch(hasListedTransactionsProvider);
+    final showBudgetAdd =
+        !isIos &&
+        hasBudgets &&
+        clampedIndex == _budgetsTab &&
+        ref.watch(
+          budgetsProgressListProvider.select(
+            (budgets) => budgets.when(
+              data: (items) => items.isNotEmpty,
+              loading: () => false,
+              error: (_, _) => false,
+            ),
+          ),
+        );
 
     ref.listen(
       expenseTabControllerProvider.select((state) => state.currentIndex),
       (previous, next) {
-        final index = next.clamp(0, transactionsIndex);
+        final index = next.clamp(0, reportsIndex);
         if (_navTransition?.index == index) return;
         if (_pageController.hasClients &&
             (_navTransition != null ||
@@ -184,7 +229,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
 
     void selectTab(int index) {
       HapticFeedback.lightImpact();
-      if (index != transactionsIndex && clampedIndex == transactionsIndex) {
+      if (index != _transactionsTab && clampedIndex == _transactionsTab) {
         FocusManager.instance.primaryFocus?.unfocus();
         ref.read(transactionFiltersProvider.notifier).reset();
       }
@@ -206,7 +251,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       try {
         await _pageController.animateToPage(
           index,
-          duration: const Duration(milliseconds: 160),
+          duration: AppMotion.selection,
           curve: Curves.easeOutCubic,
         );
       } finally {
@@ -232,6 +277,11 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
         selectedIcon: const Icon(Icons.home),
         label: modeStrings.homeTab,
       ),
+      NavigationDestination(
+        icon: const Icon(Icons.receipt_long_outlined),
+        selectedIcon: const Icon(Icons.receipt_long_rounded),
+        label: modeStrings.transactionsTab,
+      ),
       if (hasBudgets)
         NavigationDestination(
           icon: const Icon(Icons.pie_chart_outline),
@@ -243,17 +293,16 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
         selectedIcon: const Icon(Icons.bar_chart),
         label: modeStrings.reportsTab,
       ),
-      NavigationDestination(
-        icon: const Icon(Icons.receipt_long_outlined),
-        selectedIcon: const Icon(Icons.receipt_long_rounded),
-        label: modeStrings.transactionsTab,
-      ),
     ];
 
     final List<BottomNavigationBarItem> iosItems = [
       BottomNavigationBarItem(
         icon: const Icon(CupertinoIcons.home),
         label: modeStrings.homeTab,
+      ),
+      BottomNavigationBarItem(
+        icon: const Icon(CupertinoIcons.list_bullet),
+        label: modeStrings.transactionsTab,
       ),
       if (hasBudgets)
         BottomNavigationBarItem(
@@ -264,10 +313,6 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
         icon: const Icon(CupertinoIcons.chart_bar),
         label: modeStrings.reportsTab,
       ),
-      BottomNavigationBarItem(
-        icon: const Icon(CupertinoIcons.list_bullet),
-        label: modeStrings.transactionsTab,
-      ),
     ];
 
     // Screens per tab
@@ -277,52 +322,38 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
         bottomClearance: !isIos && showHomeAdd ? _homeFabClearance : 0,
         onOpenTransactions: ({transaction}) {
           ref.read(transactionFiltersProvider.notifier).reset();
-          selectTab(transactionsIndex);
+          selectTab(_transactionsTab);
           if (transaction != null) {
             TransactionDetailsScreen.show(context, transaction, ref);
+          }
+        },
+      ),
+      ExpenseTransactionsScreen(
+        key: const PageStorageKey('expense_tab_transactions'),
+        isActive: clampedIndex == _transactionsTab,
+        onBackToHome: () {
+          if (ref
+                  .read(expenseTabControllerProvider)
+                  .currentIndex
+                  .clamp(0, reportsIndex) ==
+              _transactionsTab) {
+            selectTab(0);
           }
         },
       ),
       if (hasBudgets)
         const BudgetsScreen(key: PageStorageKey('expense_tab_budgets')),
       const ExpenseReportsScreen(key: PageStorageKey('expense_tab_reports')),
-      ExpenseTransactionsScreen(
-        key: const PageStorageKey('expense_tab_transactions'),
-        isActive: clampedIndex == transactionsIndex,
-        onBackToHome: () {
-          if (ref
-                  .read(expenseTabControllerProvider)
-                  .currentIndex
-                  .clamp(0, transactionsIndex) ==
-              transactionsIndex) {
-            selectTab(0);
-          }
-        },
-      ),
     ];
 
     // Scaffold actions
     final List<Widget> actions = [
-      if ((hasBudgets && clampedIndex == 2) ||
-          (!hasBudgets && clampedIndex == 1))
+      if (clampedIndex == reportsIndex)
         if (isIos)
           CupertinoButton(
             key: const Key('reports_export_button'),
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              final txns = ref.read(transactionsProvider).asData?.value;
-              if (txns == null) return;
-              final now = DateTime.now();
-              final start = DateTime(now.year, now.month, 1);
-              final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
-              ExpenseReportsScreen.showExportSheet(
-                context: context,
-                ref: ref,
-                transactions: txns,
-                dateRange: (start, end),
-              );
-            },
+            onPressed: _openReportExport,
             child: const Icon(CupertinoIcons.square_arrow_up, size: 22),
           )
         else
@@ -330,27 +361,14 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
             key: const Key('reports_export_button'),
             icon: const Icon(Icons.share_rounded),
             tooltip: 'Export Report',
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              final txns = ref.read(transactionsProvider).asData?.value;
-              if (txns == null) return;
-              final now = DateTime.now();
-              final start = DateTime(now.year, now.month, 1);
-              final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
-              ExpenseReportsScreen.showExportSheet(
-                context: context,
-                ref: ref,
-                transactions: txns,
-                dateRange: (start, end),
-              );
-            },
+            onPressed: _openReportExport,
           ),
 
       // iOS '+' action button (no FAB on iOS)
       if (isIos &&
           ((clampedIndex == 0 && showHomeAdd) ||
-              (hasBudgets && clampedIndex == 1) ||
-              clampedIndex == transactionsIndex))
+              (hasBudgets && clampedIndex == _budgetsTab) ||
+              showTransactionsAdd))
         CupertinoButton(
           key: const Key('expense_ios_add_button'),
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -367,7 +385,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       // an explicit veto here; reading isDrawerOpen during build can go stale.
       canPop: clampedIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop || clampedIndex == transactionsIndex) return;
+        if (didPop || clampedIndex == _transactionsTab) return;
         if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
           _scaffoldKey.currentState?.closeDrawer();
           return;
@@ -386,13 +404,15 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
           child: ActiveProfileIndicatorPill(),
         ),
         actions: actions,
-        floatingActionButton: isIos || (clampedIndex == 0 && !showHomeAdd)
+        floatingActionButton: isIos ||
+                (clampedIndex == 0 && !showHomeAdd) ||
+                (clampedIndex == _transactionsTab && !showTransactionsAdd)
             ? null
-            : _buildAnimatedFab(
+            : _buildFab(
                 context,
                 ref,
                 clampedIndex,
-                hasBudgets,
+                showBudgetAdd,
                 colorScheme,
               ),
         bottomNavigationBar: AdaptiveBottomNav(
@@ -410,7 +430,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
               final selectedIndex = ref
                   .read(expenseTabControllerProvider)
                   .currentIndex
-                  .clamp(0, transactionsIndex);
+                  .clamp(0, reportsIndex);
               if (index != selectedIndex) selectTab(index);
             },
             children: [
@@ -539,10 +559,10 @@ class _ExpenseHomeView extends ConsumerWidget {
     final data = summary.asData?.value;
     if (data == null ||
         data.totalExpenseInCents <= 0 ||
-        !data.categoryTotalsInCents.values.any((amount) => amount > 0)) {
+        !data.expenseCategoryTotalsInCents.values.any((amount) => amount > 0)) {
       return const SizedBox.shrink();
     }
-    final reportsTab = company.isModuleEnabled(AppModule.budgets) ? 2 : 1;
+    final reportsTab = company.isModuleEnabled(AppModule.budgets) ? 3 : 2;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: categories.when(
@@ -553,13 +573,12 @@ class _ExpenseHomeView extends ConsumerWidget {
           () => ref.invalidate(categoriesProvider),
         ),
         data: (items) => CategoryBreakdownCard(
-          categoryTotalsInCents: data.categoryTotalsInCents,
-          totalExpenseInCents: data.totalExpenseInCents,
+          key: ValueKey((company.id, data.month)),
+          categoryTotalsInCents: data.expenseCategoryTotalsInCents,
           categories: items,
           currencyCode: company.currencyCode,
-          onCardTap: () => ref
-              .read(expenseTabControllerProvider.notifier)
-              .setTab(reportsTab),
+          onOverviewTap: () =>
+              ref.read(expenseTabControllerProvider.notifier).setTab(reportsTab),
           onCategoryTap: (id) {
             final current = ref.read(transactionFiltersProvider);
             ref
@@ -892,25 +911,26 @@ class _ExpenseHomeView extends ConsumerWidget {
     );
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 220);
+        : AppMotion.content;
 
     final monthTitle = DateFormat('MMMM yyyy').format(selectedMonth);
 
     return SafeArea(
-      minimum: EdgeInsets.only(bottom: bottomClearance),
       child: AppPullToRefresh(
         onRefresh: () async {
           ref.invalidate(monthSummaryProvider);
           ref.invalidate(walletsProvider);
           ref.invalidate(categoriesProvider);
           ref.invalidate(transactionsProvider);
+          ref.invalidate(transactionListProvider);
+          ref.invalidate(transactionTotalsProvider);
           ref.invalidate(dashboardRecentTransactionsProvider);
           ref.invalidate(dashboardTransactionHistoryProvider);
           ref.invalidate(allCategoriesBudgetProvider);
           await ref.read(syncControllerProvider.notifier).triggerSync();
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 20 + bottomClearance),
           children: [
             if (offline)
               Padding(

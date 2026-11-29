@@ -240,15 +240,39 @@ void main() {
         viewport(tester);
         await pumpApp(tester, authenticated: false, brightness: brightness);
         expect(find.text('Make sense of your money.'), findsOneWidget);
+        expect(find.text('Paypr'), findsOneWidget);
+        expect(find.text('Total Spent This Month'), findsOneWidget);
+        expect(find.text('Get started'), findsOneWidget);
+        expect(find.text('Sign in'), findsNothing);
+        final intro = find.textContaining('Track expenses, see');
+        final preview = find.ancestor(
+          of: find.text('Total Spent This Month'),
+          matching: find.byType(Card),
+        );
+        expect(
+          tester.getTopLeft(preview).dy - tester.getBottomLeft(intro).dy,
+          closeTo(24, 1),
+        );
+        expect(
+          find.text('Example data').hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          tester.getBottomLeft(find.text('Get started')).dy,
+          greaterThan(tester.view.physicalSize.height - 120),
+        );
         await _capture(tester, '01_welcome_${brightness.name}');
         if (brightness == Brightness.light) {
-          await tap(tester, 'Sign in');
+          await tap(tester, 'Get started');
           expect(
             tester
                 .widget<PhoneInputScreen>(find.byType(PhoneInputScreen))
                 .initialMode,
-            AuthMode.login,
+            AuthMode.signUp,
           );
+          await tap(tester, 'Sign In');
+          expect(find.byKey(const Key('signup_name_field')), findsNothing);
+          expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
           await tester.pageBack();
           await tester.pumpAndSettle();
           expect(find.text('Make sense of your money.'), findsOneWidget);
@@ -537,9 +561,11 @@ void main() {
         230,
         scrollable: list,
       );
+      final position = tester.state<ScrollableState>(list).position;
+      position.jumpTo(position.maxScrollExtent);
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(list).bottom,
+        tester.getRect(find.text('Create a budget')).bottom,
         lessThanOrEqualTo(tester.getRect(fab).top),
       );
       final container = ProviderScope.containerOf(

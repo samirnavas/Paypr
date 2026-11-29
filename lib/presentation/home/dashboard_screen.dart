@@ -158,7 +158,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         actions: [
           if (isIos)
             Semantics(
-              label: 'Sync & Backup',
+              label: 'Sync & storage',
               button: true,
               child: CupertinoButton(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -170,7 +170,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             )
           else
             IconButton(
-              tooltip: 'Sync & Backup',
+              tooltip: 'Sync & storage',
               onPressed: () => SyncSettingsSheet.show(context),
               icon: sync == SyncStatus.syncing
                   ? const SizedBox.square(

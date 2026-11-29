@@ -265,13 +265,17 @@ final class WorkspaceSyncEngine {
     return row == null ? null : _sequence(row.read<String>('sequence'));
   }
 
-  Future<bool> hasPendingCreation(String workspace) async {
+  Future<bool> hasPendingCreation(
+    String workspace, {
+    bool unacceptedOnly = false,
+  }) async {
     await _initialize();
     final operation = await db.customSelect(
       '''SELECT operation_id FROM workspace_command_outbox
          WHERE workspace_id = ? AND kind = 'create_workspace'
-           AND reconciled = 0 AND discarded = 0 LIMIT 1''',
-      variables: [Variable(workspace)],
+           AND reconciled = 0 AND discarded = 0
+           AND (? = 0 OR accepted_sequence IS NULL) LIMIT 1''',
+      variables: [Variable(workspace), Variable(unacceptedOnly ? 1 : 0)],
     ).getSingleOrNull();
     return operation != null;
   }
@@ -398,6 +402,12 @@ final class WorkspaceSyncEngine {
       await _initialize();
       ensureScope();
       final blocked = await _push(workspace, ensureScope);
+      // A rejected creation means the workspace does not exist on the server
+      // yet. Pulling it would mistake its absence for loss of access.
+      if (blocked && await hasPendingCreation(workspace, unacceptedOnly: true)) {
+        ensureScope();
+        return WorkspaceSyncOutcome.conflicted;
+      }
       final outcome = await _pull(workspace, actor, ensureScope);
       return blocked && outcome == WorkspaceSyncOutcome.current
           ? WorkspaceSyncOutcome.conflicted
@@ -427,14 +437,26 @@ final class WorkspaceSyncEngine {
         .get();
     for (final row in pending) {
       ensureScope();
-      if (row.readNullable<String>('rejection_code') != null) return true;
+      final rejection = row.readNullable<String>('rejection_code');
+      final kind = row.read<String>('kind');
+      final payload = _object(jsonDecode(row.read<String>('payload')));
+      // These values are accepted after the currency and wallet migrations.
+      final fields = payload['fields'];
+      final retryAfterMigration = rejection == '23514' &&
+          ((kind == 'create_workspace' &&
+              const {'AED', 'CAD', 'AUD', 'SGD'}.contains(payload['currency_code'])) ||
+          (kind == 'write_entity' &&
+              payload['table'] == 'expense_wallets' &&
+              fields is Map &&
+              const {'debit_card', 'liability_card'}.contains(fields['wallet_type'])));
+      if (rejection != null && !retryAfterMigration) return true;
       final id = row.read<String>('operation_id');
       try {
         final response = await gateway.submit(
           workspace,
           id,
-          row.read<String>('kind'),
-          _object(jsonDecode(row.read<String>('payload'))),
+          kind,
+          payload,
         );
         ensureScope();
         final sequence = _sequence(response['sequence']);
@@ -445,7 +467,8 @@ final class WorkspaceSyncEngine {
           ensureScope();
           await db.customStatement(
             '''
-            UPDATE workspace_command_outbox SET accepted_sequence = ?
+            UPDATE workspace_command_outbox
+            SET accepted_sequence = ?, rejection_code = NULL
             WHERE workspace_id = ? AND operation_id = ?
           ''',
             [sequence.toString(), workspace, id],

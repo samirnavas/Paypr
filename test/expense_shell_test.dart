@@ -7,6 +7,7 @@ import 'package:paypr/core/widgets/app_pull_to_refresh.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/network/sync_engine.dart';
+import 'package:paypr/core/utils/currency_formatter.dart';
 import 'package:paypr/core/widgets/adaptive_bottom_nav.dart';
 import 'package:paypr/core/widgets/adaptive_scaffold.dart';
 import 'package:paypr/core/widgets/adaptive_segmented_control.dart';
@@ -19,6 +20,7 @@ import 'package:paypr/data/local/drift_voucher_repository.dart';
 import 'package:paypr/data/models/account_model.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/user_profile_model.dart';
+import 'package:paypr/data/models/voucher_model.dart';
 import 'package:paypr/presentation/expense/expense_home_screen.dart';
 import 'package:paypr/presentation/expense/accounts_screen.dart';
 import 'package:paypr/presentation/expense/transaction_details_screen.dart';
@@ -27,6 +29,7 @@ import 'package:paypr/core/widgets/adaptive_section_header.dart';
 import 'package:paypr/presentation/expense/widgets/category_breakdown_card.dart';
 import 'package:paypr/presentation/expense/providers/expense_tab_controller.dart';
 import 'package:paypr/presentation/expense/widgets/expense_sidebar_drawer.dart';
+import 'package:paypr/presentation/providers/budget_providers.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
 import 'package:paypr/presentation/providers/expense_providers.dart';
@@ -194,15 +197,23 @@ void main() {
           bounds.top + 30,
         );
 
+        final tabKeys = [
+          'expense_tab_transactions',
+          'expense_tab_budgets',
+          'expense_tab_reports',
+        ];
         for (var index = 1; index <= 3; index++) {
-          await tester.dragFrom(swipeStart, swipeEnd - swipeStart);
+          // The transaction filters handle horizontal swipes near the top.
+          final start = index == 2
+              ? Offset(swipeStart.dx, bounds.center.dy)
+              : swipeStart;
+          await tester.dragFrom(start, swipeEnd - swipeStart);
           await tester.pumpAndSettle();
           expect(tester.widget<AdaptiveBottomNav>(nav).currentIndex, index);
+          expect(find.byKey(PageStorageKey(tabKeys[index - 1])), findsWidgets);
           expect(find.byKey(const Key('active_profile_indicator_pill')), findsOneWidget);
         }
-        expect(find.byType(ExpenseTransactionsScreen), findsOneWidget);
 
-        // Start below the transaction search and filter controls.
         await tester.dragFrom(
           Offset(swipeEnd.dx, bounds.bottom - 60),
           Offset(swipeStart.dx - swipeEnd.dx, 0),
@@ -338,13 +349,28 @@ void main() {
       // Tab 0 (Home): 'Add transaction'
       expect(find.text('Add transaction'), findsOneWidget);
 
-      // Tab 1 (Budgets): 'Add budget'
-      container.read(expenseTabControllerProvider.notifier).setTab(1);
+      // Tab 2 (Budgets): the primary action is in the empty state.
+      container.read(expenseTabControllerProvider.notifier).setTab(2);
       await tester.pumpAndSettle();
+      expect(find.text('Create first budget'), findsOneWidget);
+      expect(find.byKey(const Key('budget_add_fab')), findsNothing);
+
+      final budgetRepo = container.read(budgetRepositoryProvider);
+      final budget = await budgetRepo.createBudget(
+        categoryId: 'all',
+        allocatedInCents: 10000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No budgets yet'), findsNothing);
       expect(find.text('Add budget'), findsOneWidget);
 
-      // Tab 2 (Reports): FAB hidden
-      container.read(expenseTabControllerProvider.notifier).setTab(2);
+      await budgetRepo.deleteBudget(budget.id);
+      await tester.pumpAndSettle();
+      expect(find.text('Create first budget'), findsOneWidget);
+      expect(find.byKey(const Key('budget_add_fab')), findsNothing);
+
+      // Tab 3 (Reports): FAB hidden
+      container.read(expenseTabControllerProvider.notifier).setTab(3);
       await tester.pumpAndSettle();
       expect(find.byType(SpringMorphingFab), findsNothing);
 
@@ -352,7 +378,11 @@ void main() {
       await tester.tap(find.text('Transactions'));
       await tester.pumpAndSettle();
       expect(find.byType(ExpenseTransactionsScreen), findsOneWidget);
-      expect(find.text('Add transaction'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Add transaction'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('transactions_quick_add_fab')), findsNothing);
       expect(find.byTooltip('Sync & Backup'), findsNothing);
 
       // The header opens My Account above the current tab.
@@ -398,10 +428,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Switch to Tab 2 (Reports)
-      container.read(expenseTabControllerProvider.notifier).setTab(2);
+      // Switch to Tab 3 (Reports)
+      container.read(expenseTabControllerProvider.notifier).setTab(3);
       await tester.pumpAndSettle();
-      expect(container.read(expenseTabControllerProvider).currentIndex, equals(2));
+      expect(container.read(expenseTabControllerProvider).currentIndex, equals(3));
 
       // Simulate system back button / pop request
       final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
@@ -455,6 +485,32 @@ void main() {
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      testWidgets('Wallet and Category open the matching account tabs on ${platform.name}', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildExpenseShellApp(platform: platform));
+        await tester.pumpAndSettle();
+
+        final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold));
+        for (final (label, tab) in [('Wallet', 1), ('Category', 2)]) {
+          scaffold.openDrawer();
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(ListTile, label));
+          await tester.pumpAndSettle();
+
+          final accounts = find.byType(ExpenseAccountsScreen);
+          expect(
+            tester.widget<ExpenseAccountsScreen>(accounts).initialTab,
+            tab,
+          );
+          final pages = find.descendant(of: accounts, matching: find.byType(PageView));
+          expect(tester.widget<PageView>(pages).controller!.page, tab);
+
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+      });
+
       testWidgets('Settings is reachable from the expense drawer on ${platform.name}', (tester) async {
         final container = ProviderContainer(
           overrides: [
@@ -605,6 +661,20 @@ void main() {
       expect(find.text('Recent Transactions'), findsOneWidget);
       expect(find.text('Lunch at Cafe'), findsOneWidget);
 
+      final homeFab = find.byKey(const Key('expense_quick_add_fab'));
+      expect(
+        find.descendant(of: homeFab, matching: find.byIcon(Icons.add_rounded)),
+        findsOneWidget,
+      );
+      final homeList = find.ancestor(
+        of: find.text('Recent Transactions'),
+        matching: find.byType(ListView),
+      );
+      expect(
+        tester.getBottomLeft(homeList).dy,
+        closeTo(tester.getTopLeft(find.byType(NavigationBar)).dy, 1),
+      );
+
       await tester.tap(find.text('Lunch at Cafe'));
       await tester.pumpAndSettle();
       final transactionsPage = find.byType(ExpenseTransactionsScreen);
@@ -737,7 +807,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('category breakdown tap filters Transactions tab', (tester) async {
+    testWidgets('Home category breakdown opens six-month Reports and filters by row', (tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -746,6 +816,25 @@ void main() {
       });
 
       final currentMonth = DateTime.now();
+      final previousMonth = DateTime(currentMonth.year, currentMonth.month - 1, 8);
+      await expenseRepo.addIncome(
+        categoryAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.salaryId}',
+        walletAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+        amountInCents: 250000,
+        date: previousMonth,
+        narration: 'Pay day',
+      );
+      await expenseRepo.addExpense(
+        categoryAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+        walletAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+        amountInCents: 3200,
+        date: previousMonth,
+        narration: 'Previous month lunch',
+      );
       await expenseRepo.addExpense(
         categoryAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
         walletAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
@@ -764,6 +853,12 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      container.read(transactionFiltersProvider.notifier).updateFilters(
+        TransactionFilters(
+          startDate: DateTime(currentMonth.year, currentMonth.month),
+          type: VoucherType.expense,
+        ),
+      );
 
       await tester.pumpWidget(buildExpenseShellApp(
         platform: TargetPlatform.android,
@@ -771,14 +866,32 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
+      final breakdown = tester.widget<CategoryBreakdownCard>(
+        find.byType(CategoryBreakdownCard),
+      );
+      expect(breakdown.categoryTotalsInCents.values, [4500]);
+      await tester.tap(find.text('Category Breakdown'));
+      await tester.pumpAndSettle();
+      expect(container.read(expenseTabControllerProvider).currentIndex, 3);
+      expect(find.text('Spending by category'), findsOneWidget);
+      final chart = find.byWidgetPredicate(
+        (widget) => widget is Semantics &&
+            widget.properties.label == 'Monthly trend bar chart',
+      );
+      final trend = tester.widget<Semantics>(chart).properties.value;
+      final previousLabel = DateFormat('MMM yyyy').format(previousMonth);
+      final income = CurrencyFormatter.format(250000);
+      final expense = CurrencyFormatter.format(3200);
+      expect(trend, contains('$previousLabel: Income $income, Expense $expense'));
+      container.read(expenseTabControllerProvider.notifier).setTab(0);
+      await tester.pumpAndSettle();
       // Find Food category row or tap target in CategoryBreakdownCard
       final foodTile = find.text('Food & Dining');
       expect(foodTile, findsOneWidget);
       await tester.tap(foodTile);
       await tester.pumpAndSettle();
 
-      // Verify that expenseTabController switched to tab 2 (ExpenseReportsScreen)
-      expect(container.read(expenseTabControllerProvider).currentIndex, 2);
+      expect(container.read(expenseTabControllerProvider).currentIndex, 3);
       // Verify filter category is set
       final activeFilters = container.read(transactionFiltersProvider);
       expect(activeFilters.categoryIds, contains('${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}'));

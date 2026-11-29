@@ -311,7 +311,10 @@ class DriftExpenseRepository implements IExpenseRepository {
 
     if (wallet == null) return;
 
-    final newBalance = wallet.currentBalanceInCents + deltaInCents;
+    final direction = ExpenseWalletType.fromString(wallet.walletType).isLiability
+        ? -1
+        : 1;
+    final newBalance = wallet.currentBalanceInCents + deltaInCents * direction;
     await (db.update(db.expenseWallets)
           ..where((t) => t.id.equals(walletId) & t.profileId.equals(_profileId)))
         .write(

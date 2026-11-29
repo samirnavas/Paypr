@@ -30,6 +30,7 @@ import '../providers/expense_providers.dart';
 import '../providers/recurring_providers.dart';
 import 'widgets/transaction_type_switcher.dart';
 import 'widgets/category_icons.dart';
+import 'widgets/expense_create_empty_state.dart';
 
 /// Screen listing recurring transaction rules, allowing users to
 /// create, edit, pause/resume, delete, and manually trigger due rules.
@@ -47,11 +48,56 @@ class RecurringScreen extends ConsumerStatefulWidget {
   ConsumerState<RecurringScreen> createState() => _RecurringScreenState();
 }
 
+enum _AutomationQuickTemplate {
+  salary(
+    'Monthly salary',
+    type: VoucherType.income,
+    defaultCategoryId: ExpenseTrackerDefaults.salaryId,
+    categoryNames: {'salary', 'salary & income', 'monthly salary'},
+  ),
+  rent(
+    'Rent / EMI',
+    defaultCategoryId: ExpenseTrackerDefaults.housingRentId,
+    categoryNames: {'rent', 'emi', 'rent / emi', 'rent/emi', 'housing/rent'},
+  ),
+  subscription(
+    'Subscription',
+    categoryNames: {'subscription', 'subscriptions'},
+  );
+
+  const _AutomationQuickTemplate(
+    this.label, {
+    this.type = VoucherType.expense,
+    this.defaultCategoryId,
+    required this.categoryNames,
+  });
+
+  final String label;
+  final VoucherType type;
+  final String? defaultCategoryId;
+  final Set<String> categoryNames;
+
+  String? categoryId(List<AccountModel> categories, String companyId) {
+    final defaultId = defaultCategoryId;
+    final defaultCategory = defaultId == null
+        ? null
+        : categories
+              .where((c) => c.id == '${companyId}_$defaultId')
+              .firstOrNull;
+    return defaultCategory?.id ??
+        categories
+            .where((c) => categoryNames.contains(c.name.trim().toLowerCase()))
+            .firstOrNull
+            ?.id;
+  }
+}
+
 class _RecurringScreenState extends ConsumerState<RecurringScreen> {
   // Show Add/Edit Automation Bottom Sheet
   Future<void> _showAddEditRuleSheet(
     BuildContext context, {
     RecurringRuleModel? existingRule,
+    _AutomationQuickTemplate? quickTemplate,
   }) async {
     final company = ref.read(activeCompanyProvider);
     final wallets = await ref.read(expenseRepositoryProvider).getWallets();
@@ -60,14 +106,16 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
         .getCategories();
 
     VoucherType selectedType =
-        existingRule?.template.type ?? VoucherType.expense;
+        existingRule?.template.type ??
+        quickTemplate?.type ??
+        VoucherType.expense;
     final amountController = TextEditingController(
       text: existingRule != null
           ? (existingRule.template.amountInCents / 100).toStringAsFixed(2)
           : '',
     );
     final notesController = TextEditingController(
-      text: existingRule?.template.notes ?? '',
+      text: existingRule?.template.notes ?? quickTemplate?.label ?? '',
     );
 
     String? selectedWalletId =
@@ -93,10 +141,20 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
         )
         .toList();
 
-    String? currentCategoryId(List<AccountModel> categories) =>
-        categories.any((category) => category.id == selectedCategoryId)
-        ? selectedCategoryId
-        : categories.firstOrNull?.id;
+    if (quickTemplate != null) {
+      selectedCategoryId = quickTemplate.categoryId(
+        categoriesForType(),
+        company.id,
+      );
+    }
+
+    String? currentCategoryId(List<AccountModel> categories) {
+      if (categories.any((category) => category.id == selectedCategoryId)) {
+        return selectedCategoryId;
+      }
+      if (selectedType == quickTemplate?.type) return null;
+      return categories.firstOrNull?.id;
+    }
 
     bool saving = false;
     Future<void> doSave(BuildContext sheetCtx) async {
@@ -263,7 +321,17 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      prefixText: '${company.currencyCode} ',
+                      prefixIcon: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            company.currencyCode,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                        ),
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -436,6 +504,12 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
     }
 
     final rulesListAsync = ref.watch(recurringRulesListProvider);
+    final hasDueRules = ref.watch(hasDueRecurringRulesProvider);
+    final hasRules = rulesListAsync.when(
+      data: (rules) => rules.isNotEmpty,
+      loading: () => false,
+      error: (_, _) => false,
+    );
     final walletsAsync = ref.watch(walletsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
 
@@ -445,15 +519,16 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
     return AdaptiveScaffold(
       title: 'Automation',
       actions: [
-        IconButton(
-          key: const Key('run_due_recurring_button'),
-          icon: Icon(
-            isIos ? CupertinoIcons.play_circle : Icons.play_circle_outline,
+        if (hasDueRules)
+          IconButton(
+            key: const Key('run_due_recurring_button'),
+            icon: Icon(
+              isIos ? CupertinoIcons.play_circle : Icons.play_circle_outline,
+            ),
+            tooltip: 'Run Due Transactions',
+            onPressed: _runDueRules,
           ),
-          tooltip: 'Run Due Transactions',
-          onPressed: _runDueRules,
-        ),
-        if (isIos)
+        if (isIos && hasRules)
           IconButton(
             key: const Key('add_recurring_rule_button'),
             icon: const Icon(CupertinoIcons.add),
@@ -461,7 +536,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
             onPressed: () => _showAddEditRuleSheet(context),
           ),
       ],
-      floatingActionButton: isIos
+      floatingActionButton: isIos || !hasRules
           ? null
           : SpringMorphingFab(
               key: const Key('add_recurring_rule_button'),
@@ -479,17 +554,35 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
               SkeletonListTile(),
             ],
           ),
-          error: (err, _) =>
-              Center(child: Text('Could not load automations: $err')),
+          error: (err, _) => Center(
+            child: Text(
+              'Could not load automations. Reopen this screen to retry.',
+            ),
+          ),
           data: (rules) {
             if (rules.isEmpty) {
-              return EmptyStateView(
-                icon: Icons.update,
-                title: 'No automations yet',
-                message:
-                    'Automatically record repeating bills, subscriptions, or income.',
-                actionLabel: 'Create Automation',
-                onAction: () => _showAddEditRuleSheet(context),
+              return SafeArea(
+                top: false,
+                child: CustomScrollView(
+                  slivers: [
+                    SliverExpenseCreateEmptyState(
+                      illustrationAsset: 'assets/icons/empty_automation.svg',
+                      title: 'No automations yet',
+                      description:
+                          'Automatically record repeating bills, subscriptions, or income.',
+                      createLabel: 'Create automation',
+                      onCreate: () => _showAddEditRuleSheet(context),
+                      quickActionsLabel: 'Quick templates',
+                      quickActions: {
+                        for (final template in _AutomationQuickTemplate.values)
+                          template.label: () => _showAddEditRuleSheet(
+                            context,
+                            quickTemplate: template,
+                          ),
+                      },
+                    ),
+                  ],
+                ),
               );
             }
 

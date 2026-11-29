@@ -26,6 +26,7 @@ abstract class IAuthRepository {
     required String email,
     required String password,
   });
+  Future<bool> signInWithGoogle();
   Future<void> logout();
   Stream<bool> get authStateStream;
   bool get isAuthenticated;

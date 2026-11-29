@@ -11,11 +11,13 @@ import '../../../core/widgets/paypr_logo.dart';
 import '../../../data/models/company_model.dart';
 import '../../home/company_switcher_sheet.dart';
 import '../../providers/company_providers.dart';
+import '../../providers/workspace_appearance.dart';
 import '../../settings/settings_screen.dart';
+import '../accounts_screen.dart';
 import '../recurring_screen.dart';
 
 /// Platform-adaptive drawer for Expense Tracker mode.
-/// Exposes company header, Company Switcher, Settings, and Automation (if module enabled).
+/// Exposes workspace navigation and shortcuts to account tools.
 class ExpenseSidebarDrawer extends ConsumerWidget {
   const ExpenseSidebarDrawer({super.key});
 
@@ -28,6 +30,9 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     final activeCompany = ref.watch(activeCompanyProvider);
+    final profileIcon = ref.watch(
+      workspaceAppearanceForProfileProvider(activeCompany.id),
+    )?.profileIcon?.icon;
     final modeStrings = ModeStrings.of(activeCompany.mode);
     final isRecurringEnabled = activeCompany.isModuleEnabled(
       AppModule.recurring,
@@ -38,6 +43,44 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
               ? AppColors.surfaceDark.withValues(alpha: 0.93)
               : AppColors.surfaceLight.withValues(alpha: 0.93))
         : colorScheme.surfaceContainerLow;
+    final shortcutColor = isIos
+        ? CupertinoTheme.of(context).primaryColor
+        : colorScheme.primary;
+
+    Widget accountShortcut(String label, IconData icon, int tab) => ListTile(
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: shortcutColor.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(isIos ? 10 : 14),
+        ),
+        child: Icon(icon, color: shortcutColor, size: 20),
+      ),
+      title: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+      trailing: Icon(
+        isIos ? CupertinoIcons.chevron_forward : Icons.chevron_right_rounded,
+        size: isIos ? 14 : 20,
+        color: isIos
+            ? CupertinoColors.tertiaryLabel
+            : colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+      ),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        final navigator = Navigator.of(context);
+        navigator.pop();
+        navigator.push(
+          createAdaptivePageRoute<void>(
+            builder: (_) => ExpenseAccountsScreen(
+              initialTab: tab,
+              isStandalone: true,
+            ),
+          ),
+        );
+      },
+    );
 
     return Drawer(
       backgroundColor: drawerBg,
@@ -78,9 +121,9 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      isIos
+                      profileIcon ?? (isIos
                           ? CupertinoIcons.money_dollar_circle_fill
-                          : Icons.account_balance_wallet_rounded,
+                          : Icons.account_balance_wallet_rounded),
                       size: 24,
                       color: isIos
                           ? CupertinoColors.activeBlue
@@ -193,7 +236,20 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                     },
                   ),
 
-                  // 2. Automation (only if module enabled)
+                  accountShortcut(
+                    'Wallet',
+                    isIos
+                        ? CupertinoIcons.creditcard
+                        : Icons.account_balance_wallet_rounded,
+                    1,
+                  ),
+                  accountShortcut(
+                    'Category',
+                    isIos ? CupertinoIcons.tag : Icons.category_rounded,
+                    2,
+                  ),
+
+                  // Automation (only if module enabled)
                   if (isRecurringEnabled)
                     ListTile(
                       leading: Container(
@@ -252,7 +308,7 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                       },
                     ),
 
-                  // 3. Settings
+                  // Settings
                   ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(8),

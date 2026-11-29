@@ -64,7 +64,7 @@ class ModeStrings {
   String get emptyTransactionsTitle =>
       isExpense ? 'No transactions found' : 'No vouchers recorded';
   String get emptyTransactionsSubtitle => isExpense
-      ? 'Record your first expense, income, or transfer'
+      ? 'Record your first expense, income, or transfer to see it here.'
       : 'Create your first invoice, payment, or receipt';
   String get emptyBudgetsTitle =>
       isExpense ? 'No budgets set' : 'No budgets configured';

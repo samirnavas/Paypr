@@ -295,7 +295,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                       ),
                     ),
                     title: const Text(
-                      'Sync & Backup Center',
+                      'Sync & storage',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:paypr/core/network/drift_workspace_replica.dart';
 import 'package:paypr/core/network/sync_engine.dart';
+import 'package:paypr/core/network/workspace_sync_engine.dart';
 import 'package:paypr/core/widgets/adaptive_button.dart';
 import 'package:paypr/data/local/database.dart';
 import 'package:paypr/data/mock/mock_auth_repository.dart';
@@ -52,12 +56,23 @@ void main() {
 
       // Verify Sign Up / Login switcher exists and Phone OTP is removed
       expect(find.text('Sign Up'), findsWidgets);
-      expect(find.text('Login'), findsWidgets);
+      expect(find.text('Sign In'), findsWidgets);
       expect(find.text('Phone OTP'), findsNothing);
       expect(find.text('+91'), findsNothing);
 
       // Ensure we are in Sign Up mode (Create Account)
-      expect(find.text('Create Account'), findsWidgets);
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('Paypr'), findsOneWidget);
+      expect(find.text('Secure Cloud Accounting & Sync'), findsOneWidget);
+      expect(find.text('Already have an account? Login'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Continue with Google'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Continue as guest for offline access'), findsOneWidget);
+      await tester.tap(find.byTooltip('Show password'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('auth_password_field'))).obscureText,
+        isFalse,
+      );
 
       // Verify personal details inputs exist
       expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
@@ -135,7 +150,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Screen starts in Sign Up mode by default
-      expect(find.text('Create Account'), findsWidgets);
+      expect(find.text('Create Account'), findsOneWidget);
 
       // Fill in Name, Email, Password
       await tester.enterText(find.byKey(const Key('signup_name_field')), 'John Smith');
@@ -150,17 +165,16 @@ void main() {
       // Verify email confirmation pending UI is displayed
       expect(find.text('Verify Your Email'), findsOneWidget);
       expect(find.text('john@example.com'), findsOneWidget);
-      expect(find.text('Proceed to Login'), findsOneWidget);
+      expect(find.text('Proceed to Sign In'), findsOneWidget);
 
       // Verify user is NOT authenticated
       expect(mockAuth.isAuthenticated, isFalse);
       expect(mockAuth.currentSessionToken, isNull);
 
-      // Tapping "Proceed to Login" returns to Login mode
-      await tester.tap(find.text('Proceed to Login'), warnIfMissed: false);
+      await tester.tap(find.text('Proceed to Sign In'), warnIfMissed: false);
       await tester.pumpAndSettle();
 
-      expect(find.text('Login'), findsWidgets);
+      expect(find.text('Sign In'), findsWidgets);
     });
 
     testWidgets('3b. Sign Up / Login switcher toggles between Create Account and Login views',
@@ -180,27 +194,40 @@ void main() {
       await tester.pumpAndSettle();
 
       // Initially in Sign Up mode
-      expect(find.text('Create Account'), findsWidgets);
+      expect(find.text('Create Account'), findsOneWidget);
       expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
 
       // Switch to Login tab via segmented control
-      await tester.tap(find.text('Login'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
       await tester.pumpAndSettle();
 
       // In Login mode: no Full Name field, Login button present
       expect(find.byKey(const Key('signup_name_field')), findsNothing);
       expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
       expect(find.byKey(const Key('auth_password_field')), findsOneWidget);
-      expect(find.widgetWithText(AdaptiveButton, 'Login'), findsOneWidget);
+      expect(find.widgetWithText(AdaptiveButton, 'Sign In'), findsOneWidget);
+      final forgotPassword = find.widgetWithText(TextButton, 'Forgot password?');
+      expect(forgotPassword, findsOneWidget);
+      expect(find.byIcon(Icons.login_rounded), findsOneWidget);
+      expect(find.text('Continue as guest for offline access'), findsNothing);
+      final password = find.byKey(const Key('auth_password_field'));
+      expect(tester.getTopRight(forgotPassword).dx, tester.getTopRight(password).dx);
+      expect(tester.getTopLeft(forgotPassword).dy, tester.getBottomLeft(password).dy);
+      await tester.ensureVisible(forgotPassword);
+      await tester.tap(forgotPassword);
+      await tester.pumpAndSettle();
+      expect(find.text('Password reset is unavailable in this build.'), findsOneWidget);
 
-      // Switch back to Sign Up using the text link
-      await tester.tap(find.text('Need an account? Sign Up'));
+      // Switch back to Sign Up using the connected group
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign Up'));
       await tester.pumpAndSettle();
 
       // Back in Sign Up mode
-      expect(find.text('Create Account'), findsWidgets);
+      expect(find.text('Create Account'), findsOneWidget);
       expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
       expect(find.widgetWithText(AdaptiveButton, 'Create Account'), findsOneWidget);
+      expect(forgotPassword, findsNothing);
+      expect(find.text('Continue as guest for offline access'), findsOneWidget);
     });
 
     test('4. No fake JWT or synthetic authenticated state allowed', () async {
@@ -304,6 +331,101 @@ void main() {
       expect(multiState.profiles.any((p) => p.id == p2.id), isTrue);
     });
 
+    test('An uncached workspace stays loading until its first sync completes', () async {
+      final db = AppDatabase(NativeDatabase.memory(), testUserUuid);
+      final gateway = _PausedWorkspaceGateway(testUserUuid);
+      final syncEngine = SyncEngine(
+        db: db,
+        activeUserId: testUserUuid,
+        workspaceSync: WorkspaceSyncEngine(
+          db: db,
+          gateway: gateway,
+          replica: DriftWorkspaceReplica(db),
+        ),
+      );
+      final profile = WorkspaceProfileHeader(
+        id: '550e8400-e29b-41d4-a716-446655440001',
+        name: 'Personal Finances',
+        legalName: 'Personal Finances',
+        type: ProfileType.expense,
+        role: ProfileRole.owner,
+        updatedAt: DateTime.now(),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(
+            MockAuthRepository(isAuthenticated: true, userId: testUserUuid),
+          ),
+          appDatabaseProvider.overrideWithValue(db),
+          syncEngineProvider.overrideWithValue(syncEngine),
+          profileRepositoryProvider.overrideWithValue(
+            _ExistingWorkspaceRepo(db: db, syncEngine: syncEngine, profile: profile),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        syncEngine.dispose();
+        await db.close();
+      });
+
+      final controller = container.read(profileSessionProvider.notifier);
+      final load = controller.loadProfilesForUser(testUserUuid, isLogin: true);
+      expect(await gateway.started.future, profile.id);
+      expect(
+        container.read(profileSessionProvider),
+        isA<LoadingProfilesSessionState>()
+            .having((state) => state.syncingWorkspaceName, 'workspace', profile.name),
+      );
+
+      gateway.finish.complete();
+      await load;
+      expect(container.read(profileSessionProvider), isA<ActiveProfileReadySessionState>());
+      expect(await syncEngine.workspaceSync!.checkpoint(profile.id), BigInt.zero);
+    });
+
+    testWidgets('Cached session restoration has no sync progress bar', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileSessionProvider.overrideWith(
+              () => _MockProfileSessionController(
+                const LoadingProfilesSessionState(testUserUuid),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: AppRootGate()),
+        ),
+      );
+      expect(find.text('Fetching your data…'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
+
+    testWidgets('Initial workspace download shows a progress bar', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileSessionProvider.overrideWith(
+              () => _MockProfileSessionController(
+                const LoadingProfilesSessionState(
+                  testUserUuid,
+                  syncingWorkspaceName: 'Personal Finances',
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: AppRootGate()),
+        ),
+      );
+      expect(find.text('Fetching your data…'), findsOneWidget);
+      expect(find.textContaining('Personal Finances'), findsOneWidget);
+      expect(tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      ).value, isNull);
+    });
+
     testWidgets('6. AppRootGate renders Onboarding when zero profiles exist',
         (tester) async {
       await tester.pumpWidget(
@@ -378,4 +500,58 @@ class _MockProfileSessionController extends ProfileSessionController {
 
   @override
   ProfileSessionState build() => initialState;
+}
+
+class _ExistingWorkspaceRepo extends DriftProfileRepository {
+  _ExistingWorkspaceRepo({required super.db, required super.syncEngine, required this.profile});
+
+  final WorkspaceProfileHeader profile;
+
+  @override
+  Future<List<WorkspaceProfileHeader>> getAccessibleProfiles(String id) async => [];
+
+  @override
+  Future<List<WorkspaceProfileHeader>> syncAndLoadRemoteWorkspaces(String id) async =>
+      [profile];
+}
+
+class _PausedWorkspaceGateway implements WorkspaceCommandGateway {
+  _PausedWorkspaceGateway(this.userId);
+
+  final String userId;
+  final started = Completer<String>();
+  final finish = Completer<void>();
+
+  @override
+  WorkspaceSyncSession get session => (userId: userId, generation: 'test');
+
+  @override
+  Future<SyncJson> pull(String workspace, String after) async =>
+      {'status': 'ok', 'head': '0', 'batches': []};
+
+  @override
+  Future<SyncJson> snapshot(String workspace) async {
+    started.complete(workspace);
+    await finish.future;
+    return {
+      'protocol': 1,
+      'head': '0',
+      'workspace': {
+        'id': workspace,
+        'owner_user_id': userId,
+        'workspace_type': 'expense',
+        'lifecycle_state': 'active',
+        'name': 'Personal Finances',
+        'currency_code': 'INR',
+        'created_at': '2026-11-01T00:00:00Z',
+        'updated_at': '2026-11-01T00:00:00Z',
+        'revision': 1,
+      },
+      'tables': <String, dynamic>{},
+    };
+  }
+
+  @override
+  Future<SyncJson> submit(String workspace, String id, String kind, SyncJson data) =>
+      throw UnsupportedError('This test only downloads a workspace.');
 }

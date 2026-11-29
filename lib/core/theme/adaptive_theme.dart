@@ -17,3 +17,13 @@ class AdaptiveThemeHelper {
   }
 }
 
+/// Durations for app-owned transitions. Routes use their platform defaults.
+abstract final class AppMotion {
+  static const fast = Duration(milliseconds: 120);
+  static const selection = Duration(milliseconds: 160);
+  static const content = Duration(milliseconds: 220);
+  static const layout = Duration(milliseconds: 320);
+
+  static Duration duration(BuildContext context, Duration preferred) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : preferred;
+}

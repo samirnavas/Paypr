@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
-import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
@@ -302,21 +301,6 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
           receiptPhotoUrl: _receiptUrl,
         );
         await ref.read(ledgerActionControllerProvider).updateEntry(updated);
-
-        if (mounted) {
-          Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Updated ${_entryType == EntryType.gave ? "You Gave" : "You Got"} ${CurrencyFormatter.format(amountCents)}',
-              ),
-              backgroundColor: _entryType == EntryType.gave
-                  ? AppColors.payableRed
-                  : AppColors.receivableGreen,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
       } else {
         await ref.read(ledgerActionControllerProvider).addEntry(
               partyId: widget.partyId,
@@ -329,27 +313,12 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
               kind: _kind,
               receiptPhotoUrl: _receiptUrl,
             );
-
-        if (mounted) {
-          Navigator.of(context).pop();
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Saved ${_entryType == EntryType.gave ? "You Gave" : "You Got"} ${CurrencyFormatter.format(amountCents)}',
-              ),
-              backgroundColor: _entryType == EntryType.gave
-                  ? AppColors.payableRed
-                  : AppColors.receivableGreen,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
       }
-    } catch (error) {
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage = error.toString();
+          _errorMessage = 'Could not save this entry. Check your details and try again.';
           _isSubmitting = false;
         });
       }

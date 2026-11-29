@@ -15,6 +15,7 @@ import 'core/theme/android_theme.dart';
 import 'core/theme/app_color_theme.dart';
 import 'core/theme/ios_theme.dart';
 import 'data/models/company_mode.dart';
+import 'presentation/auth/app_root_gate.dart';
 import 'presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:home_widget/home_widget.dart';
 import 'presentation/providers/auth_providers.dart';
@@ -27,7 +28,6 @@ import 'presentation/providers/recurring_providers.dart';
 import 'presentation/providers/sync_providers.dart';
 import 'presentation/providers/theme_provider.dart';
 import 'presentation/providers/widget_sync_provider.dart';
-import 'presentation/splash/splash_screen.dart';
 
 @pragma('vm:entry-point')
 Future<void> widgetEntryMain() async {
@@ -44,21 +44,6 @@ void main() async {
   } catch (e) {
     if (kDebugMode) {
       debugPrint('SharedPreferences init notice: $e');
-    }
-  }
-
-  // Initialize Home Screen Widget bridge & App Groups
-  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-    try {
-      await HomeWidget.setAppGroupId(WidgetSyncService.appGroupId);
-      final initialWidgetUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
-      if (initialWidgetUri?.queryParameters['action'] == 'quick_add') {
-        SplashScreen.skipHold = true;
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('WidgetSyncService init notice: $e');
-      }
     }
   }
 
@@ -157,8 +142,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
 
     // Setup widget click handler for deep linking safely after the initial frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Trigger automatic synchronization on initial app launch (cold start)
-      ref.read(syncControllerProvider.notifier).autoSyncOnAppOpen();
+      if (!mounted) return;
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _startRecurringChecks();
       }
@@ -170,14 +154,13 @@ class _PayprAppState extends ConsumerState<PayprApp> {
             final quickAdd = uri.queryParameters['action'] == 'quick_add';
             for (var attempt = 0; attempt < 40 && mounted; attempt++) {
               final session = ref.read(profileSessionProvider);
-              if (!SplashScreen.isSplashActive &&
-                  session is! LoadingProfilesSessionState &&
+              if (session is! LoadingProfilesSessionState &&
                   session is! SessionInitializingState) {
                 break;
               }
               await Future<void>.delayed(const Duration(milliseconds: 100));
             }
-            if (!mounted || SplashScreen.isSplashActive) return;
+            if (!mounted) return;
             final navigator = PayprApp.rootNavigatorKey.currentState;
             if (navigator == null || QuickAddTransactionSheet.isSheetOpen) return;
             // Leave open editors and their drafts in place when a widget is tapped.
@@ -238,10 +221,10 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       }
     });
     // Keep native home screen widget synced with active company & business totals
-    ref.watch(widgetSyncProvider);
-    ref.watch(widgetEntryContextProvider);
+    ref.listen(widgetSyncProvider, (_, _) {});
+    ref.listen(widgetEntryContextProvider, (_, _) {});
     // Keep data synchronized automatically each time the app opens or switches company
-    ref.watch(autoSyncProvider);
+    ref.listen(autoSyncProvider, (_, _) {});
 
     final isIos = !kIsWeb && Platform.isIOS;
     final themeMode = ref.watch(appThemeModeProvider);
@@ -261,7 +244,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
           ).copyWith(platform: TargetPlatform.iOS),
           child: child ?? const SizedBox.shrink(),
         ),
-        home: const SplashScreen(),
+        home: const AppRootGate(),
       );
     }
 
@@ -277,7 +260,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
           theme: AndroidTheme.getLight(lightScheme),
           darkTheme: AndroidTheme.getDark(darkScheme),
           themeMode: themeMode,
-          home: const SplashScreen(),
+          home: const AppRootGate(),
         );
       },
     );

@@ -56,7 +56,7 @@ class TestProfileSession extends ProfileSessionController {
 }
 
 void main() {
-  testWidgets('PayprApp starts with SplashScreen and transitions to Dashboard with active company',
+  testWidgets('PayprApp opens the workspace without waiting for a splash animation',
       (WidgetTester tester) async {
     for (final asset in ['paypr_splash.json', 'paypr_splash_light.json']) {
       final composition = await tester.runAsync(
@@ -117,12 +117,9 @@ void main() {
       ),
     );
 
-    // Verify initial splash screen is shown
-    await tester.pump();
-    expect(find.byType(LottieBuilder), findsOneWidget);
+    expect(find.byType(LottieBuilder), findsNothing);
 
-    // Advance the splash and route transitions. The shell can still be
-    // loading its repository after the route has appeared.
+    // The shell can still be loading its repository.
     final home = find.byType(HomeShell);
     for (var step = 0; step < 30 && home.evaluate().isEmpty; step++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -176,7 +173,7 @@ void main() {
     expect(find.text('Set up Paypr'), findsOneWidget);
   });
 
-  testWidgets('The splash opens the Paypr welcome screen when unauthenticated',
+  testWidgets('Paypr opens the welcome screen when unauthenticated',
       (WidgetTester tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final repo = DriftLedgerRepository(db: db, postingEngine: null);
@@ -202,11 +199,6 @@ void main() {
       ),
     );
 
-    // Splash is shown
-    await tester.pump();
-    expect(find.byType(LottieBuilder), findsOneWidget);
-
-    // Wait for splash animation sequence
     await tester.pumpAndSettle();
 
     expect(find.byType(PayprWelcomeScreen), findsOneWidget);

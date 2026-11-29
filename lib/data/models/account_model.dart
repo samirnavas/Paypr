@@ -35,6 +35,7 @@ class AccountModel {
   final String name;
   final AccountType type;
   final String kind;
+  final String? walletType;
   final String? parentAccountId;
   final bool isSystem;
   final bool isActive;
@@ -52,6 +53,7 @@ class AccountModel {
     required this.name,
     required this.type,
     this.kind = 'system',
+    this.walletType,
     this.parentAccountId,
     this.isSystem = false,
     this.isActive = true,
@@ -70,6 +72,7 @@ class AccountModel {
     String? name,
     AccountType? type,
     String? kind,
+    String? walletType,
     String? parentAccountId,
     bool? isSystem,
     bool? isActive,
@@ -87,6 +90,7 @@ class AccountModel {
       name: name ?? this.name,
       type: type ?? this.type,
       kind: kind ?? this.kind,
+      walletType: walletType ?? this.walletType,
       parentAccountId: parentAccountId ?? this.parentAccountId,
       isSystem: isSystem ?? this.isSystem,
       isActive: isActive ?? this.isActive,
@@ -107,6 +111,7 @@ class AccountModel {
       'name': name,
       'type': type.name,
       'kind': kind,
+      if (walletType != null) 'walletType': walletType,
       'parentAccountId': parentAccountId,
       'isSystem': isSystem,
       'isActive': isActive,
@@ -130,6 +135,7 @@ class AccountModel {
         orElse: () => AccountType.asset,
       ),
       kind: map['kind'] as String? ?? 'system',
+      walletType: map['walletType'] as String?,
       parentAccountId: map['parentAccountId'] as String?,
       isSystem: (map['isSystem'] as bool?) ?? false,
       isActive: (map['isActive'] as bool?) ?? true,

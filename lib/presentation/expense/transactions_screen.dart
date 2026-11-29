@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/widgets/app_pull_to_refresh.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -21,7 +23,6 @@ import '../../core/widgets/adaptive_search_field.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
-import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
 import '../../core/widgets/spring_morphing_fab.dart';
 import '../../data/models/account_model.dart';
@@ -32,6 +33,7 @@ import '../providers/sync_providers.dart';
 import 'quick_add_transaction_sheet.dart';
 import 'transaction_details_screen.dart';
 import 'widgets/category_icons.dart';
+import 'widgets/expense_create_empty_state.dart';
 
 /// Transactions list tab matching the ledger's party list layout and primitives:
 /// - Floating top row with [AdaptiveSearchField] and [AdaptiveIconSurfaceButton] (active filter indicator).
@@ -84,6 +86,7 @@ class _ExpenseTransactionsScreenState
 
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -109,6 +112,7 @@ class _ExpenseTransactionsScreenState
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchFocusNode.removeListener(_onFocusChanged);
     _searchFocusNode.dispose();
     _searchController.dispose();
@@ -120,16 +124,26 @@ class _ExpenseTransactionsScreenState
       _searchFocusNode.hasFocus || _searchController.text.trim().isNotEmpty;
 
   void _onSearchChanged(String query) {
-    final currentFilters = ref.read(transactionFiltersProvider);
+    _searchDebounce?.cancel();
     final trimmed = query.trim();
-    ref
-        .read(transactionFiltersProvider.notifier)
-        .updateFilters(
-          currentFilters.copyWith(
-            textQuery: trimmed.isEmpty ? null : trimmed,
-            clearTextQuery: trimmed.isEmpty,
-          ),
-        );
+    if (trimmed.isEmpty) {
+      _applySearch(null);
+      return;
+    }
+    final workspaceId = ref.read(activeCompanyProvider).id;
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (mounted && ref.read(activeCompanyProvider).id == workspaceId) {
+        _applySearch(trimmed);
+      }
+    });
+  }
+
+  void _applySearch(String? query) {
+    final filters = ref.read(transactionFiltersProvider);
+    if (filters.textQuery == query) return;
+    ref.read(transactionFiltersProvider.notifier).updateFilters(
+      filters.copyWith(textQuery: query),
+    );
   }
 
   void _clearSearch() {
@@ -253,18 +267,10 @@ class _ExpenseTransactionsScreenState
 
   Widget _buildSummaryCard({
     required BuildContext context,
-    required List<VoucherModel> transactions,
+    required int totalIncome,
+    required int totalExpense,
     required String currencyCode,
   }) {
-    int totalIncome = 0;
-    int totalExpense = 0;
-    for (final t in transactions) {
-      if (t.type == VoucherType.income) {
-        totalIncome += t.totalAmountInCents;
-      } else if (t.type == VoucherType.expense) {
-        totalExpense += t.totalAmountInCents;
-      }
-    }
     final netInCents = totalIncome - totalExpense;
     final isIos = AdaptiveThemeHelper.isIos(context);
     final themeColor = Theme.of(context).colorScheme.primary;
@@ -408,8 +414,18 @@ class _ExpenseTransactionsScreenState
   @override
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
+    ref.listen(activeCompanyProvider.select((company) => company.id), (_, next) {
+      _searchDebounce?.cancel();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(activeCompanyProvider).id == next) {
+          _searchController.clear();
+          _searchFocusNode.unfocus();
+        }
+      });
+    });
     final modeStrings = ModeStrings.of(company.mode);
-    final transactionsAsync = ref.watch(transactionsProvider);
+    final transactionsAsync = ref.watch(transactionListProvider);
+    final totalsAsync = ref.watch(transactionTotalsProvider);
     final filters = ref.watch(transactionFiltersProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final walletsAsync = ref.watch(walletsProvider);
@@ -461,13 +477,14 @@ class _ExpenseTransactionsScreenState
         color: Colors.transparent,
         child: AppPullToRefresh(
           onRefresh: () async {
-            ref.invalidate(transactionsProvider);
+            ref.invalidate(transactionListProvider);
+            ref.invalidate(transactionTotalsProvider);
             ref.invalidate(monthSummaryProvider);
             ref.invalidate(walletsProvider);
             await ref.read(syncControllerProvider.notifier).triggerSync();
           },
           child: CustomScrollView(
-            key: const PageStorageKey('transactions_scroll'),
+            key: PageStorageKey('transactions_scroll_${company.id}'),
             physics: const AlwaysScrollableScrollPhysics(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
@@ -520,7 +537,7 @@ class _ExpenseTransactionsScreenState
                       AdaptiveChipRow<VoucherType?>(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
-                          vertical: 4,
+                          vertical: 8,
                         ),
                         items: [
                           const AdaptiveChipItem(value: null, label: 'All'),
@@ -548,7 +565,7 @@ class _ExpenseTransactionsScreenState
                           ),
                           AdaptiveChipItem(
                             value: VoucherType.transfer,
-                            label: 'Transfers',
+                            label: 'Transfer',
                             icon: Icon(
                               isIos
                                   ? CupertinoIcons.arrow_right_arrow_left
@@ -567,11 +584,12 @@ class _ExpenseTransactionsScreenState
                 ),
               ),
               SliverToBoxAdapter(
-                child: transactionsAsync.maybeWhen(
-                  data: (txns) => txns.isNotEmpty
+                child: totalsAsync.maybeWhen(
+                  data: (totals) => totals.hasTransactions
                       ? _buildSummaryCard(
                           context: context,
-                          transactions: txns,
+                          totalIncome: totals.income,
+                          totalExpense: totals.expense,
                           currencyCode: company.currencyCode,
                         )
                       : const SizedBox.shrink(),
@@ -579,33 +597,52 @@ class _ExpenseTransactionsScreenState
                 ),
               ),
               transactionsAsync.when(
-                data: (transactions) {
+                data: (results) {
+                  final nextTransaction = results.rows.elementAtOrNull(results.limit);
+                  final transactions = results.rows.take(results.limit);
                   if (transactions.isEmpty) {
-                    final currentQuery = _searchController.text.trim();
-                    return SliverPadding(
-                      padding: const EdgeInsets.symmetric(vertical: 40),
-                      sliver: SliverList.list(
-                        children: [
-                          EmptyStateView(
-                            key: const Key('empty_transactions_view'),
-                            lottieAsset: 'assets/animations/empty_ledger.json',
-                            fallbackIcon: currentQuery.isNotEmpty
-                                ? (isIos
-                                      ? CupertinoIcons.search
-                                      : Icons.search_off_rounded)
-                                : Icons.receipt_long_outlined,
-                            title: currentQuery.isNotEmpty
-                                ? 'No matches for "$currentQuery"'
-                                : modeStrings.emptyTransactionsTitle,
-                            subtitle: currentQuery.isNotEmpty
-                                ? 'Try searching by a different note or voucher number.'
-                                : modeStrings.emptyTransactionsSubtitle,
-                            actionLabel: modeStrings.addTransaction,
-                            onActionPressed: () =>
-                                QuickAddTransactionSheet.show(context),
-                          ),
-                        ],
-                      ),
+                    final currentQuery = filters.textQuery?.trim() ?? '';
+                    final showIllustration =
+                        modeStrings.isExpense && !hasActiveFilters;
+                    final history = showIllustration
+                        ? ref.watch(dashboardTransactionHistoryProvider).asData?.value
+                        : null;
+                    final String description;
+                    if (currentQuery.isNotEmpty) {
+                      description =
+                          'Try searching by a different note or voucher number.';
+                    } else if (hasActiveFilters) {
+                      description = 'Try adjusting your filters.';
+                    } else if (history?.hasActivity == true) {
+                      description = 'No transactions to show for this month.';
+                    } else {
+                      description = modeStrings.emptyTransactionsSubtitle;
+                    }
+                    return SliverExpenseCreateEmptyState(
+                      key: const Key('empty_transactions_view'),
+                      illustrationAsset: showIllustration
+                          ? 'assets/icons/empty_transactions.svg'
+                          : null,
+                      title: currentQuery.isNotEmpty
+                          ? 'No matches for "$currentQuery"'
+                          : modeStrings.emptyTransactionsTitle,
+                      description: description,
+                      createLabel: modeStrings.isExpense
+                          ? 'Add transaction'
+                          : modeStrings.addTransaction,
+                      onCreate: () => QuickAddTransactionSheet.show(context),
+                      quickActions: {
+                        if (modeStrings.isExpense)
+                          for (final action in const {
+                            'Expense': VoucherType.expense,
+                            'Income': VoucherType.income,
+                            'Transfer': VoucherType.transfer,
+                          }.entries)
+                            action.key: () => QuickAddTransactionSheet.show(
+                              context,
+                              initialType: action.value,
+                            ),
+                      },
                     );
                   }
 
@@ -625,11 +662,23 @@ class _ExpenseTransactionsScreenState
                   return SliverPadding(
                     padding: const EdgeInsets.fromLTRB(0, 8, 0, 90),
                     sliver: SliverList.builder(
-                      itemCount: days.length,
+                      itemCount: days.length + (nextTransaction == null ? 0 : 1),
                       itemBuilder: (ctx, dayIndex) {
+                        if (dayIndex == days.length) {
+                          return Center(
+                            child: TextButton(
+                              onPressed: transactionsAsync.isLoading
+                                  ? null
+                                  : ref.read(transactionListLimitProvider.notifier).loadMore,
+                              child: const Text('Load more transactions'),
+                            ),
+                          );
+                        }
                         final day = days[dayIndex];
                         final dayTxns = day.value;
                         final dayHeader = _formatDayHeader(day.key);
+                        final dayIsPartial = nextTransaction != null &&
+                            DateUtils.isSameDay(nextTransaction.date, day.key);
 
                         // Compute day total net
                         int dayTotal = 0;
@@ -642,6 +691,7 @@ class _ExpenseTransactionsScreenState
                         }
 
                         return Container(
+                          key: ValueKey(day.key),
                           margin: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 6,
@@ -659,7 +709,7 @@ class _ExpenseTransactionsScreenState
                                     horizontal: 16,
                                     vertical: 10,
                                   ),
-                                  trailing: Container(
+                                  trailing: dayIsPartial ? null : Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                       vertical: 3,
@@ -827,7 +877,7 @@ class _ExpenseTransactionsScreenState
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
-                        'Error loading transactions: $err',
+                        'Could not load transactions. Pull down to retry.',
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -843,7 +893,8 @@ class _ExpenseTransactionsScreenState
     if (isStandalone) {
       return AdaptiveScaffold(
         title: modeStrings.transactionsTab,
-        floatingActionButton: isIos
+        floatingActionButton:
+            isIos || !ref.watch(hasListedTransactionsProvider)
             ? null
             : ValueListenableBuilder<bool>(
                 valueListenable: _fabExtended,
@@ -1023,7 +1074,7 @@ class _TransactionFilterModalContent extends ConsumerWidget {
               ],
             ),
             loading: () => const LinearProgressIndicator(),
-            error: (err, _) => Text('Error: $err'),
+            error: (err, _) => Text('Could not load filter options.'),
           ),
           const SizedBox(height: 16),
 
@@ -1070,7 +1121,7 @@ class _TransactionFilterModalContent extends ConsumerWidget {
               ],
             ),
             loading: () => const LinearProgressIndicator(),
-            error: (err, _) => Text('Error: $err'),
+            error: (err, _) => Text('Could not load filter options.'),
           ),
           const SizedBox(height: 24),
 

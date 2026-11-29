@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/typography.dart';
@@ -69,7 +68,8 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
         final entry = widget.entries[index];
         final isGave = entry.type == EntryType.gave;
         final color = isGave ? AppColors.payableRed : AppColors.receivableGreen;
-        final isNew = _newlyAddedEntryIds.contains(entry.id);
+        final isNew = !MediaQuery.disableAnimationsOf(context) &&
+            _newlyAddedEntryIds.contains(entry.id);
 
         // Check if group header should be shown (grouping by date)
         final showHeader =
@@ -96,7 +96,7 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
           ),
         );
 
-        Widget rowWidget = Column(
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (showHeader) ...[
@@ -139,19 +139,6 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
           ],
         );
 
-        if (isNew) {
-          rowWidget = rowWidget
-              .animate(key: ValueKey('anim_${entry.id}'))
-              .fadeIn(duration: 300.ms, curve: Curves.easeOut)
-              .slideY(
-                begin: -0.35,
-                end: 0,
-                duration: 300.ms,
-                curve: Curves.easeOutCubic,
-              );
-        }
-
-        return rowWidget;
       },
     );
   }
@@ -351,7 +338,7 @@ class _HighlightedLedgerCardState extends State<_HighlightedLedgerCard>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: AppMotion.layout,
     );
     _animation = CurvedAnimation(
       parent: _controller,
@@ -382,25 +369,6 @@ class _HighlightedLedgerCardState extends State<_HighlightedLedgerCard>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             color: widget.highlightColor.withValues(alpha: flashAlpha),
-            border: flashAlpha > 0.05
-                ? Border.all(
-                    color: widget.highlightColor.withValues(
-                      alpha: flashAlpha * 1.5,
-                    ),
-                    width: 1.5,
-                  )
-                : null,
-            boxShadow: flashAlpha > 0.05
-                ? [
-                    BoxShadow(
-                      color: widget.highlightColor.withValues(
-                        alpha: flashAlpha * 0.4,
-                      ),
-                      blurRadius: 10,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : null,
           ),
           child: child,
         );

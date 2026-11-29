@@ -158,20 +158,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Find the Sync & Backup app bar button
-      final syncButton = find.byTooltip('Sync & Backup');
+      final syncButton = find.byTooltip('Sync & storage');
       expect(syncButton, findsOneWidget);
 
       // Tapping the button opens SyncSettingsSheet
       await tester.tap(syncButton);
       await tester.pumpAndSettle();
 
-      // Verify SyncSettingsSheet is presented with manual sync button & backup options
-      expect(find.text('Sync & Backup Center'), findsOneWidget);
-      expect(find.text('Pending Outbox Queue'), findsOneWidget);
-      expect(find.text('Supabase Cloud Sync'), findsOneWidget);
+      // Verify the sheet shows queued changes and manual sync.
+      expect(find.text('Sync & storage'), findsOneWidget);
+      expect(find.text('Queued changes'), findsOneWidget);
+      expect(find.text('Cloud sync'), findsOneWidget);
       expect(
-        find.text('Sync Now').evaluate().isNotEmpty ||
+        find.text('Sync now').evaluate().isNotEmpty ||
             find.text('Syncing...').evaluate().isNotEmpty,
         isTrue,
       );

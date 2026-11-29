@@ -8,6 +8,7 @@ import '../home/company_switcher_sheet.dart';
 import '../providers/company_providers.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
+import '../providers/workspace_appearance.dart';
 
 /// Platform-adaptive title pill indicating the current active profile/workspace.
 ///
@@ -49,6 +50,14 @@ class ActiveProfileIndicatorPill extends ConsumerWidget {
     final themeColor = isIos
         ? CupertinoTheme.of(context).primaryColor
         : Theme.of(context).colorScheme.primary;
+    final workspaceId = sessionState is ActiveProfileReadySessionState
+        ? sessionState.activeProfile.id
+        : fallbackCompany.id;
+    final appearance = ref.watch(
+      workspaceAppearanceForProfileProvider(workspaceId),
+    );
+    final accent = appearance?.color.resolve(Theme.of(context).colorScheme);
+    final profileIcon = appearance?.profileIcon;
 
     return InkWell(
       key: const Key('active_profile_indicator_pill'),
@@ -70,19 +79,22 @@ class ActiveProfileIndicatorPill extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: themeColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                color:
+                    accent?.$1 ??
+                    themeColor.withValues(alpha: isDark ? 0.2 : 0.12),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
-                isExpense
-                    ? (isIos
-                          ? CupertinoIcons.money_dollar_circle_fill
-                          : Icons.account_balance_wallet_rounded)
-                    : (isIos
-                          ? CupertinoIcons.building_2_fill
-                          : Icons.business_rounded),
+                profileIcon?.icon ??
+                    (isExpense
+                        ? (isIos
+                              ? CupertinoIcons.money_dollar_circle_fill
+                              : Icons.account_balance_wallet_rounded)
+                        : (isIos
+                              ? CupertinoIcons.building_2_fill
+                              : Icons.business_rounded)),
                 size: 16,
-                color: themeColor,
+                color: accent?.$2 ?? themeColor,
               ),
             ),
             const SizedBox(width: 8),

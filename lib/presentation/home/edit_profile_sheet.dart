@@ -161,11 +161,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     try {
       await ref.read(companyControllerProvider.notifier).updateCompany(updated);
       if (mounted) Navigator.of(context).pop();
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Could not save workspace: $error';
+          _error = 'Could not save the workspace. Check the details and try again.';
         });
       }
     }

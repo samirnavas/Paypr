@@ -58,6 +58,7 @@ dependencies:
   real_liquid_glass:
     path: packages/real_liquid_glass
   supabase_flutter: ^2.17.2
+  google_sign_in: ^7.2.0
   uuid: ^4.6.0
   shared_preferences: ^2.5.5
   home_widget: ^0.10.0

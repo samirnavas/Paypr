@@ -129,6 +129,18 @@ class MockAuthRepository implements IAuthRepository {
   }
 
   @override
+  Future<bool> signInWithGoogle() async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    _email ??= 'google_user@ledgerpulse.com';
+    _userId ??= validMockUuid;
+    _sessionToken = validMockJwt;
+    _userName ??= 'Google User';
+    _isAuthenticated = true;
+    _authStateController.add(true);
+    return true;
+  }
+
+  @override
   Future<void> logout() async {
     await Future.delayed(const Duration(milliseconds: 50));
     _isAuthenticated = false;

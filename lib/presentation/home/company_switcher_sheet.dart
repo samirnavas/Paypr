@@ -11,6 +11,7 @@ import '../auth/profile_onboarding_screen.dart';
 import '../expense/quick_add_transaction_sheet.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
+import '../providers/workspace_appearance.dart';
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
@@ -188,10 +189,10 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                       'Your account must keep at least one workspace.',
                     );
                   }
-                } catch (e) {
+                } catch (_) {
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (context.mounted) {
-                    _showErrorMessage(context, 'Failed to delete workspace: $e');
+                    _showErrorMessage(context, 'Could not delete the workspace. Try again.');
                   }
                 }
               },
@@ -230,10 +231,10 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                       'Your account must keep at least one workspace.',
                     );
                   }
-                } catch (e) {
+                } catch (_) {
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (context.mounted) {
-                    _showErrorMessage(context, 'Failed to delete workspace: $e');
+                    _showErrorMessage(context, 'Could not delete the workspace. Try again.');
                   }
                 }
               },
@@ -476,6 +477,9 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
         ),
         const SizedBox(height: 16),
         ...companies.map((company) {
+          final profileIcon = ref.watch(
+            workspaceAppearanceForProfileProvider(company.id),
+          )?.profileIcon?.icon;
           final isSelected = company.id == activeCompany.id;
           final profileType =
               company.isExpense ? 'Personal Expense Tracker' : 'Business Ledger';
@@ -509,9 +513,9 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
-                            company.isExpense
+                            profileIcon ?? (company.isExpense
                                 ? CupertinoIcons.money_dollar_circle_fill
-                                : CupertinoIcons.building_2_fill,
+                                : CupertinoIcons.building_2_fill),
                             color: isSelected
                                 ? CupertinoColors.white
                                 : CupertinoColors.systemGrey,
@@ -590,9 +594,9 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                     ? Theme.of(context).colorScheme.onPrimary
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 child: Icon(
-                  company.isExpense
+                  profileIcon ?? (company.isExpense
                       ? Icons.account_balance_wallet_rounded
-                      : Icons.business_rounded,
+                      : Icons.business_rounded),
                 ),
               ),
               title: Text(

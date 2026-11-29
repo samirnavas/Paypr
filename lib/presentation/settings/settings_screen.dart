@@ -18,19 +18,24 @@ import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
 import '../auth/profile_onboarding_screen.dart';
 import '../expense/accounts_screen.dart';
+import '../expense/expense_reports_screen.dart';
 import '../home/company_switcher_sheet.dart';
+import '../home/edit_profile_sheet.dart';
 import '../home/sync_settings_sheet.dart';
 import '../profile/profile_screen.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
+import '../providers/workspace_appearance.dart';
 import '../providers/ledger_creation_provider.dart';
 import '../providers/profile_provider.dart';
 import '../../data/models/company_model.dart';
 import '../providers/sync_providers.dart';
+import '../reports/reporting_hub_screen.dart';
 import '../providers/theme_provider.dart';
 import '../providers/widget_sync_provider.dart';
 import '../reports/audit_log_screen.dart';
 import 'about_screen.dart';
+import 'delete_account_tile.dart';
 import 'help_screen.dart';
 import 'modules_screen.dart';
 
@@ -45,6 +50,9 @@ class SettingsScreen extends ConsumerWidget {
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final themeMode = ref.watch(appThemeModeProvider);
     final activeCompany = ref.watch(activeCompanyProvider);
+    final profileIcon = ref.watch(
+      workspaceAppearanceForProfileProvider(activeCompany.id),
+    )?.profileIcon?.icon;
     final isExpense = activeCompany.mode == CompanyMode.expenseTracker;
     final profile = ref.watch(userProfileProvider);
     final profileName = profile.name.trim();
@@ -57,7 +65,7 @@ class SettingsScreen extends ConsumerWidget {
           ? 'Personal details, wallets and categories'
           : 'Personal details',
     );
-    final syncStatus = ref.watch(syncControllerProvider);
+    final syncStatus = ref.watch(workspaceSyncStatusProvider);
     final isSyncing = syncStatus == SyncStatus.syncing;
     final showWidgetSettings = !kIsWeb && Platform.isAndroid;
     final widgetKeypad = showWidgetSettings
@@ -151,13 +159,13 @@ class SettingsScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          isExpense
+                          profileIcon ?? (isExpense
                               ? (isIos
                                   ? CupertinoIcons.creditcard
                                   : Icons.account_balance_wallet_outlined)
                               : (isIos
                                   ? CupertinoIcons.building_2_fill
-                                  : Icons.corporate_fare_rounded),
+                                  : Icons.corporate_fare_rounded)),
                           color: isIos ? CupertinoColors.activeBlue : Theme.of(context).colorScheme.primary,
                           size: 22,
                         ),
@@ -170,9 +178,7 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ),
                       subtitle: Text(
-                        isExpense
-                            ? 'Personal Expense Tracker'
-                            : 'Business Ledger',
+                        isExpense ? 'Personal expenses' : 'Business ledger',
                         style: TextStyle(
                           fontSize: 12,
                           color: Theme.of(context)
@@ -191,6 +197,15 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         label: const Text('Switch'),
                       ),
+                    ),
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos ? CupertinoIcons.money_dollar_circle : Icons.currency_exchange,
+                      title: 'Workspace currency',
+                      subtitle: activeCompany.currencyCode,
+                      onTap: () => showEditProfileSheet(context, activeCompany),
                     ),
                     const Divider(height: 1),
                     ListTile(
@@ -298,7 +313,7 @@ class SettingsScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
 
                 // 3. CLOUD SYNC & BACKUP
-                _buildSectionHeader(context, 'CLOUD SYNC & DATA INTEGRITY'),
+                _buildSectionHeader(context, 'DATA & EXPORT'),
                 const SizedBox(height: 8),
                 _buildCard(
                   context,
@@ -323,7 +338,7 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ),
                       title: const Text(
-                        'Cloud Sync & Backup Hub',
+                        'Sync & storage',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
@@ -331,8 +346,8 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       subtitle: Text(
                         isSyncing
-                            ? 'Sync in progress...'
-                            : 'Offline-first database with Supabase cloud replication',
+                            ? 'Syncing workspace changes…'
+                            : 'On-device records and cloud sync settings',
                         style: TextStyle(
                           fontSize: 12,
                           color: Theme.of(context)
@@ -350,8 +365,36 @@ class SettingsScreen extends ConsumerWidget {
                         SyncSettingsSheet.show(context);
                       },
                     ),
-                    if (!isExpense) ...[
-                      const Divider(height: 1),
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos ? CupertinoIcons.square_arrow_up : Icons.ios_share,
+                      title: 'Export data',
+                      subtitle: isExpense
+                          ? 'Share this month’s transactions as CSV or PDF'
+                          : 'Open financial reports and export options',
+                      onTap: () {
+                        if (isExpense) {
+                          ExpenseReportsScreen.showExportSheet(context: context, ref: ref);
+                        } else {
+                          Navigator.of(context).push(
+                            createAdaptivePageRoute(builder: (_) => const ReportingHubScreen()),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                if (!isExpense) ...[
+                  const SizedBox(height: 24),
+                  _buildSectionHeader(context, 'SECURITY & ACTIVITY'),
+                  const SizedBox(height: 8),
+                  _buildCard(
+                    context,
+                    isDark,
+                    isIos,
+                    children: [
                       ListTile(
                         contentPadding:
                             const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -370,14 +413,14 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                         ),
                         title: const Text(
-                          'Security & Audit Logs',
+                          'Audit log',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
                         ),
                         subtitle: Text(
-                          'Immutable activity ledger and transaction trails',
+                          'Review recorded changes to this ledger',
                           style: TextStyle(
                             fontSize: 12,
                             color: isIos ? CupertinoColors.secondaryLabel : Theme.of(context).colorScheme.onSurfaceVariant,
@@ -398,10 +441,8 @@ class SettingsScreen extends ConsumerWidget {
                         },
                       ),
                     ],
-                  ],
-                ),
-
-                const SizedBox(height: 24),
+                  ),
+                ],
 
                 const SizedBox(height: 24),
 
@@ -418,9 +459,13 @@ class SettingsScreen extends ConsumerWidget {
                       icon: isIos
                           ? CupertinoIcons.question_circle
                           : Icons.help_outline_rounded,
-                      title: 'Help',
+                      title: 'Help & support',
                       subtitle: 'Getting started and common questions',
-                      page: HelpScreen(isExpense: isExpense),
+                      onTap: () => Navigator.of(context).push(
+                        createAdaptivePageRoute(
+                          builder: (_) => HelpScreen(isExpense: isExpense),
+                        ),
+                      ),
                     ),
                     const Divider(height: 1),
                     _buildInfoLink(
@@ -431,11 +476,15 @@ class SettingsScreen extends ConsumerWidget {
                           : Icons.info_outline_rounded,
                       title: 'About',
                       subtitle: 'App version and open-source licenses',
-                      page: const AboutScreen(),
+                      onTap: () => Navigator.of(context).push(
+                        createAdaptivePageRoute(builder: (_) => const AboutScreen()),
+                      ),
                     ),
                   ],
                 ),
 
+                const SizedBox(height: 24),
+                DeleteAccountTile(workspace: activeCompany),
                 const SizedBox(height: 32),
               ],
             ),
@@ -451,7 +500,7 @@ class SettingsScreen extends ConsumerWidget {
     required IconData icon,
     required String title,
     required String subtitle,
-    required Widget page,
+    required VoidCallback onTap,
   }) {
     final colors = Theme.of(context).colorScheme;
     return ListTile(
@@ -472,9 +521,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       onTap: () {
         HapticFeedback.lightImpact();
-        Navigator.of(context).push(
-          createAdaptivePageRoute(builder: (_) => page),
-        );
+        onTap();
       },
     );
   }

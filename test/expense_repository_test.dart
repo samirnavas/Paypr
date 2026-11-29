@@ -502,6 +502,21 @@ void main() {
         endDate: DateTime(2026, 10, 31, 23, 59, 59),
       );
       expect(octTxns.length, equals(3));
+      expect(
+        (await expenseRepo.getTransactions(
+          startDate: DateTime(2026, 10, 1),
+          endDate: DateTime(2026, 10, 31, 23, 59, 59),
+          limit: 1,
+        )).map((transaction) => transaction.id),
+        [octTxns.first.id],
+      );
+      final totals = await expenseRepo.getTransactionTotals(
+        startDate: DateTime(2026, 10, 1),
+        endDate: DateTime(2026, 10, 31, 23, 59, 59),
+      );
+      expect(totals.income, inc1.totalAmountInCents);
+      expect(totals.expense, exp1.totalAmountInCents);
+      expect(totals.hasTransactions, isTrue);
     });
   });
 
@@ -562,7 +577,7 @@ void main() {
       expect(summary.walletBalancesInCents[cashWalletId], equals(35000));
     });
 
-    test('Voiding a transaction updates month summary and recalculates balances', () async {
+    test('Repeated void and restore requests apply the balance change once', () async {
       expenseRepo.setContext(role: Role.admin);
 
       final cashWalletId = '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}';
@@ -578,11 +593,23 @@ void main() {
       var summary = await expenseRepo.getMonthSummary(DateTime(2026, 10, 1));
       expect(summary.totalExpenseInCents, equals(10000));
 
-      // Void the expense
-      await expenseRepo.voidTransaction(exp.id);
+      expect(summary.walletBalancesInCents[cashWalletId], equals(40000));
+      await Future.wait([
+        expenseRepo.voidTransaction(exp.id),
+        expenseRepo.voidTransaction(exp.id),
+      ]);
 
       summary = await expenseRepo.getMonthSummary(DateTime(2026, 10, 1));
       expect(summary.totalExpenseInCents, equals(0));
+      expect(summary.walletBalancesInCents[cashWalletId], equals(50000));
+
+      await Future.wait([
+        expenseRepo.restoreTransaction(exp.id),
+        expenseRepo.restoreTransaction(exp.id),
+      ]);
+      summary = await expenseRepo.getMonthSummary(DateTime(2026, 10, 1));
+      expect(summary.totalExpenseInCents, equals(10000));
+      expect(summary.walletBalancesInCents[cashWalletId], equals(40000));
     });
   });
 
@@ -689,6 +716,39 @@ void main() {
       final txns = await container.read(transactionsProvider.future);
       expect(txns.length, equals(1));
       expect(txns.first.totalAmountInCents, equals(4500));
+
+      // Sync applies changes directly in Drift, outside this repository instance.
+      final subscription = container.listen(transactionListProvider, (_, _) {});
+      addTearDown(subscription.close);
+      final firstPage = await container.read(transactionListProvider.future);
+      expect(firstPage.rows.single.totalAmountInCents, 4500);
+      await (db.update(db.expenseTransactions)
+            ..where((row) => row.id.equals(txns.first.id)))
+          .write(const ExpenseTransactionsCompanion(amountInCents: Value(4600)));
+      await container.pump();
+      final refreshedPage = await container.read(transactionListProvider.future);
+      expect(refreshedPage.rows.single.totalAmountInCents, 4600);
+
+      final row = await (db.select(db.expenseTransactions)
+            ..where((row) => row.id.equals(txns.first.id)))
+          .getSingle();
+      await db.batch((batch) {
+        for (var index = 0; index < transactionPageSize; index++) {
+          batch.insert(
+            db.expenseTransactions,
+            row.toCompanion(false).copyWith(id: Value('txn_page_$index')),
+          );
+        }
+      });
+      await container.pump();
+      final pageWithMore = await container.read(transactionListProvider.future);
+      expect(pageWithMore.limit, transactionPageSize);
+      expect(pageWithMore.rows, hasLength(transactionPageSize + 1));
+      container.read(transactionListLimitProvider.notifier).loadMore();
+      final expanded = await container.read(transactionListProvider.future);
+      expect(expanded.limit, transactionPageSize * 2);
+      expect(expanded.rows.map((transaction) => transaction.id),
+          pageWithMore.rows.map((transaction) => transaction.id));
     });
   });
 }

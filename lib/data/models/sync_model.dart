@@ -1,13 +1,15 @@
 import '../../core/network/sync_engine.dart';
 
-export '../../core/network/sync_engine.dart' show SyncEngineStatus, SyncResult, SyncStatus;
+export '../../core/network/sync_engine.dart'
+    show SyncEngineStatus, SyncResult, SyncStatus;
 
 extension SyncEngineStatusExt on SyncEngineStatus {
   String get label {
     switch (this) {
       case SyncEngineStatus.idle:
+        return 'Waiting to sync';
       case SyncEngineStatus.success:
-        return 'Up to date';
+        return 'Last sync completed';
       case SyncEngineStatus.syncing:
         return 'Syncing...';
       case SyncEngineStatus.partial:

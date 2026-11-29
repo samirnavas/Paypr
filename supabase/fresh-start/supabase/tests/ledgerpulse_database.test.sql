@@ -339,5 +339,64 @@ begin
   exception when foreign_key_violation then null;
   end;
 end $$;
+set local role anon;
+do $$
+begin
+  if has_function_privilege(current_user, 'public.ledgerpulse_delete_account(uuid,text)', 'EXECUTE') then
+    raise exception 'anonymous role can delete accounts';
+  end if;
+end $$;
+
+set constraints all deferred;
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.ledgerpulse_delete_account('20000000-0000-4000-8000-000000000001', 'Expense');
+    raise exception 'another user confirmed deletion with a foreign workspace';
+  exception when invalid_parameter_value then null;
+  end;
+  perform public.ledgerpulse_create_workspace('20000000-0000-4000-8000-000000000005',
+    gen_random_uuid(), 'expense', 'Keep me', 'INR', 'UTC');
+end $$;
+set constraints all immediate;
+
+reset role;
+insert into public.workspace_memberships (workspace_id,user_id,role,state,activated_at) values
+  ('20000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','viewer','active',now());
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true) is not null as fixture_a_delete \gset
+do $$
+begin
+  begin
+    perform public.ledgerpulse_delete_account('20000000-0000-4000-8000-000000000001', 'expense');
+    raise exception 'wrong confirmation was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  if not exists (select 1 from public.workspaces where id = '20000000-0000-4000-8000-000000000001') then
+    raise exception 'wrong confirmation changed the workspace';
+  end if;
+  perform public.ledgerpulse_delete_account('20000000-0000-4000-8000-000000000001', 'Expense');
+  begin
+    perform public.ledgerpulse_initialize_user();
+    raise exception 'deleted user could reinitialize with an old token';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+reset role;
+do $$
+begin
+  if (select count(*) from auth.users) <> 1
+    or (select count(*) from public.users) <> 1
+    or (select array_agg(name) from public.workspaces) is distinct from array['Keep me']
+    or exists (select 1 from public.ledger_journals)
+    or exists (select 1 from public.expense_transactions)
+    or exists (select 1 from public.workspace_memberships)
+    or (select count(*) from private.workspace_commits) <> 1 then
+    raise exception 'account deletion left owned records or changed the other user';
+  end if;
+end $$;
+
 select 'ok 1 - LedgerPulse database contract';
 rollback;

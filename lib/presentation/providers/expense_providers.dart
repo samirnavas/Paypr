@@ -82,13 +82,13 @@ final transactionFiltersProvider =
 
 final dashboardTransactionHistoryProvider =
     FutureProvider.autoDispose<({bool hasActivity, bool hasExpense})>((ref) {
-  _watchDashboardTransactionUpdates(ref);
+  _watchExpenseTransactionUpdates(ref);
   return ref.watch(expenseRepositoryProvider).getTransactionHistory();
 });
 
 /// The dashboard uses the selected reporting month independently of list filters.
 final dashboardRecentTransactionsProvider = FutureProvider.autoDispose<List<VoucherModel>>((ref) {
-  _watchDashboardTransactionUpdates(ref);
+  _watchExpenseTransactionUpdates(ref);
   final month = ref.watch(selectedMonthProvider);
   return ref.watch(expenseRepositoryProvider).getTransactions(
     startDate: DateTime(month.year, month.month),
@@ -97,7 +97,7 @@ final dashboardRecentTransactionsProvider = FutureProvider.autoDispose<List<Vouc
   );
 });
 
-void _watchDashboardTransactionUpdates(Ref ref) {
+void _watchExpenseTransactionUpdates(Ref ref) {
   final db = ref.watch(appDatabaseProvider);
   final changes = db.tableUpdates(TableUpdateQuery.onTable(db.expenseTransactions))
       .listen((_) => ref.invalidateSelf());
@@ -113,20 +113,93 @@ final dashboardSetupPreferenceProvider = Provider.autoDispose.family<bool?, Stri
   return ref.watch(sharedPreferencesProvider)?.getBool(dashboardSetupPreferenceKey(user, workspaceId));
 });
 
-/// Reactive stream of transactions for the selected month and active filters.
-/// Automatically refreshed when the repository updates stream emits.
-final transactionsProvider = FutureProvider<List<VoucherModel>>((ref) async {
+/// Complete results for callers such as export.
+final transactionsProvider = FutureProvider.autoDispose<List<VoucherModel>>(
+  (ref) => _loadTransactions(ref),
+);
+
+const transactionPageSize = 50;
+
+final transactionListLimitProvider =
+    NotifierProvider.autoDispose<TransactionListLimit, int>(
+      TransactionListLimit.new,
+    );
+
+class TransactionListLimit extends Notifier<int> {
+  @override
+  int build() {
+    ref.watch(activeCompanyProvider.select((company) => company.id));
+    ref.watch(transactionFiltersProvider);
+    ref.watch(selectedMonthProvider);
+    return transactionPageSize;
+  }
+
+  void loadMore() => state += transactionPageSize;
+}
+
+/// One additional row indicates whether the list has another page.
+final transactionListProvider = FutureProvider.autoDispose<
+    ({List<VoucherModel> rows, int limit})>((ref) async {
+  ref.listen(transactionListLimitProvider, (_, _) => ref.invalidateSelf());
+  final limit = ref.read(transactionListLimitProvider);
+  final rows = await _loadTransactions(ref, limit: limit + 1);
+  return (rows: rows, limit: limit);
+});
+
+/// Whether the current Transactions list has results for its active filters.
+final hasListedTransactionsProvider = Provider.autoDispose<bool>((ref) {
+  return ref.watch(transactionListProvider).when(
+    data: (results) => results.rows.isNotEmpty,
+    loading: () => false,
+    error: (_, _) => false,
+  );
+});
+
+final transactionTotalsProvider = FutureProvider.autoDispose<
+    ({int income, int expense, bool hasTransactions})>((ref) async {
+  if (!ref.watch(activeCompanyProvider).isExpense) {
+    return (income: 0, expense: 0, hasTransactions: false);
+  }
+  final repo = ref.watch(expenseRepositoryProvider);
+  _watchExpenseTransactionUpdates(ref);
+  final filters = await _transactionQuery(ref, repo);
+  return repo.getTransactionTotals(
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+    categoryIds: filters.categoryIds,
+    walletIds: filters.walletIds,
+    textQuery: filters.textQuery,
+    type: filters.type,
+  );
+});
+
+Future<List<VoucherModel>> _loadTransactions(
+  Ref ref, {
+  int? limit,
+}) async {
   final company = ref.watch(activeCompanyProvider);
   if (company.mode != CompanyMode.expenseTracker) {
     return const [];
   }
 
   final repo = ref.watch(expenseRepositoryProvider);
-  final sub = repo.repositoryUpdatesStream.listen((_) {
-    ref.invalidateSelf();
-  });
-  ref.onDispose(sub.cancel);
+  _watchExpenseTransactionUpdates(ref);
+  final filters = await _transactionQuery(ref, repo);
+  return repo.getTransactions(
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+    categoryIds: filters.categoryIds,
+    walletIds: filters.walletIds,
+    textQuery: filters.textQuery,
+    type: filters.type,
+    limit: limit,
+  );
+}
 
+Future<TransactionFilters> _transactionQuery(
+  Ref ref,
+  DriftExpenseRepository repo,
+) async {
   final filters = ref.watch(transactionFiltersProvider);
   final selectedMonth = ref.watch(selectedMonthProvider);
 
@@ -136,19 +209,42 @@ final transactionsProvider = FutureProvider<List<VoucherModel>>((ref) async {
   final end = filters.endDate ??
       DateTime(selectedMonth.year, selectedMonth.month + 1, 0, 23, 59, 59, 999);
   final categoryIds = filters.categoryIds;
+  if (categoryIds != null && categoryIds.isNotEmpty) {
+    final db = ref.watch(appDatabaseProvider);
+    final changes = db.tableUpdates(TableUpdateQuery.onTable(db.expenseCategories))
+        .listen((_) => ref.invalidateSelf());
+    ref.onDispose(changes.cancel);
+  }
   final expandedCategoryIds = categoryIds == null || categoryIds.isEmpty
       ? categoryIds
       : await _includeSubcategories(repo, categoryIds);
 
-  return await repo.getTransactions(
+  return filters.copyWith(
     startDate: start,
     endDate: end,
     categoryIds: expandedCategoryIds,
-    walletIds: filters.walletIds,
-    textQuery: filters.textQuery,
-    type: filters.type,
   );
-});
+}
+
+/// Transactions for the report period and trend window. The category selection
+/// is shared with Reports, while the transaction list owns its other filters.
+final reportTransactionsProvider = FutureProvider.autoDispose
+    .family<List<VoucherModel>, (DateTime start, DateTime end)>((ref, range) async {
+      if (!ref.watch(activeCompanyProvider).isExpense) return const [];
+      final repo = ref.watch(expenseRepositoryProvider);
+      final categoryIds = ref.watch(
+        transactionFiltersProvider.select((filters) => filters.categoryIds),
+      );
+      _watchExpenseTransactionUpdates(ref);
+      final expandedCategoryIds = categoryIds == null || categoryIds.isEmpty
+          ? categoryIds
+          : await _includeSubcategories(repo, categoryIds);
+      return repo.getTransactions(
+        startDate: range.$1,
+        endDate: range.$2,
+        categoryIds: expandedCategoryIds,
+      );
+    });
 
 Future<List<String>> _includeSubcategories(
   DriftExpenseRepository repo,
@@ -189,7 +285,7 @@ final monthSummaryProvider = FutureProvider<ExpenseMonthSummary>((ref) async {
   ref.onDispose(sub.cancel);
 
   final selectedMonth = ref.watch(selectedMonthProvider);
-  _watchDashboardTransactionUpdates(ref);
+  _watchExpenseTransactionUpdates(ref);
   return await repo.getMonthSummary(selectedMonth);
 });
 

@@ -6,10 +6,13 @@ import 'package:paypr/presentation/auth/app_root_gate.dart';
 import 'package:paypr/presentation/auth/phone_input_screen.dart';
 import 'package:paypr/presentation/auth/profile_onboarding_screen.dart';
 import 'package:paypr/presentation/auth/profile_selector_screen.dart';
+import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/ledger_creation_provider.dart';
 import 'package:paypr/presentation/providers/profile_session_controller.dart';
 import 'package:paypr/presentation/providers/profile_session_state.dart';
+import 'package:paypr/presentation/providers/workspace_appearance.dart';
 import 'package:paypr/presentation/widgets/active_profile_indicator_pill.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Account & Profile UI Integration Tests', () {
@@ -103,9 +106,15 @@ void main() {
         ),
       ];
 
+      SharedPreferences.setMockInitialValues({
+        workspaceAppearanceKey('usr_test', 'prf_exp_01'): ['primary', 'home'],
+        workspaceAppearanceKey('usr_test', 'prf_led_01'): ['secondary', 'bank'],
+      });
+      final prefs = await SharedPreferences.getInstance();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
             profileSessionProvider.overrideWith(
               () => _MockProfileSessionController(
                 ProfileSelectionRequiredSessionState(
@@ -125,6 +134,8 @@ void main() {
       expect(find.byType(ProfileSelectorScreen), findsOneWidget);
       expect(find.text('Personal Expenses'), findsOneWidget);
       expect(find.text('Acme Traders'), findsOneWidget);
+      expect(find.byIcon(Icons.home_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.account_balance_outlined), findsOneWidget);
       expect(find.text('EXPENSE'), findsOneWidget);
       expect(find.text('LEDGER'), findsOneWidget);
       expect(find.text('Role: Owner'), findsOneWidget);
@@ -144,8 +155,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Starts in Expense mode by default
-      expect(find.text('Expense Workspace Setup'), findsOneWidget);
+      expect(find.text('Personal & Expense'), findsOneWidget);
       expect(find.text('Workspace Name'), findsOneWidget);
+      expect(find.text('INR - Indian Rupee (₹)'), findsOneWidget);
       expect(find.text('GSTIN (Optional)'), findsNothing);
 
       final container = ProviderScope.containerOf(
@@ -155,16 +167,25 @@ void main() {
       await flag.setEnabled(false);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Ledger · Unavailable'));
+      expect(find.text('Soon'), findsOneWidget);
+      await tester.tap(find.text('Ledger'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Expense Workspace Setup'), findsOneWidget);
       expect(find.text('Workspace Name'), findsOneWidget);
       expect(find.text('Business Details & Compliance'), findsNothing);
 
+      await tester.tap(find.byTooltip('Change profile icon'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Home'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.home_outlined), findsOneWidget);
+      await tester.tap(find.byTooltip('Tertiary workspace color'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
       await flag.setEnabled(true);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Business Ledger'));
+      await tester.tap(find.text('Ledger'));
       await tester.pumpAndSettle();
       expect(find.text('Business Details & Compliance'), findsOneWidget);
     });
@@ -181,9 +202,17 @@ void main() {
         updatedAt: DateTime.now(),
       );
 
+      SharedPreferences.setMockInitialValues({
+        workspaceAppearanceKey('usr_test', activeProfile.id): [
+          'tertiary',
+          '🌱',
+        ],
+      });
+      final prefs = await SharedPreferences.getInstance();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
             profileSessionProvider.overrideWith(
               () => _MockProfileSessionController(
                 ActiveProfileReadySessionState(
@@ -206,6 +235,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Apex Enterprises'), findsOneWidget);
+      expect(find.byIcon(Icons.savings_outlined), findsOneWidget);
       expect(find.text('BUSINESS'), findsOneWidget);
       expect(find.text('Owner'), findsOneWidget);
     });

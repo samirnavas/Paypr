@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../data/local/database.dart';
+import '../../data/models/expense/expense_wallet_model.dart';
 import 'sync_engine.dart';
 import 'workspace_sync_engine.dart';
 
@@ -419,7 +420,7 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
       '''
       UPDATE expense_wallets
       SET current_balance_in_cents = starting_balance_in_cents
-        + COALESCE((
+        + (CASE WHEN wallet_type IN (?, ?) THEN -1 ELSE 1 END) * COALESCE((
           SELECT SUM(
             CASE WHEN t.to_wallet_id = expense_wallets.id THEN t.amount_in_cents ELSE 0 END
             + CASE WHEN t.wallet_id = expense_wallets.id
@@ -432,7 +433,11 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
         ), 0)
       WHERE profile_id = ?
       ''',
-      variables: [Variable(workspace)],
+      variables: [
+        Variable(ExpenseWalletType.creditCard.toDbValue()),
+        Variable(ExpenseWalletType.liabilityCard.toDbValue()),
+        Variable(workspace),
+      ],
       updates: {db.expenseWallets},
     );
   }

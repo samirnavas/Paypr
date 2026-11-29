@@ -229,7 +229,6 @@ class WidgetSyncService {
         );
       }
 
-      debugPrint('WidgetSyncService: Synced data for "${company.name}" (In: $cashInFormatted, Out: $cashOutFormatted)');
       return true;
     } catch (e) {
       debugPrint('WidgetSyncService.syncWidgetData error: $e');

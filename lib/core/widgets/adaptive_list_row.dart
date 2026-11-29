@@ -150,6 +150,7 @@ class AdaptiveListRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final Color? avatarColor;
   final String? initials;
+  final bool showLeading;
   final bool showDivider;
   final EdgeInsetsGeometry padding;
 
@@ -163,6 +164,7 @@ class AdaptiveListRow extends StatelessWidget {
     this.onLongPress,
     this.avatarColor,
     this.initials,
+    this.showLeading = true,
     this.showDivider = true,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
   });
@@ -232,8 +234,10 @@ class AdaptiveListRow extends StatelessWidget {
         padding: padding,
         child: Row(
           children: [
-            _buildLeading(context, isIos),
-            const SizedBox(width: 14),
+            if (showLeading) ...[
+              _buildLeading(context, isIos),
+              const SizedBox(width: 14),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -277,7 +281,7 @@ class AdaptiveListRow extends StatelessWidget {
         Divider(
           height: 1,
           thickness: 0.5,
-          indent: 76,
+          indent: showLeading ? 76 : 16,
           endIndent: 16,
           color: theme.colorScheme.outlineVariant.withValues(
             alpha: isDark ? 0.2 : 0.35,

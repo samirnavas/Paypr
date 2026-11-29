@@ -1,44 +1,38 @@
 import 'package:flutter/foundation.dart';
 
+import '../account_model.dart' show AccountType;
+
 enum ExpenseWalletType {
-  cash,
-  bank,
-  creditCard,
-  digitalWallet,
-  savings;
+  cash('Cash', 'cash'),
+  debitCard('Debit Card', 'debit_card'),
+  creditCard('Credit Card', 'credit_card', AccountType.liability),
+  bank('Bank Account', 'bank'),
+  liabilityCard('Liability Card', 'liability_card', AccountType.liability),
+  digitalWallet('Digital Wallet', 'digital_wallet'),
+  savings('Savings', 'savings');
+
+  const ExpenseWalletType(
+    this.label,
+    this.dbValue, [
+    this.accountType = AccountType.asset,
+  ]);
+
+  final String label;
+  final String dbValue;
+  final AccountType accountType;
+  bool get isLiability => accountType == AccountType.liability;
+
+  static const selectable = [cash, debitCard, creditCard, bank, liabilityCard];
 
   static ExpenseWalletType fromString(String val) {
-    switch (val.toLowerCase().trim()) {
-      case 'bank':
-        return ExpenseWalletType.bank;
-      case 'creditcard':
-      case 'credit_card':
-        return ExpenseWalletType.creditCard;
-      case 'digitalwallet':
-      case 'digital_wallet':
-        return ExpenseWalletType.digitalWallet;
-      case 'savings':
-        return ExpenseWalletType.savings;
-      case 'cash':
-      default:
-        return ExpenseWalletType.cash;
-    }
+    final normalized = val.toLowerCase().trim().replaceAll('_', '');
+    return values.firstWhere(
+      (type) => type.name.toLowerCase() == normalized,
+      orElse: () => cash,
+    );
   }
 
-  String toDbValue() {
-    switch (this) {
-      case ExpenseWalletType.bank:
-        return 'bank';
-      case ExpenseWalletType.creditCard:
-        return 'credit_card';
-      case ExpenseWalletType.digitalWallet:
-        return 'digital_wallet';
-      case ExpenseWalletType.savings:
-        return 'savings';
-      case ExpenseWalletType.cash:
-        return 'cash';
-    }
-  }
+  String toDbValue() => dbValue;
 }
 
 @immutable
@@ -110,4 +104,3 @@ class ExpenseWalletModel {
     );
   }
 }
-

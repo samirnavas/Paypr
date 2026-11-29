@@ -5,16 +5,27 @@ import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/widgets/adaptive_button.dart';
 import '../../../core/widgets/amount_text.dart';
 import '../../../data/models/account_model.dart';
+import '../../../data/models/expense/expense_wallet_model.dart';
 
 enum WalletKind {
   cash('Cash', Icons.payments_rounded, CupertinoIcons.money_dollar),
-  bank('Bank', Icons.account_balance_rounded, CupertinoIcons.building_2_fill),
+  bank(
+    'Bank Account',
+    Icons.account_balance_rounded,
+    CupertinoIcons.building_2_fill,
+  ),
+  debit('Debit Card', Icons.credit_card_rounded, CupertinoIcons.creditcard),
   other(
     'Other wallets',
     Icons.account_balance_wallet_rounded,
     CupertinoIcons.money_dollar_circle,
   ),
-  credit('Credit card', Icons.credit_card_rounded, CupertinoIcons.creditcard);
+  credit('Credit Card', Icons.credit_card_rounded, CupertinoIcons.creditcard),
+  liability(
+    'Liability Card',
+    Icons.credit_card_rounded,
+    CupertinoIcons.creditcard,
+  );
 
   const WalletKind(this.label, this.materialIcon, this.iosIcon);
 
@@ -23,6 +34,16 @@ enum WalletKind {
   final IconData iosIcon;
 
   static WalletKind of(AccountModel wallet) {
+    if (wallet.walletType case final String type) {
+      return switch (ExpenseWalletType.fromString(type)) {
+        ExpenseWalletType.cash => cash,
+        ExpenseWalletType.bank => bank,
+        ExpenseWalletType.debitCard => debit,
+        ExpenseWalletType.creditCard => credit,
+        ExpenseWalletType.liabilityCard => liability,
+        ExpenseWalletType.digitalWallet || ExpenseWalletType.savings => other,
+      };
+    }
     if (wallet.type == AccountType.liability) return credit;
     final name = wallet.name.toLowerCase();
     if (name.contains('cash')) return cash;
@@ -37,17 +58,17 @@ enum WalletKind {
     if (AdaptiveThemeHelper.isIos(context)) {
       return switch (this) {
         cash => CupertinoColors.systemGreen,
-        bank => CupertinoColors.systemBlue,
+        bank || debit => CupertinoColors.systemBlue,
         other => CupertinoColors.systemIndigo,
-        credit => CupertinoColors.systemRed,
+        credit || liability => CupertinoColors.systemRed,
       }.resolveFrom(context);
     }
     final colors = Theme.of(context).colorScheme;
     return switch (this) {
       cash => colors.primary,
-      bank => colors.secondary,
+      bank || debit => colors.secondary,
       other => colors.tertiary,
-      credit => colors.error,
+      credit || liability => colors.error,
     };
   }
 }
@@ -58,6 +79,7 @@ class WalletOverview extends StatelessWidget {
     required this.wallets,
     required this.currency,
     required this.hideBalances,
+    required this.onToggleBalances,
     required this.onAdd,
     required this.onTransfer,
     required this.onActivity,
@@ -66,6 +88,7 @@ class WalletOverview extends StatelessWidget {
   final List<AccountModel> wallets;
   final String currency;
   final bool hideBalances;
+  final VoidCallback onToggleBalances;
   final VoidCallback onAdd;
   final VoidCallback? onTransfer;
   final VoidCallback onActivity;
@@ -83,8 +106,7 @@ class WalletOverview extends StatelessWidget {
     var credit = 0;
     for (final wallet in wallets) {
       final balance = wallet.currentBalanceInCents;
-      final kind = WalletKind.of(wallet);
-      if (kind == WalletKind.credit) {
+      if (wallet.type == AccountType.liability) {
         credit += balance;
       } else {
         assets += balance;
@@ -127,8 +149,43 @@ class WalletOverview extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Total balance', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Total balance',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'About total balance',
+                            iconSize: 18,
+                            icon: Icon(
+                              isIos ? CupertinoIcons.info : Icons.info_outline,
+                            ),
+                            onPressed: () => _showBalanceInfo(context, isIos),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: hideBalances ? 'Show balances' : 'Hide balances',
+                      onPressed: onToggleBalances,
+                      icon: Icon(
+                        isIos
+                            ? (hideBalances
+                                  ? CupertinoIcons.eye_slash
+                                  : CupertinoIcons.eye)
+                            : (hideBalances
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined),
+                      ),
+                    ),
+                  ],
+                ),
                 if (hideBalances)
                   Text(
                     '••••',
@@ -144,23 +201,11 @@ class WalletOverview extends StatelessWidget {
                     overrideColor: foreground,
                     style: const TextStyle(fontSize: 34),
                   ),
-                const SizedBox(height: 6),
-                Text(
-                  'Active assets less credit card debt. Card credits increase the total. Archived wallets are excluded.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
                 if (!hideBalances && positiveHoldings.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Text(
                     'Where your money is held',
                     style: theme.textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Positive balances in active asset wallets.',
-                    style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
                   ExcludeSemantics(
@@ -246,6 +291,56 @@ class WalletOverview extends StatelessWidget {
             child: Text('Add another wallet to transfer money.'),
           ),
       ],
+    );
+  }
+
+  void _showBalanceInfo(BuildContext context, bool isIos) {
+    showAdaptiveDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog.adaptive(
+        title: const Text('About total balance'),
+        scrollable: true,
+        content: const Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: 'How your total balance is calculated',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              TextSpan(
+                text: '\n\nTotal balance adds up your active asset wallet '
+                    'balances, including negative balances, and subtracts '
+                    'what you owe on Credit Cards and Liability Cards. '
+                    'A refund recorded on a card reduces what you owe. '
+                    'A credit balance on either card type increases the total.\n\n'
+                    'A payment recorded as a transfer from another wallet '
+                    'reduces that wallet balance and your card debt by the '
+                    'same amount, so your total stays the same.\n\n',
+              ),
+              TextSpan(
+                text: 'Where your money is held',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              TextSpan(
+                text: '\nThis breakdown shows positive balances in active '
+                    'asset wallets only. Archived wallets are excluded from both.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (isIos)
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Done'),
+            )
+          else
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Done'),
+            ),
+        ],
+      ),
     );
   }
 

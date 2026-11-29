@@ -66,6 +66,31 @@ void main() {
   });
 
   group('SyncEngine Hardening & Verification Suite (Prompt 6)', () {
+    test('Disabling workspace cloud sync keeps queued writes on the device', () async {
+      await (db.update(db.companies)
+            ..where((row) => row.id.equals(testCompanyId)))
+          .write(const CompaniesCompanion(isCloudSyncEnabled: drift.Value(false)));
+      await enqueueMutation(
+        db: db,
+        table: 'companies',
+        recordId: testCompanyId,
+        type: 'UPSERT',
+        fullRowMap: {
+          'id': testCompanyId,
+          'profileId': testCompanyId,
+          'companyId': testCompanyId,
+          'name': 'Sync Hardening Co',
+          'legalName': 'Sync Hardening Co Ltd',
+        },
+      );
+
+      expect((await syncEngine.pushQueue(companyId: testCompanyId)).status, SyncEngineStatus.idle);
+      expect((await syncEngine.pullChanges(companyId: testCompanyId)).status, SyncEngineStatus.idle);
+      expect((await syncEngine.syncAll(companyId: testCompanyId)).status, SyncEngineStatus.idle);
+      expect(gateway.tables, isEmpty);
+      expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    });
+
     test('Retries company uploads without sending the local routing key', () async {
       await enqueueMutation(
         db: db,
