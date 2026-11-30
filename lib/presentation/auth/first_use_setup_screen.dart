@@ -584,7 +584,9 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
         style: Theme.of(context).textTheme.bodySmall,
       ),
       Text(
-        'Your workspace is saved on this device. Any pending changes sync when you’re online.',
+        ref.watch(isGuestSessionProvider)
+            ? 'Your workspace is saved on this device and ready to use offline.'
+            : 'Your workspace is saved on this device. Any pending changes sync when you’re online.',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       _inlineError(),

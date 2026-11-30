@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../network/workspace_sync_engine.dart' show pendingGuestWorkspaceTransferKey;
 import '../../data/local/database.dart';
 import '../../data/local/drift_budget_repository.dart';
 import '../../data/local/drift_expense_repository.dart';
+import '../../data/local/guest_workspace_transfer.dart' show guestTransferSourceKey;
 import '../../data/models/account_model.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/rbac_model.dart';
@@ -153,6 +155,11 @@ class WidgetEntryService {
       );
       final now = DateTime.now();
       final error = await db.transaction<String?>(() async {
+        final transfer = await (db.select(db.userPreferences)..where(
+          (row) => (row.profileId.equals(user) & row.key.equals(guestTransferSourceKey)) |
+              (row.profileId.equals(companyId) & row.key.equals(pendingGuestWorkspaceTransferKey)),
+        )..limit(1)).getSingleOrNull();
+        if (transfer != null) return 'Finish the guest data transfer in Paypr.';
         // Keep the retry check and repository write in the same transaction.
         final existing = await (db.select(
           db.expenseTransactions,

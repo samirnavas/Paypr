@@ -8,15 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/constants/colors.dart';
+import '../../core/services/expense_receipt_store.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/amount_text.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
+import '../../data/local/guest_workspace_transfer.dart';
 import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
+import '../providers/database_providers.dart';
 import '../providers/expense_providers.dart';
+import '../providers/profile_session_controller.dart';
 import 'quick_add_transaction_sheet.dart';
 import 'widgets/category_icons.dart';
 
@@ -433,16 +437,58 @@ Future<bool> confirmVoidExpenseTransaction(
   }
 }
 
-class _InvoiceImage extends StatelessWidget {
+final _privateReceiptProvider = FutureProvider.autoDispose
+    .family<Uint8List, (String, String)>((ref, scope) async {
+      final (workspace, key) = scope;
+      final db = ref.watch(appDatabaseProvider);
+      final client = ref.watch(supabaseClientProvider);
+      final account = ref.watch(activeUserIdProvider);
+      final original = await guestReceiptSourceFor(db, workspace, key);
+      if (original != null) {
+        try {
+          return await readLocalExpenseReceipt(original);
+        } on FileSystemException {
+          // A previously uploaded receipt can be recovered from private storage.
+        }
+      }
+      return readCloudExpenseReceipt(client, account, key);
+    });
+
+class _InvoiceImage extends ConsumerWidget {
   final String source;
 
   const _InvoiceImage({required this.source});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     Widget unavailable(BuildContext context, Object error, StackTrace? stack) =>
         const Center(child: Text('Invoice unavailable on this device'));
     final uri = Uri.tryParse(source);
+    if (source.startsWith(cloudExpenseReceiptPrefix)) {
+      final key = source.substring(cloudExpenseReceiptPrefix.length);
+      final workspace = ref.watch(activeCompanyProvider).id;
+      if (!key.startsWith('workspaces/$workspace/')) {
+        return unavailable(context, StateError('Receipt scope changed'), null);
+      }
+      return ref
+          .watch(_privateReceiptProvider((workspace, key)))
+          .when(
+            data: (bytes) => Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              errorBuilder: unavailable,
+            ),
+            error: (error, stack) => unavailable(context, error, stack),
+            loading: () => const Center(child: CircularProgressIndicator()),
+          );
+    }
+    if (uri?.scheme == 'data') {
+      return Image.memory(
+        uri!.data!.contentAsBytes(),
+        fit: BoxFit.contain,
+        errorBuilder: unavailable,
+      );
+    }
     if (uri?.scheme == 'https' || uri?.scheme == 'http') {
       return Image.network(
         source,

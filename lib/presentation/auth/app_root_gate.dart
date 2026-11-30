@@ -11,6 +11,7 @@ import '../../core/widgets/liquid_glass_card.dart';
 import '../../core/widgets/paypr_logo.dart';
 import '../home/home_shell.dart';
 import '../providers/auth_providers.dart';
+import '../providers/guest_transfer_provider.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
 import 'first_use_setup_screen.dart';
@@ -62,6 +63,75 @@ class AppRootGate extends ConsumerWidget {
     }
 
     if (sessionState is ActiveProfileReadySessionState) {
+      final transfer = ref.watch(guestTransferProvider);
+      final transferController = ref.read(guestTransferProvider.notifier);
+      if (transfer != null &&
+          transferController.isPendingWorkspace(
+            sessionState.activeProfile.id,
+          )) {
+        return AdaptiveScaffold(
+          title: 'Guest data transfer',
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        transfer.failed
+                            ? 'Transfer paused'
+                            : 'Syncing your guest workspaces',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '${transfer.completed} of ${transfer.total} workspaces synced. '
+                          'Your guest data is saved on this device.',
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (transfer.failed)
+                        AdaptiveButton(
+                          onPressed: transferController.resume,
+                          child: const Text('Retry transfer'),
+                        )
+                      else if (AdaptiveThemeHelper.isIos(context))
+                        const CupertinoActivityIndicator()
+                      else
+                        const LinearProgressIndicator(),
+                      if (sessionState.availableProfiles.length > 1) ...[
+                        const SizedBox(height: 12),
+                        AdaptiveButton(
+                          type: AdaptiveButtonType.secondary,
+                          onPressed: ref
+                              .read(profileSessionProvider.notifier)
+                              .showProfileSelector,
+                          child: const Text('Choose another workspace'),
+                        ),
+                      ],
+                      if (transfer.failed) ...[
+                        const SizedBox(height: 12),
+                        AdaptiveButton(
+                          type: AdaptiveButtonType.secondary,
+                          onPressed: ref
+                              .read(authControllerProvider.notifier)
+                              .logout,
+                          child: const Text('Sign out'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       if (sessionState.activeProfile.isExpense &&
           ref.watch(pendingFirstUseWorkspaceProvider(sessionState.userId)) ==
               sessionState.activeProfile.id) {

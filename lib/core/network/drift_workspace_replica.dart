@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../data/local/database.dart';
+import '../services/expense_receipt_store.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
 import 'sync_engine.dart';
 import 'workspace_sync_engine.dart';
@@ -280,6 +281,8 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
         fields.addAll({
           'amount_in_cents': _integer(row['amount_minor']),
           'transaction_date': row['occurred_at'],
+          if (row['receipt_object_key'] case final String key)
+            'receipt_photo_url': '$cloudExpenseReceiptPrefix$key',
         });
         await db
             .into(db.expenseTransactions)
@@ -306,6 +309,7 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
         fields.addAll({
           'amount_in_cents': _integer(row['amount_minor']),
           'start_date': row['start_on'],
+          'end_date': row['end_on'],
         });
         await db
             .into(db.expenseBudgets)
@@ -328,6 +332,9 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
             'toWalletAccountId': row['to_wallet_id'],
             'categoryAccountId': row['category_id'],
             'narration': row['note'],
+            'referenceNumber': row['reference_number'],
+            if (row['receipt_object_key'] case final String key)
+              'receiptPhotoUrl': '$cloudExpenseReceiptPrefix$key',
           }),
           'interval_type': switch (row['interval_unit']) {
             'day' => 'daily',
@@ -336,7 +343,7 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
             'year' => 'yearly',
             _ => throw const FormatException('Invalid recurrence interval'),
           },
-          'next_run_date': row['next_occurrence_on'],
+          'next_run_date': row['next_run_at'] ?? row['next_occurrence_on'],
           'end_date': row['ends_on'],
         });
         await db

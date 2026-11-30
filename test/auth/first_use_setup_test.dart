@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/network/sync_engine.dart';
 import 'package:paypr/core/theme/android_theme.dart';
 import 'package:paypr/data/local/database.dart';
+import 'package:paypr/data/mock/mock_auth_repository.dart';
 import 'package:paypr/data/models/account_model.dart';
 import 'package:paypr/domain/models/workspace_profile_header.dart';
 import 'package:paypr/presentation/auth/app_root_gate.dart';
@@ -45,6 +46,19 @@ class _TestAuth extends AuthController {
       : const AuthState();
 }
 
+class _GuestLoginRepository extends MockAuthRepository {
+  _GuestLoginRepository() : super(isAuthenticated: false, userId: _user);
+
+  @override
+  Future<bool> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (password == 'wrong-password') return false;
+    return super.signInWithEmailAndPassword(email: email, password: password);
+  }
+}
+
 class _LocalSync extends SyncEngine {
   _LocalSync({required super.db});
 
@@ -63,6 +77,7 @@ class _SetupRepo extends DriftProfileRepository {
   _SetupRepo({required super.db, required super.syncEngine});
   bool offline = false;
   bool failWorkspaceOnce = false;
+  int remoteLoads = 0;
 
   @override
   Future<List<WorkspaceProfileHeader>> getAccessibleProfiles(String accountId) {
@@ -77,6 +92,7 @@ class _SetupRepo extends DriftProfileRepository {
   Future<List<WorkspaceProfileHeader>> syncAndLoadRemoteWorkspaces(
     String accountId,
   ) async {
+    remoteLoads++;
     if (offline) throw const SocketException('Network is unreachable');
     return getAccessibleProfiles(accountId);
   }
@@ -129,6 +145,7 @@ void main() {
     double textScale = 1,
     Future<({bool hasActivity, bool hasExpense})>? historyOverride,
     bool waitForHistory = true,
+    bool allowGuest = false,
   }) async {
     final previewFont = _previewFont;
     if (previewFont != null && !_loadedPreviewFont) {
@@ -175,12 +192,13 @@ void main() {
       ProviderScope(
         overrides: [
           authControllerProvider.overrideWith(() => _TestAuth(authenticated)),
-          activeUserIdProvider.overrideWithValue(
-            authenticated ? _user : 'usr_default',
-          ),
+          if (!allowGuest)
+            activeUserIdProvider.overrideWithValue(
+              authenticated ? _user : 'usr_default',
+            ),
           appDatabaseProvider.overrideWithValue(db),
           sharedPreferencesProvider.overrideWithValue(prefs),
-          syncEngineProvider.overrideWithValue(sync),
+          if (!allowGuest) syncEngineProvider.overrideWithValue(sync),
           profileRepositoryProvider.overrideWithValue(repo),
           if (historyOverride != null)
             dashboardTransactionHistoryProvider.overrideWith(
@@ -233,6 +251,91 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  test('guest session survives failed authentication and binds to the signed-in account', () async {
+    final container = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      authRepositoryProvider.overrideWithValue(_GuestLoginRepository()),
+    ]);
+    addTearDown(container.dispose);
+    final guest = container.read(guestSessionProvider.notifier);
+    final auth = container.read(authControllerProvider.notifier);
+    await guest.start();
+    final id = container.read(activeUserIdProvider);
+    expect(await auth.signInWithEmailAndPassword(
+      email: 'existing@example.test', password: 'wrong-password',
+    ), isFalse);
+    expect(container.read(isGuestSessionProvider), isTrue);
+    expect(container.read(activeUserIdProvider), id);
+    expect(await auth.signInWithEmailAndPassword(
+      email: 'existing@example.test', password: 'right-password',
+    ), isTrue);
+    expect(container.read(isGuestSessionProvider), isFalse);
+    expect(container.read(activeUserIdProvider), _user);
+    await guest.bind(id, _user);
+    await expectLater(guest.bind(id, _otherUser), throwsStateError);
+    final restarted = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+    ]);
+    addTearDown(restarted.dispose);
+    expect(restarted.read(guestSessionProvider), (id: id, accountId: _user));
+  });
+
+  testWidgets(
+    'Guest completes first use and returns to the same wallet after restart',
+    (tester) async {
+      viewport(tester);
+      await pumpApp(tester, authenticated: false, allowGuest: true);
+      await tap(tester, 'Get started');
+      await tap(tester, 'Continue as guest for offline access');
+      expect(find.text('Make it yours.'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FirstUseSetupScreen)),
+      );
+      final guestId = container.read(activeUserIdProvider);
+      expect(guestId, isNot('usr_default'));
+      expect(container.read(authControllerProvider).isAuthenticated, isFalse);
+      expect(container.read(syncEngineProvider).localOnly, isTrue);
+      await tap(tester, 'Create workspace');
+      await pumpApp(tester, authenticated: false, allowGuest: true);
+      expect(find.text('Your first wallet.'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Opening balance (GBP)'),
+        '20',
+      );
+      await tap(tester, 'Create wallet');
+      await tester.enterText(
+        find.byKey(const Key('quick_add_amount_field')),
+        '5.25',
+      );
+      final category = (await db.select(db.expenseCategories).get()).firstWhere(
+        (row) => row.categoryType == 'expense',
+      );
+      final chip = find.byKey(Key('cat_chip_${category.id}'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Save Expense');
+      await pumpApp(tester, authenticated: false, allowGuest: true);
+
+      expect(find.byType(HomeShell), findsOneWidget);
+      final restarted = ProviderScope.containerOf(
+        tester.element(find.byType(HomeShell)),
+      );
+      expect(restarted.read(activeUserIdProvider), guestId);
+      expect((await db.select(db.userProfiles).get()).single.id, guestId);
+      expect(
+        (await db.select(db.expenseTransactions).get()).single.amountInCents,
+        525,
+      );
+      expect(
+        (await db.select(db.expenseWallets).get()).single.currentBalanceInCents,
+        1475,
+      );
+      expect(repo.remoteLoads, 0);
+    },
+  );
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'First-use journey saves a real expense in ${brightness.name} mode',
@@ -253,10 +356,7 @@ void main() {
           tester.getTopLeft(preview).dy - tester.getBottomLeft(intro).dy,
           closeTo(24, 1),
         );
-        expect(
-          find.text('Example data').hitTestable(),
-          findsOneWidget,
-        );
+        expect(find.text('Example data').hitTestable(), findsOneWidget);
         expect(
           tester.getBottomLeft(find.text('Get started')).dy,
           greaterThan(tester.view.physicalSize.height - 120),

@@ -9,6 +9,8 @@ import '../../data/local/database.dart';
 typedef WorkspaceSyncSession = ({String userId, String generation});
 typedef SyncJson = Map<String, dynamic>;
 
+const pendingGuestWorkspaceTransferKey = 'guest_workspace_transfer_pending';
+
 /// Projection methods run inside the supplied Drift database transaction.
 /// Implementations must scope every key lookup and write to workspaceId.
 abstract interface class WorkspaceReplica {
@@ -116,6 +118,7 @@ final class WorkspaceSyncEngine {
   final AppDatabase db;
   final WorkspaceCommandGateway gateway;
   final WorkspaceReplica replica;
+  final Future<void> Function(String workspace, SyncJson command)? prepareWrite;
 
   String? _workspace;
   int _generation = 0;
@@ -126,6 +129,7 @@ final class WorkspaceSyncEngine {
     required this.db,
     required this.gateway,
     required this.replica,
+    this.prepareWrite,
   });
 
   void selectWorkspace(String? workspace) {
@@ -142,6 +146,29 @@ final class WorkspaceSyncEngine {
   }
 
   Future<void> _initialize() => _ready ??= _createStorage();
+
+  Future<void> prepareStorage() => _initialize();
+
+  Future<bool> isReconciled(String workspace) async {
+    if (await checkpoint(workspace) == null) return false;
+    final pending = await db.customSelect(
+      'SELECT 1 FROM workspace_command_outbox '
+      'WHERE workspace_id = ? AND reconciled = 0 LIMIT 1',
+      variables: [Variable(workspace)],
+    ).getSingleOrNull();
+    return pending == null;
+  }
+
+  Future<void> finishGuestTransfer(String workspace, String guest) =>
+      db.transaction(() async {
+        if (!await isReconciled(workspace)) {
+          throw StateError('Guest workspace commands have not been reconciled.');
+        }
+        await (db.delete(db.userPreferences)..where(
+          (row) => row.key.equals(pendingGuestWorkspaceTransferKey) &
+              row.profileId.equals(workspace) & row.value.equals(guest),
+        )).go();
+      });
 
   Future<void> _createStorage() => db.transaction(() async {
     await db.customStatement('''
@@ -433,6 +460,12 @@ final class WorkspaceSyncEngine {
       await _initialize();
       ensureScope();
       final blocked = await _push(workspace, ensureScope);
+      final guestTransfer = await (db.select(db.userPreferences)..where(
+        (row) => row.key.equals(pendingGuestWorkspaceTransferKey) &
+            row.profileId.equals(workspace),
+      )).getSingleOrNull();
+      ensureScope();
+      if (blocked && guestTransfer != null) return WorkspaceSyncOutcome.conflicted;
       // A rejected creation means the workspace does not exist on the server
       // yet. Pulling it would mistake its absence for loss of access.
       if (blocked && await hasPendingCreation(workspace, unacceptedOnly: true)) {
@@ -483,6 +516,10 @@ final class WorkspaceSyncEngine {
       if (rejection != null && !retryAfterMigration) return true;
       final id = row.read<String>('operation_id');
       try {
+        if (kind == 'write_entity') {
+          await prepareWrite?.call(workspace, payload);
+          ensureScope();
+        }
         final response = await gateway.submit(
           workspace,
           id,

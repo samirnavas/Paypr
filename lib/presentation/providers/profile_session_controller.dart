@@ -17,6 +17,7 @@ import '../../domain/models/workspace_profile_header.dart';
 import '../../domain/repositories/i_profile_repository.dart';
 import 'auth_providers.dart';
 import 'database_providers.dart';
+import 'guest_transfer_provider.dart';
 import 'ledger_creation_provider.dart';
 import 'profile_provider.dart';
 import 'profile_session_state.dart';
@@ -150,6 +151,7 @@ class DriftProfileRepository implements IProfileRepository {
   Future<List<WorkspaceProfileHeader>> syncAndLoadRemoteWorkspaces(
       String accountId) async {
     if (accountId.isEmpty) return [];
+    if (syncEngine.localOnly) return getAccessibleProfiles(accountId);
 
     final client = supabaseClient ?? _getSafeSupabaseClient();
     if (client == null) {
@@ -721,6 +723,7 @@ class DriftProfileRepository implements IProfileRepository {
 }
 
 final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
+  if (ref.watch(isGuestSessionProvider)) return null;
   try {
     return Supabase.instance.client;
   } catch (_) {
@@ -751,11 +754,13 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
 
   @override
   ProfileSessionState build() {
-    final userId = ref.watch(
+    final authenticated = ref.watch(
       authControllerProvider.select(
         (auth) => auth.isAuthenticated ? auth.userId : null,
       ),
     );
+    final guest = authenticated == null ? ref.watch(guestSessionProvider) : null;
+    final userId = authenticated ?? (guest?.accountId == null ? guest?.id : null);
     if (userId == null || userId.isEmpty) {
       _currentActiveUserId = null;
       _currentActiveProfile = null;
@@ -818,6 +823,21 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
         return;
       }
 
+      if (!ref.read(isGuestSessionProvider) && ref.read(guestSessionProvider) != null) {
+        try {
+          await ref.read(guestTransferProvider.notifier).prepare(userId);
+        } catch (error) {
+          debugPrint('Could not prepare guest transfer: ${error.runtimeType}');
+          if (ref.mounted && ref.read(activeUserIdProvider) == userId) {
+            state = const SessionErrorState(
+              'Could not prepare your guest data for transfer. Your data is saved on this device. Try again or sign in to the same account.',
+            );
+          }
+          return;
+        }
+        if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+      }
+
       // 3. Inspect local Drift cache first
       final repo = ref.read(profileRepositoryProvider);
       List<WorkspaceProfileHeader> localProfiles = [];
@@ -829,6 +849,20 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
         debugPrint('ProfileSessionController: Error reading local cache: $e');
       }
       if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
+
+      if (ref.read(isGuestSessionProvider)) {
+        if (localProfiles.isEmpty) {
+          state = NoAccessibleWorkspaceSessionState(userId);
+        } else {
+          await _resolveActiveWorkspace(
+            userId: userId,
+            profiles: localProfiles,
+            isOffline: false,
+            isLogin: false,
+          );
+        }
+        return;
+      }
 
       // FAST PATH: On app reopen / restart (!isLogin), if local workspaces already exist,
       // activate the workspace immediately from SQLite cache.
@@ -1260,9 +1294,8 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
   }
 
   Future<void> retry() async {
-    final authState = ref.read(authControllerProvider);
-    final userId = authState.userId;
-    if (userId == null || userId.isEmpty) {
+    final userId = ref.read(activeUserIdProvider);
+    if (userId == 'usr_default') {
       state = const GuestReadySessionState();
       return;
     }

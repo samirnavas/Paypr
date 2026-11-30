@@ -20,9 +20,14 @@ import 'setup_mode_switcher.dart';
 enum AuthMode { signUp, login }
 
 class PhoneInputScreen extends ConsumerStatefulWidget {
-  const PhoneInputScreen({super.key, this.initialMode = AuthMode.signUp});
+  const PhoneInputScreen({
+    super.key,
+    this.initialMode = AuthMode.signUp,
+    this.convertingGuest = false,
+  });
 
   final AuthMode initialMode;
+  final bool convertingGuest;
 
   @override
   ConsumerState<PhoneInputScreen> createState() => _PhoneInputScreenState();
@@ -33,12 +38,53 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
   late AuthMode _authMode = widget.initialMode;
   bool _obscurePassword = true;
   bool _isBootstrapping = false;
+  bool _didOpenRoot = false;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
   String? _errorMessage;
+
+  void _openRoot({String? loginUserId}) {
+    if (!mounted || _didOpenRoot) return;
+    _didOpenRoot = true;
+    if (loginUserId != null) {
+      unawaited(
+        ref
+            .read(profileSessionProvider.notifier)
+            .loadProfilesForUser(loginUserId, isLogin: true),
+      );
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      createAdaptivePageRoute<void>(builder: (_) => const AppRootGate()),
+      (_) => false,
+    );
+  }
+
+  Future<void> _continueAsGuest() async {
+    if (_isBootstrapping) return;
+    setState(() => _isBootstrapping = true);
+    try {
+      await ref.read(guestSessionProvider.notifier).start();
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop();
+      } else {
+        await WidgetsBinding.instance.endOfFrame;
+        _openRoot();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = ref.read(guestSessionProvider)?.accountId != null
+            ? 'Sign in to the account you used to transfer your guest data.'
+            : 'Could not start a guest session. Please try again.';
+        _isBootstrapping = false;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -146,15 +192,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               ref.read(authControllerProvider).userId ??
               ref.read(authRepositoryProvider).currentUserId;
 
-          if (userId != null && mounted) {
-            Navigator.of(context).pushAndRemoveUntil(
-              createAdaptivePageRoute(
-                builder: (context) => const AppRootGate(),
-                transitionType: SharedAxisTransitionType.scaled,
-              ),
-              (route) => false,
-            );
-          }
+          if (userId != null) _openRoot();
         } else if (mounted) {
           final err = ref.read(authControllerProvider).error ?? result.message;
           setState(() => _errorMessage = err ?? 'Failed to create account');
@@ -169,20 +207,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               ref.read(authControllerProvider).userId ??
               ref.read(authRepositoryProvider).currentUserId;
 
-          if (userId != null && mounted) {
-            unawaited(
-              ref
-                  .read(profileSessionProvider.notifier)
-                  .loadProfilesForUser(userId, isLogin: true),
-            );
-            Navigator.of(context).pushAndRemoveUntil(
-              createAdaptivePageRoute(
-                builder: (context) => const AppRootGate(),
-                transitionType: SharedAxisTransitionType.scaled,
-              ),
-              (route) => false,
-            );
-          }
+          if (userId != null) _openRoot(loginUserId: userId);
         } else if (!success && mounted) {
           final err = ref.read(authControllerProvider).error;
           setState(() => _errorMessage = err ?? 'Sign in failed');
@@ -345,18 +370,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               next.isAuthenticated);
 
       if (justAuthenticated && mounted) {
-        final userId = next.userId;
-        if (userId != null) {
-          unawaited(
-            ref
-                .read(profileSessionProvider.notifier)
-                .loadProfilesForUser(userId, isLogin: true),
-          );
-        }
-        Navigator.of(context).pushAndRemoveUntil(
-          createAdaptivePageRoute<void>(builder: (_) => const AppRootGate()),
-          (_) => false,
-        );
+        _openRoot(loginUserId: next.userId);
       }
     });
     final authState = ref.watch(authControllerProvider);
@@ -407,7 +421,9 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Secure Cloud Accounting & Sync',
+                              widget.convertingGuest
+                                  ? 'Back up your workspaces and keep your data in sync across devices.'
+                                  : 'Secure Cloud Accounting & Sync',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
@@ -443,13 +459,11 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                           padding: const EdgeInsets.only(top: 20),
                           child: Column(
                             children: [
-                              if (!pending && _authMode == AuthMode.signUp)
+                              if (!widget.convertingGuest &&
+                                  !pending &&
+                                  _authMode == AuthMode.signUp)
                                 TextButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () => _showAvailability(
-                                          'Guest access is Coming Soon.',
-                                        ),
+                                  onPressed: busy ? null : _continueAsGuest,
                                   child: const Text(
                                     'Continue as guest for offline access',
                                     textAlign: TextAlign.center,

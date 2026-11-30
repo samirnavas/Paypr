@@ -74,10 +74,14 @@ async function verifyCutoverTransaction(database, sources) {
     drop table public.user_profiles restrict;
   `);
   for (const source of sources) {
-    if (!/^begin;\s/i.test(source) || !/\ncommit;\s*$/i.test(source)) {
-      throw new Error('Expected outer transaction delimiters in the migration.');
+    const hasBegin = /^begin;\s/i.test(source);
+    const hasCommit = /\ncommit;\s*$/i.test(source);
+    if (hasBegin !== hasCommit) {
+      throw new Error('Unmatched outer transaction delimiter in the migration.');
     }
-    await database.exec(source.replace(/^begin;\s/i, '').replace(/\ncommit;\s*$/i, ''));
+    await database.exec(hasBegin
+      ? source.replace(/^begin;\s/i, '').replace(/\ncommit;\s*$/i, '')
+      : source);
   }
   const normalized = await database.query('select id from public.users');
   if (normalized.rows.length !== 1 || normalized.rows[0].id !== userId) {

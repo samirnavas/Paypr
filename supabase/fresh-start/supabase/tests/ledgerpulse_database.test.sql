@@ -52,7 +52,8 @@ begin
     'fields',jsonb_build_object('name','Other Cash','wallet_type','cash')));
   request := jsonb_build_object('table','expense_transactions','id','40000000-0000-4000-8000-000000000001',
     'expected_revision',0,'fields',jsonb_build_object('transaction_type','expense','wallet_id',wallet,
-    'amount_minor','9007199254740993','occurred_at','2026-01-01T00:00:00Z'));
+    'amount_minor','9007199254740993','occurred_at','2026-01-01T00:00:00Z',
+    'payee_or_payer','Guest receipt payee','is_cleared',false));
   operation := gen_random_uuid();
   perform public.ledgerpulse_command(expense,operation,'write_entity',request);
   receipt := public.ledgerpulse_command(expense,operation,'write_entity',request);
@@ -61,6 +62,10 @@ begin
   end if;
   if public.ledgerpulse_snapshot(expense)#>>'{tables,expense_transactions,0,amount_minor}' <> '9007199254740993' then
     raise exception 'snapshot minor-unit precision did not round trip';
+  end if;
+  if not exists (select 1 from public.expense_transactions
+      where payee_or_payer = 'Guest receipt payee' and not is_cleared) then
+    raise exception 'guest transaction fields did not round trip';
   end if;
   begin
     perform public.ledgerpulse_command(expense,operation,'write_entity',request || '{"unexpected":true}');
@@ -158,20 +163,25 @@ begin
   perform public.ledgerpulse_command(expense,gen_random_uuid(),'write_entity',jsonb_build_object(
     'table','expense_recurring_rules','id','a0000000-0000-4000-8000-000000000001','expected_revision',0,
     'fields',jsonb_build_object('wallet_id',wallet,'transaction_type','expense','amount_minor','12',
-      'anchor_on','2026-01-01','next_occurrence_on','2026-01-01','interval_unit','day','interval_count',1)));
+      'anchor_on','2026-01-01','next_occurrence_on','2026-01-01','interval_unit','day','interval_count',1,
+      'next_run_at','2026-01-01T15:30:00Z','reference_number','Guest rule')));
   operation := gen_random_uuid();
   request := '{"id":"40000000-0000-4000-8000-000000000003",
     "rule_id":"a0000000-0000-4000-8000-000000000001","expected_revision":1,"occurrence_on":"2026-01-01"}';
   receipt := public.ledgerpulse_command(expense,operation,'generate_occurrence',request);
-  if (select next_occurrence_on from public.expense_recurring_rules) <> date '2026-01-02'
+  if not exists (select 1 from public.expense_recurring_rules
+    where next_occurrence_on = date '2026-01-02'
+      and reference_number = 'Guest rule' and next_run_at is null)
     or jsonb_array_length(public.ledgerpulse_pull(expense,(receipt->>'sequence')::bigint-1)#>'{batches,0,changes}') <> 2 then
     raise exception 'recurring occurrence and advancement are not one batch';
   end if;
 
   perform public.ledgerpulse_command(expense,gen_random_uuid(),'write_entity',jsonb_build_object(
     'table','expense_budgets','id',gen_random_uuid(),'expected_revision',0,
-    'fields',jsonb_build_object('period_type','weekly','amount_minor','500','start_on','2026-01-01')));
-  if not exists (select 1 from public.expense_budgets where period_type = 'weekly' and amount_minor = 500) then
+    'fields',jsonb_build_object('period_type','weekly','amount_minor','500','start_on','2026-01-01',
+    'end_on','2026-03-01','alert_threshold_percent',65)));
+  if not exists (select 1 from public.expense_budgets where period_type = 'weekly' and amount_minor = 500
+    and end_on = date '2026-03-01' and alert_threshold_percent = 65) then
     raise exception 'weekly budget was not saved';
   end if;
 

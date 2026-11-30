@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, Variable, OrderingTerm;
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,7 +13,14 @@ import 'package:paypr/core/network/sync_engine.dart'
     show SyncEngine, SyncEngineStatus;
 import 'package:paypr/core/network/workspace_sync_engine.dart';
 import 'package:paypr/data/local/database.dart';
+import 'package:paypr/data/local/guest_workspace_transfer.dart';
 import 'package:paypr/data/local/outbox_helper.dart';
+import 'package:paypr/data/mock/mock_auth_repository.dart';
+import 'package:paypr/presentation/providers/auth_providers.dart';
+import 'package:paypr/presentation/providers/database_providers.dart';
+import 'package:paypr/presentation/providers/guest_transfer_provider.dart';
+import 'package:paypr/presentation/providers/profile_session_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException, SupabaseClient;
 import 'package:uuid/uuid.dart';
@@ -26,6 +35,404 @@ const recordId = '30000000-0000-4000-8000-000000000001';
 const uuid = Uuid();
 
 void main() {
+  test('signing in to an existing account starts and completes the guest transfer', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final account = AppDatabase(NativeDatabase.memory(), actor);
+    addTearDown(account.close);
+    final server = _Server();
+    final normalized = WorkspaceSyncEngine(
+      db: account, gateway: _Gateway(server), replica: DriftWorkspaceReplica(account),
+    );
+    final engine = SyncEngine(
+      db: account, activeUserId: actor, gateway: FakeGateway(), workspaceSync: normalized,
+    );
+    addTearDown(engine.dispose);
+    late AppDatabase guestDb;
+    final container = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      authRepositoryProvider.overrideWithValue(
+        MockAuthRepository(isAuthenticated: false, userId: actor),
+      ),
+      appDatabaseProvider.overrideWithValue(account),
+      syncEngineProvider.overrideWithValue(engine),
+      guestTransferSourceProvider.overrideWithValue((_) => guestDb),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(guestSessionProvider.notifier).start();
+    final guest = container.read(guestSessionProvider)!.id;
+    guestDb = AppDatabase(NativeDatabase.memory(), guest);
+    await guestDb.into(guestDb.profiles).insert(ProfilesCompanion.insert(
+      id: workspace, name: 'Guest workspace', ownerId: Value(guest),
+    ));
+    await account.into(account.profiles).insert(ProfilesCompanion.insert(
+      id: otherWorkspace, name: 'Existing workspace', ownerId: const Value(actor),
+    ));
+    expect(server.workspaces, isEmpty);
+    final completed = Completer<void>();
+    container.listen(guestTransferProvider, (_, next) {
+      if (next != null && next.total > 0 && next.completed == next.total &&
+          !next.failed && !completed.isCompleted) {
+        completed.complete();
+      }
+    });
+    expect(await container.read(authControllerProvider.notifier)
+        .signInWithEmailAndPassword(email: 'existing@example.test', password: 'password'), isTrue);
+    await container.read(profileSessionProvider.notifier).loadProfilesForUser(actor, isLogin: true);
+    await completed.future.timeout(const Duration(seconds: 5));
+    expect(container.read(guestSessionProvider), isNull);
+    expect(server.workspaces[workspace], containsPair('owner_user_id', actor));
+    expect((await account.select(account.profiles).get()).map((row) => row.name),
+        unorderedEquals(['Guest workspace', 'Existing workspace']));
+  });
+
+  for (final interrupted in [false, true]) {
+    test(
+      'guest conversion preserves an existing account and retries safely ($interrupted)',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'paypr_guest_transfer_',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final source = AppDatabase(NativeDatabase.memory(), otherActor);
+        addTearDown(source.close);
+        final destinationFile = File('${directory.path}/account.sqlite');
+        var destination = AppDatabase(NativeDatabase(destinationFile), actor);
+        addTearDown(() => destination.close());
+        final server = _Server();
+        final gateway = _Gateway(server);
+        WorkspaceSyncEngine engine() => WorkspaceSyncEngine(
+          db: destination,
+          gateway: gateway,
+          replica: DriftWorkspaceReplica(destination),
+        );
+        var sync = engine();
+        final walletId = uuid.v4();
+        final transferWallet = uuid.v4();
+        final category = uuid.v4();
+        final categoryChild = uuid.v4();
+        final transaction = uuid.v4();
+        final budget = uuid.v4();
+        final recurrence = uuid.v4();
+        const receiptSource = 'data:image/jpeg;base64,YQ==';
+        final occurred = DateTime(2026, 11, 22, 15, 30);
+        final nextRun = DateTime(2026, 12, 22, 15, 30);
+
+        await destination
+            .into(destination.userProfiles)
+            .insert(
+              UserProfilesCompanion.insert(
+                id: actor,
+                name: 'Existing account',
+                phoneNumber: '01234',
+                email: 'existing@example.test',
+              ),
+            );
+        await destination
+            .into(destination.profiles)
+            .insert(
+              ProfilesCompanion.insert(
+                id: otherWorkspace,
+                name: 'Personal',
+                ownerId: const Value(actor),
+              ),
+            );
+        await destination
+            .into(destination.expenseWallets)
+            .insert(
+              ExpenseWalletsCompanion.insert(
+                id: uuid.v4(),
+                profileId: otherWorkspace,
+                name: 'Existing cash',
+                currentBalanceInCents: const Value(700),
+              ),
+            );
+        server.submit(otherWorkspace, uuid.v4(), 'create_workspace', {
+          'name': 'Personal',
+          'workspace_type': 'expense',
+          'currency_code': 'INR',
+        });
+        await source
+            .into(source.userProfiles)
+            .insert(
+              UserProfilesCompanion.insert(
+                id: otherActor,
+                name: 'Guest',
+                phoneNumber: '',
+                email: '',
+              ),
+            );
+        await source
+            .into(source.profiles)
+            .insert(
+              ProfilesCompanion.insert(
+                id: workspace,
+                name: 'Personal',
+                ownerId: const Value(otherActor),
+              ),
+            );
+        await source
+            .into(source.expenseWallets)
+            .insert(
+              ExpenseWalletsCompanion.insert(
+                id: walletId,
+                profileId: workspace,
+                name: 'Guest cash',
+                startingBalanceInCents: const Value(2500),
+                currentBalanceInCents: const Value(1975),
+                isArchived: const Value(true),
+              ),
+            );
+        await source
+            .into(source.expenseWallets)
+            .insert(
+              ExpenseWalletsCompanion.insert(
+                id: transferWallet,
+                profileId: workspace,
+                name: 'Savings',
+                currentBalanceInCents: const Value(100),
+              ),
+            );
+        await source
+            .into(source.expenseCategories)
+            .insert(
+              ExpenseCategoriesCompanion.insert(
+                id: category,
+                profileId: workspace,
+                name: 'Food',
+              ),
+            );
+        await source
+            .into(source.expenseCategories)
+            .insert(
+              ExpenseCategoriesCompanion.insert(
+                id: categoryChild,
+                profileId: workspace,
+                name: 'Lunch',
+                parentCategoryId: Value(category),
+                archivedAt: Value(occurred),
+              ),
+            );
+        await source
+            .into(source.expenseTransactions)
+            .insert(
+              ExpenseTransactionsCompanion.insert(
+                id: transaction,
+                profileId: workspace,
+                transactionType: 'expense',
+                amountInCents: 425,
+                walletId: walletId,
+                categoryId: Value(categoryChild),
+                transactionDate: occurred,
+                isCleared: const Value(false),
+                payeeOrPayer: const Value('Cafe'),
+              receiptPhotoUrl: const Value(receiptSource),
+              ),
+            );
+        await source
+            .into(source.expenseTransactions)
+            .insert(
+              ExpenseTransactionsCompanion.insert(
+              id: 'tx_widget_guest_transfer',
+                profileId: workspace,
+                transactionType: 'transfer',
+                amountInCents: 100,
+                walletId: walletId,
+                toWalletId: Value(transferWallet),
+                transactionDate: occurred,
+              ),
+            );
+        await source
+            .into(source.expenseBudgets)
+            .insert(
+              ExpenseBudgetsCompanion.insert(
+                id: budget,
+                profileId: workspace,
+                categoryId: Value(categoryChild),
+                periodType: const Value('weekly'),
+                amountInCents: 900,
+                startDate: DateTime(2026, 11, 22),
+                endDate: Value(DateTime(2026, 12, 22)),
+                alertThresholdPercent: const Value(65),
+              ),
+            );
+        await source
+            .into(source.expenseRecurringRules)
+            .insert(
+              ExpenseRecurringRulesCompanion.insert(
+                id: recurrence,
+                profileId: workspace,
+                templateJson: jsonEncode({
+                  'type': 'expense',
+                  'amountInCents': 425,
+                  'walletAccountId': walletId,
+                  'categoryAccountId': categoryChild,
+                }),
+                nextRunDate: nextRun,
+                intervalType: 'monthly',
+              ),
+            );
+        await source
+            .into(source.userPreferences)
+            .insert(
+              UserPreferencesCompanion.insert(
+                key: 'default_expense_wallet',
+                profileId: const Value(workspace),
+                value: walletId,
+              ),
+            );
+        expect(
+          await GuestWorkspaceTransfer(source, destination, sync).stage(),
+          [workspace],
+        );
+        expect(
+          await destination.select(destination.expenseTransactions).get(),
+          hasLength(2),
+        );
+        expect(
+          (await destination.select(destination.userProfiles).getSingle()).name,
+          'Existing account',
+        );
+        sync.selectWorkspace(workspace);
+        if (interrupted) {
+          gateway.afterSubmit = () => gateway.loseNextResponse = true;
+          await expectLater(
+            sync.synchronize(),
+            throwsA(isA<SocketException>()),
+          );
+          expect(server.commits[workspace], hasLength(1));
+          expect(await sync.isReconciled(workspace), isFalse);
+          expect(
+            await source.select(source.expenseTransactions).get(),
+            hasLength(2),
+          );
+          await destination.close();
+          destination = AppDatabase(NativeDatabase(destinationFile), actor);
+          sync = engine();
+          expect(
+            await GuestWorkspaceTransfer(source, destination, sync).stage(),
+            [workspace],
+          );
+          sync.selectWorkspace(workspace);
+        }
+        expect(await sync.synchronize(), WorkspaceSyncOutcome.current);
+        await sync.finishGuestTransfer(workspace, otherActor);
+        final previousCount = server.commits[workspace]!.length;
+        expect(
+          await GuestWorkspaceTransfer(source, destination, sync).stage(),
+          [workspace],
+        );
+        expect(await sync.synchronize(), WorkspaceSyncOutcome.current);
+        expect(server.commits[workspace], hasLength(previousCount));
+        expect(server.commits[otherWorkspace], hasLength(1));
+        expect(
+          await destination.select(destination.profiles).get(),
+          hasLength(2),
+        );
+        final wallets = await destination
+            .select(destination.expenseWallets)
+            .get();
+        expect(
+          wallets
+              .singleWhere((row) => row.id == walletId)
+              .currentBalanceInCents,
+          1975,
+        );
+        expect(
+          wallets.singleWhere((row) => row.id == walletId).isArchived,
+          isTrue,
+        );
+        expect(
+          wallets
+              .singleWhere((row) => row.id == transferWallet)
+              .currentBalanceInCents,
+          100,
+        );
+        expect(
+          wallets
+              .singleWhere((row) => row.profileId == otherWorkspace)
+              .currentBalanceInCents,
+          700,
+        );
+        final savedTransaction =
+            (await destination.select(destination.expenseTransactions).get())
+                .singleWhere((row) => row.id == transaction);
+        expect(savedTransaction.isCleared, isFalse);
+        expect(savedTransaction.payeeOrPayer, 'Cafe');
+        final receiptKey = server.transactions[(workspace, transaction)]![
+          'receipt_object_key'
+        ] as String;
+        expect(receiptKey, startsWith('workspaces/$workspace/'));
+        expect(savedTransaction.receiptPhotoUrl, 'paypr-receipt:$receiptKey');
+        expect(
+          await guestReceiptSourceFor(destination, workspace, receiptKey),
+          receiptSource,
+        );
+        expect(
+          (await destination.select(destination.expenseBudgets).getSingle())
+              .alertThresholdPercent,
+          65,
+        );
+        expect(
+          (await destination
+                  .select(destination.expenseRecurringRules)
+                  .getSingle())
+              .nextRunDate,
+          nextRun,
+        );
+        expect(
+          (await source.select(source.profiles).getSingle()).ownerId,
+          otherActor,
+        );
+      },
+    );
+  }
+
+  test(
+    'a guest transfer collision rolls back all rows and queued commands',
+    () async {
+      final source = AppDatabase(NativeDatabase.memory(), otherActor);
+      final db = AppDatabase(NativeDatabase.memory(), actor);
+      addTearDown(source.close);
+      addTearDown(db.close);
+      for (final id in [workspace, otherWorkspace]) {
+        await source
+            .into(source.profiles)
+            .insert(
+              ProfilesCompanion.insert(
+                id: id,
+                name: 'Guest',
+                ownerId: const Value(otherActor),
+              ),
+            );
+      }
+      await db
+          .into(db.profiles)
+          .insert(
+            ProfilesCompanion.insert(
+              id: otherWorkspace,
+              name: 'Account',
+              ownerId: const Value(actor),
+            ),
+          );
+      final engine = WorkspaceSyncEngine(
+        db: db,
+        gateway: _Gateway(_Server()),
+        replica: DriftWorkspaceReplica(db),
+      );
+      await expectLater(
+        GuestWorkspaceTransfer(source, db, engine).stage(),
+        throwsA(anything),
+      );
+      expect((await db.select(db.profiles).getSingle()).name, 'Account');
+      expect(
+        await db.customSelect('SELECT * FROM workspace_command_outbox').get(),
+        isEmpty,
+      );
+      expect(await source.select(source.profiles).get(), hasLength(2));
+    },
+  );
+
   for (final action in ['delete', 'archive', 'restore']) {
     test('a pending category $action survives a newer snapshot', () async {
       final archive = action == 'archive';
@@ -924,7 +1331,7 @@ class _Gateway implements WorkspaceCommandGateway {
     return {
       'protocol': 1,
       'head': '${all.length}',
-      'workspace': {
+      'workspace': server.workspaces[workspace] ?? {
         'id': workspace,
         'owner_user_id': actor,
         'workspace_type': tables.containsKey('ledger_profiles') ? 'ledger' : 'expense',
@@ -972,6 +1379,7 @@ class _Server {
   final commits = <String, List<SyncJson>>{};
   final receipts = <(String, String), (String, String)>{};
   final transactions = <(String, String), SyncJson>{};
+  final workspaces = <String, SyncJson>{};
 
   SyncJson submit(
     String workspace,
@@ -987,9 +1395,27 @@ class _Server {
       }
       return {'sequence': previous.$2, 'replayed': true};
     }
-    final id = data['id'] as String;
     final changes = <SyncJson>[];
-    if (kind == 'write_entity') {
+    if (kind == 'create_workspace') {
+      if (workspaces.containsKey(workspace)) {
+        throw const PostgrestException(
+          message: 'workspace exists',
+          code: '23505',
+        );
+      }
+      workspaces[workspace] = {
+        'id': workspace,
+        'owner_user_id': actor,
+        'workspace_type': data['workspace_type'],
+        'name': data['name'],
+        'currency_code': data['currency_code'],
+        'created_at': '2026-11-22T00:00:00Z',
+        'updated_at': '2026-11-22T00:00:00Z',
+        'revision': '1',
+        'lifecycle_state': 'active',
+      };
+    } else if (kind == 'write_entity') {
+      final id = data['id'] as String;
       final old = transactions[(workspace, id)] ?? {};
       final revision = int.parse(old['revision'] as String? ?? '0');
       if (data['expected_revision'] != revision) {
@@ -1006,6 +1432,7 @@ class _Server {
       transactions[(workspace, id)] = row;
       changes.add(_change(data['table'] as String, id, workspace, row));
     } else {
+      final id = data['id'] as String;
       changes.add(
         _change('ledger_journals', id, workspace, {'source_kind': kind}),
       );

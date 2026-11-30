@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/services/expense_receipt_store.dart';
 import '../../../core/theme/adaptive_theme.dart';
 
 /// Shows an adaptive attachment picker bottom sheet / action sheet.
@@ -9,6 +10,7 @@ Future<void> showEntryAttachmentPicker({
   required BuildContext context,
   required String? currentReceiptUrl,
   required ValueChanged<String?> onReceiptChanged,
+  bool persistExpensePhoto = false,
 }) async {
   HapticFeedback.lightImpact();
   final isIos = AdaptiveThemeHelper.isIos(context);
@@ -24,8 +26,11 @@ Future<void> showEntryAttachmentPicker({
         imageQuality: 85,
       );
       if (photo != null) {
-        onReceiptChanged(photo.path);
+        final path = persistExpensePhoto
+            ? await persistExpenseReceipt(photo)
+            : photo.path;
         if (context.mounted) {
+          onReceiptChanged(path);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Receipt attached successfully!'),

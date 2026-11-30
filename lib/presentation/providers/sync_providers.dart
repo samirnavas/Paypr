@@ -7,6 +7,7 @@ import '../../core/network/sync_engine.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/sync_model.dart';
 import '../expense/quick_add_transaction_sheet.dart';
+import 'auth_providers.dart';
 import 'company_providers.dart';
 import 'ledger_providers.dart';
 import 'profile_provider.dart';
@@ -17,6 +18,7 @@ final syncStatusStreamProvider = StreamProvider<SyncStatus>((ref) {
 });
 
 final pendingSyncCountProvider = StreamProvider.autoDispose<int>((ref) {
+  if (ref.watch(isGuestSessionProvider)) return Stream.value(0);
   final engine = ref.watch(syncEngineProvider);
   final companyId = ref.watch(activeCompanyProvider.select((company) => company.id));
   return engine.watchPendingCount(companyId: companyId);
@@ -40,6 +42,9 @@ class SyncNotifier extends Notifier<SyncStatus> {
   String? get syncUserId => _syncUserId;
 
   Future<SyncResult> triggerSync({bool isAutoSync = false}) async {
+    if (ref.read(isGuestSessionProvider)) {
+      return SyncResult(status: SyncEngineStatus.idle);
+    }
     if (_isSyncing) {
       return SyncResult(
         status: SyncEngineStatus.syncing,
@@ -112,6 +117,7 @@ class SyncNotifier extends Notifier<SyncStatus> {
   /// Automatically triggers background synchronization each time the app opens
   /// (cold start, app resume from background, or active company change).
   Future<void> autoSyncOnAppOpen() async {
+    if (ref.read(isGuestSessionProvider)) return;
     final company = ref.read(activeCompanyProvider);
     final userId = ref.read(activeUserIdProvider);
     final isLoaded = ref.read(userCompaniesProvider).any((item) => item.id == company.id);

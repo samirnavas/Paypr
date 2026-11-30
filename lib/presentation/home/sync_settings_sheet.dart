@@ -6,6 +6,7 @@ import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
+import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/sync_providers.dart';
 import '../widgets/adaptive_sync_indicator.dart';
@@ -28,6 +29,19 @@ class SyncSettingsSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(isGuestSessionProvider)) {
+      return ListView(
+        controller: scrollController,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        children: [
+          Text('Storage', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          const Text(
+            'Your workspace is stored on this device. Sign in from My Account to back it up and sync across devices.',
+          ),
+        ],
+      );
+    }
     final isIos = AdaptiveThemeHelper.isIos(context);
     final activeCompany = ref.watch(activeCompanyProvider);
     final syncStatus = ref.watch(workspaceSyncStatusProvider);

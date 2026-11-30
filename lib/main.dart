@@ -19,6 +19,7 @@ import 'presentation/auth/app_root_gate.dart';
 import 'presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:home_widget/home_widget.dart';
 import 'presentation/providers/auth_providers.dart';
+import 'presentation/providers/guest_transfer_provider.dart';
 import 'presentation/providers/company_providers.dart';
 import 'presentation/providers/expense_providers.dart';
 import 'presentation/providers/budget_providers.dart';
@@ -105,6 +106,9 @@ class _PayprAppState extends ConsumerState<PayprApp> {
   Future<void> _processRecurringIfDue() async {
     try {
       final company = ref.read(activeCompanyProvider);
+      if (ref.read(guestTransferProvider.notifier).isPendingWorkspace(company.id)) {
+        return;
+      }
       if (company.mode == CompanyMode.expenseTracker &&
           company.isModuleEnabled(AppModule.recurring)) {
         await ref.read(recurringServiceProvider).generateDue(DateTime.now());
@@ -138,6 +142,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       onResume: () async {
         await _refreshWidgetEntries();
         if (!mounted) return;
+        ref.read(guestTransferProvider.notifier).resume();
         ref.read(syncControllerProvider.notifier).autoSyncOnAppOpen();
         if (WidgetsBinding.instance.lifecycleState ==
             AppLifecycleState.resumed) {

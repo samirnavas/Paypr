@@ -297,7 +297,7 @@ internal object WidgetEntry {
                 return
             }
             val state = JSONObject().put("scope", entry.scope)
-                .put("id", "tx_widget_${UUID.randomUUID().toString().replace("-", "")}")
+                .put("id", UUID.randomUUID().toString())
             val saved = JSONObject(defaults(context).getString(entry.scope, "{}").orEmpty())
             state.put("defaults", saved)
             applyDefaults(entry, state, saved.optString("type", "expense"))

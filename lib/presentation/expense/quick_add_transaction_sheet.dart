@@ -336,6 +336,7 @@ class _QuickAddTransactionSheetState
     showEntryAttachmentPicker(
       context: context,
       currentReceiptUrl: _receiptPhotoUrl,
+      persistExpensePhoto: true,
       onReceiptChanged: (newUrl) {
         setState(() => _receiptPhotoUrl = newUrl);
       },

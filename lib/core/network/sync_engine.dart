@@ -293,6 +293,7 @@ class SyncEngine {
   final String? activeUserId;
   final int pageSize;
   final WorkspaceSyncEngine? workspaceSync;
+  final bool localOnly;
 
   final StreamController<SyncEngineStatus> _statusController =
       StreamController<SyncEngineStatus>.broadcast();
@@ -305,7 +306,7 @@ class SyncEngine {
 
   /// Upload committed edits as soon as they appear in the durable outbox.
   void startUploadingEdits() {
-    if (_outboxSubscription != null || _isDisposed) return;
+    if (localOnly || _outboxSubscription != null || _isDisposed) return;
     var previous = <String, String>{};
     _outboxSubscription = db.select(db.syncOutbox).watch().listen((rows) {
       final current = <String, String>{};
@@ -361,7 +362,8 @@ class SyncEngine {
     this.activeUserId,
     this.pageSize = 500,
     this.workspaceSync,
-  }) : gateway =
+    this.localOnly = false,
+  }) : gateway = localOnly ? _NoOpGateway() :
            gateway ??
            fakeRemoteStore ??
            (supabaseClient != null
@@ -476,7 +478,7 @@ class SyncEngine {
   }
 
   bool get isRemoteConfigured {
-    return SupabaseConfig.isConfigured || simulateSyncForTesting;
+    return !localOnly && (SupabaseConfig.isConfigured || simulateSyncForTesting);
   }
 
   static int tableDependencyRank(String table) {
@@ -571,7 +573,7 @@ class SyncEngine {
     String? companyId,
     Duration debounceDelay = Duration.zero,
   }) {
-    if (_isDisposed) return;
+    if (localOnly || _isDisposed) return;
     _pendingUploads.add(companyId ?? 'cmp_default');
     unawaited(_uploadPendingEdits());
   }
@@ -1425,6 +1427,7 @@ class SyncEngine {
   }
 
   Future<bool> _workspaceSyncEnabled(String companyId) async {
+    if (localOnly) return false;
     if (companyId == 'cmp_default') return true;
     final companies = db.companies;
     final row = await (db.selectOnly(companies)

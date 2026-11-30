@@ -14,11 +14,12 @@ class LedgerCreationNotifier extends Notifier<bool> {
 
   @override
   bool build() => kDebugMode &&
+      !ref.watch(isGuestSessionProvider) &&
       (ref.watch(sharedPreferencesProvider)?.getBool(_preference) ??
           defaultLedgerCreationEnabled);
 
   Future<void> setEnabled(bool enabled) async {
-    if (!kDebugMode) return;
+    if (!kDebugMode || ref.read(isGuestSessionProvider)) return;
     state = enabled;
     await ref.read(sharedPreferencesProvider)?.setBool(_preference, enabled);
   }

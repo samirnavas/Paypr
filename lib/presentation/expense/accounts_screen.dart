@@ -32,6 +32,7 @@ import '../auth/phone_input_screen.dart';
 import '../home/company_switcher_sheet.dart';
 import '../home/sync_settings_sheet.dart';
 import '../providers/auth_providers.dart';
+import '../providers/guest_transfer_provider.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
 import '../providers/profile_provider.dart';
@@ -683,6 +684,8 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         ?.profileIcon
         ?.icon;
     final profile = ref.watch(userProfileProvider);
+    final isGuest = ref.watch(isGuestSessionProvider);
+    final transfer = ref.watch(guestTransferProvider);
     final walletsAsync = ref.watch(walletsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
 
@@ -722,6 +725,8 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                         company,
                         profile,
                         profileIcon,
+                        isGuest,
+                        transfer,
                       ),
                       1 => _buildWalletsTab(context, company, walletsAsync),
                       _ => _buildCategoriesTab(
@@ -811,6 +816,8 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     Company company,
     UserProfile profile,
     IconData? profileIcon,
+    bool isGuest,
+    GuestTransferProgress? transfer,
   ) {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
@@ -1006,23 +1013,60 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                 title: 'App & Data',
                 padding: const EdgeInsets.only(bottom: 12),
               ),
-              AdaptiveListRow(
-                leading: Icon(Icons.cloud_sync_outlined, color: primaryColor),
-                title: 'Sync & storage',
-                subtitle: 'Manage cloud sync for this workspace',
-                trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-                onTap: () => SyncSettingsSheet.show(context),
-              ),
-              const Divider(height: 1),
-              AdaptiveListRow(
-                leading: Icon(
-                  Icons.logout_rounded,
-                  color: Theme.of(context).colorScheme.expense,
+              if (isGuest)
+                AdaptiveListRow(
+                  leading: Icon(Icons.cloud_outlined, color: primaryColor),
+                  title: 'Sign in / Create account',
+                  subtitle: 'Back up your workspaces and sync across devices',
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: () => Navigator.of(context).push(
+                    createAdaptivePageRoute(
+                      builder: (_) => const PhoneInputScreen(
+                        initialMode: AuthMode.login,
+                        convertingGuest: true,
+                      ),
+                    ),
+                  ),
                 ),
-                title: 'Sign Out / Switch Phone',
-                subtitle: 'Log out of current account',
-                onTap: () => _confirmSignOut(context),
-              ),
+              if (transfer != null && transfer.total > 0) ...[
+                AdaptiveListRow(
+                  leading: Icon(
+                    Icons.cloud_upload_outlined,
+                    color: primaryColor,
+                  ),
+                  title: transfer.failed
+                      ? 'Guest transfer paused'
+                      : transfer.completed == transfer.total
+                      ? 'Guest transfer complete'
+                      : 'Transferring guest workspaces',
+                  subtitle: transfer.failed
+                      ? 'Your data is saved on this device. Tap to retry.'
+                      : '${transfer.completed} of ${transfer.total} workspaces synced',
+                  onTap: transfer.failed
+                      ? () => ref.read(guestTransferProvider.notifier).resume()
+                      : null,
+                ),
+                const Divider(height: 1),
+              ],
+              if (!isGuest) ...[
+                AdaptiveListRow(
+                  leading: Icon(Icons.cloud_sync_outlined, color: primaryColor),
+                  title: 'Sync & storage',
+                  subtitle: 'Manage cloud sync for this workspace',
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: () => SyncSettingsSheet.show(context),
+                ),
+                const Divider(height: 1),
+                AdaptiveListRow(
+                  leading: Icon(
+                    Icons.logout_rounded,
+                    color: Theme.of(context).colorScheme.expense,
+                  ),
+                  title: 'Sign Out / Switch Phone',
+                  subtitle: 'Log out of current account',
+                  onTap: () => _confirmSignOut(context),
+                ),
+              ],
             ],
           ),
         ),

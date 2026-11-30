@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../data/repositories/supabase_auth_repository.dart';
 import '../../domain/repositories/i_auth_repository.dart';
 import '../../core/services/widget_entry_service.dart';
@@ -11,6 +12,75 @@ import 'database_providers.dart';
 
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) {
   return null;
+});
+
+typedef GuestSession = ({String id, String? accountId});
+
+final guestSessionProvider =
+    NotifierProvider<GuestSessionController, GuestSession?>(
+      GuestSessionController.new,
+    );
+
+class GuestSessionController extends Notifier<GuestSession?> {
+  static const _key = 'paypr_guest_session';
+
+  @override
+  GuestSession? build() {
+    final saved = ref.watch(sharedPreferencesProvider)?.getStringList(_key);
+    if (saved == null ||
+        saved.isEmpty ||
+        !SupabaseAuthRepository.isValidUuid(saved.first)) {
+      return null;
+    }
+    final accountId = saved.elementAtOrNull(1);
+    return (id: saved.first, accountId: accountId);
+  }
+
+  Future<void> start() async {
+    if (state?.accountId != null) {
+      throw StateError(
+        'Sign in to the account you used to transfer your guest data.',
+      );
+    }
+    if (state != null) return;
+    await _save((id: const Uuid().v4(), accountId: null));
+  }
+
+  Future<void> bind(String guestId, String accountId) async {
+    final guest = state;
+    if (guest?.id != guestId ||
+        (guest!.accountId != null && guest.accountId != accountId)) {
+      throw StateError('The guest data is linked to a different account.');
+    }
+    if (guest.accountId == accountId) return;
+    await _save((id: guest.id, accountId: accountId));
+  }
+
+  Future<void> finish(String guestId, String accountId) async {
+    if (state != (id: guestId, accountId: accountId)) return;
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (prefs == null || !await prefs.remove(_key)) {
+      throw StateError('Could not save the completed transfer.');
+    }
+    if (ref.mounted) state = null;
+  }
+
+  Future<void> _save(GuestSession guest) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final account = guest.accountId;
+    if (prefs == null ||
+        !await prefs.setStringList(_key, [guest.id, ?account])) {
+      throw StateError('Could not save the guest session on this device.');
+    }
+    if (ref.mounted) state = guest;
+  }
+}
+
+final isGuestSessionProvider = Provider<bool>((ref) {
+  final guest = ref.watch(guestSessionProvider);
+  return guest != null &&
+      guest.accountId == null &&
+      !ref.watch(authControllerProvider.select((auth) => auth.isAuthenticated));
 });
 
 final authRepositoryProvider = Provider<IAuthRepository>((ref) {

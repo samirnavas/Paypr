@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
+import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
@@ -17,6 +18,7 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isIos = AdaptiveThemeHelper.isIos(context);
+    final guest = ref.watch(isGuestSessionProvider);
     final syncStatus = ref.watch(workspaceSyncStatusProvider);
     final pending = ref.watch(pendingSyncCountProvider);
     final pendingCount = pending.asData?.value ?? 0;
@@ -30,6 +32,7 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
     final needsAttention =
         syncStatus == SyncStatus.error || syncStatus == SyncStatus.partial;
     final statusText = switch ((cloudEnabled, offline, syncStatus)) {
+      _ when guest => 'On this device',
       (false, _, _) => 'Cloud sync off',
       (_, true, _) => 'Offline',
       (_, _, SyncStatus.syncing || SyncStatus.error || SyncStatus.partial) =>
@@ -40,7 +43,7 @@ class AdaptiveSyncIndicator extends ConsumerWidget {
       _ => syncStatus.label,
     };
     final syncing =
-        cloudEnabled && !offline && syncStatus == SyncStatus.syncing;
+        !guest && cloudEnabled && !offline && syncStatus == SyncStatus.syncing;
 
     if (isIos) {
       // iOS: Exclusively use LiquidGlassCard and Cupertino components
