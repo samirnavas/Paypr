@@ -366,6 +366,14 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
       final profileId = existing.profileId ?? updated.id;
       final profile = await (db.select(db.profiles)..where((t) => t.id.equals(profileId))).getSingleOrNull();
       if (profile != null) {
+        final pending = await (db.select(db.syncOutbox)..where((row) =>
+          row.targetTable.equals('profiles') & row.recordId.equals(profileId)))
+          .getSingleOrNull();
+        final pendingPayload = pending == null
+            ? null
+            : jsonDecode(pending.payload) as Map<String, dynamic>;
+        final previousCurrency =
+            pendingPayload?['previous_currency_code'] ?? profile.currencyCode;
         await (db.update(db.profiles)..where((t) => t.id.equals(profileId))).write(
           ProfilesCompanion(name: Value(updated.name), currencyCode: Value(updated.currencyCode),
             updatedAt: Value(updated.updatedAt), syncStatus: const Value(SyncRecordStatus.pending)),
@@ -376,6 +384,8 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
           payload: {
             'id': profileId, 'name': updated.name,
             'profile_type': profile.profileType, 'currency_code': updated.currencyCode,
+            if (profile.profileType == 'expense' && previousCurrency != updated.currencyCode)
+              'previous_currency_code': previousCurrency,
             'owner_id': profile.ownerId, 'is_active': profile.isActive,
             'is_deleted': profile.isDeleted, 'created_at': encodeTime(profile.createdAt),
             'updated_at': encodeTime(updated.updatedAt),

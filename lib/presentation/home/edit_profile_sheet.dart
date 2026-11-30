@@ -7,6 +7,8 @@ import '../../core/widgets/adaptive_controls.dart';
 import '../../core/widgets/adaptive_picker.dart';
 import '../../data/models/company_model.dart';
 import '../providers/company_providers.dart';
+import '../providers/workspace_appearance.dart';
+import '../widgets/workspace_appearance_picker.dart';
 import '../widgets/workspace_details_fields.dart';
 
 Future<void> showEditProfileSheet(BuildContext context, Company profile) async {
@@ -106,6 +108,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   late final WorkspaceDetailsControllers _details;
   late final TextEditingController _phone;
   late final TextEditingController _email;
+  late final String _appearanceUserId;
+  late final WorkspaceAppearance _initialAppearance;
+  late WorkspaceAppearance _appearance;
+  late Company _savedProfile;
   late String _currency;
   bool _saving = false;
   String? _error;
@@ -114,6 +120,12 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   void initState() {
     super.initState();
     final p = widget.profile;
+    _savedProfile = p;
+    _appearanceUserId = ref.read(workspaceAppearanceUserIdProvider);
+    _initialAppearance =
+        ref.read(workspaceAppearanceProvider((_appearanceUserId, p.id))) ??
+        (color: WorkspaceColor.primary, profileIcon: null);
+    _appearance = _initialAppearance;
     _name = TextEditingController(text: p.name);
     _legal = TextEditingController(text: p.legalName);
     _details = WorkspaceDetailsControllers(p);
@@ -137,35 +149,58 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       _saving = true;
       _error = null;
     });
-    final p = widget.profile;
+    final p = _savedProfile;
+    String? optional(TextEditingController controller, String? previous) {
+      final value = controller.text.trim();
+      return value.isEmpty && previous == null ? null : value;
+    }
+
     final updated = p.copyWith(
       name: _name.text.trim(),
       legalName: p.isExpense || _legal.text.trim().isEmpty
           ? _name.text.trim()
           : _legal.text.trim(),
       currencyCode: _currency,
-      address: p.isExpense ? p.address : _details.address.text.trim(),
-      gstin: p.isExpense ? p.gstin : _details.gstin.text.trim().toUpperCase(),
-      bankName: p.isExpense ? p.bankName : _details.bankName.text.trim(),
+      address: p.isExpense ? p.address : optional(_details.address, p.address),
+      gstin: p.isExpense
+          ? p.gstin
+          : optional(_details.gstin, p.gstin)?.toUpperCase(),
+      bankName: p.isExpense
+          ? p.bankName
+          : optional(_details.bankName, p.bankName),
       bankAccountNumber: p.isExpense
           ? p.bankAccountNumber
-          : _details.bankAccountNumber.text.trim(),
+          : optional(_details.bankAccountNumber, p.bankAccountNumber),
       bankIfsc: p.isExpense
           ? p.bankIfsc
-          : _details.bankIfsc.text.trim().toUpperCase(),
-      upiId: p.isExpense ? p.upiId : _details.upiId.text.trim(),
-      phoneNumber: p.isExpense ? p.phoneNumber : _phone.text.trim(),
-      email: p.isExpense ? p.email : _email.text.trim(),
-      updatedAt: DateTime.now(),
+          : optional(_details.bankIfsc, p.bankIfsc)?.toUpperCase(),
+      upiId: p.isExpense ? p.upiId : optional(_details.upiId, p.upiId),
+      phoneNumber: p.isExpense
+          ? p.phoneNumber
+          : optional(_phone, p.phoneNumber),
+      email: p.isExpense ? p.email : optional(_email, p.email),
     );
     try {
-      await ref.read(companyControllerProvider.notifier).updateCompany(updated);
+      final appearanceController = ref.read(
+        workspaceAppearanceControllerProvider.notifier,
+      );
+      if (updated != p) {
+        final changedProfile = updated.copyWith(updatedAt: DateTime.now());
+        await ref
+            .read(companyControllerProvider.notifier)
+            .updateCompany(changedProfile);
+        _savedProfile = changedProfile;
+      }
+      if (_appearance != _initialAppearance) {
+        await appearanceController.save(_appearanceUserId, p.id, _appearance);
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Could not save the workspace. Check the details and try again.';
+          _error =
+              'Could not save the workspace. Check the details and try again.';
         });
       }
     }
@@ -224,6 +259,16 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                   const SizedBox(height: 4),
                   const Text('Workspace type cannot be changed.'),
                   const SizedBox(height: 20),
+                  WorkspaceAppearancePicker(
+                    value: _appearance,
+                    defaultIcon: p.isExpense
+                        ? WorkspaceProfileIcon.wallet
+                        : WorkspaceProfileIcon.business,
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _appearance = value),
+                  ),
+                  const SizedBox(height: 16),
                   _field(
                     'profile_name_field',
                     'Workspace name',

@@ -285,6 +285,37 @@ final class WorkspaceSyncEngine {
     return await _pendingCategoryWrite(db, workspace, category) != null;
   }
 
+  /// Account for earlier commands queued before their revisions arrive locally.
+  Future<int> nextEditRevision(
+    String workspace,
+    int localRevision, {
+    String? walletId,
+  }) async {
+    await _initialize();
+    final row = await db.customSelect(
+      r'''
+      SELECT MAX(COALESCE(json_extract(payload, '$.expected_revision'), 0) + 1)
+        AS queued_revision
+      FROM workspace_command_outbox
+      WHERE workspace_id = ? AND reconciled = 0 AND discarded = 0
+        AND ((? IS NULL AND kind IN
+              ('create_workspace', 'rename_workspace', 'set_workspace_currency', 'workspace_state'))
+          OR (kind = 'write_entity'
+              AND json_extract(payload, '$.table') = 'expense_wallets'
+              AND json_extract(payload, '$.id') = ?))
+      ''',
+      variables: [
+        Variable(workspace),
+        Variable<String>(walletId),
+        Variable<String>(walletId),
+      ],
+    ).getSingle();
+    final queuedRevision = row.readNullable<int>('queued_revision');
+    return queuedRevision != null && queuedRevision > localRevision
+        ? queuedRevision
+        : localRevision;
+  }
+
   Future<bool> retryConflictedCategoryVisibilityChange(String workspace) async {
     return db.transaction(() async {
       final pending = await db.customSelect(

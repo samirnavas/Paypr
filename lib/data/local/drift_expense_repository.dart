@@ -1348,6 +1348,7 @@ class DriftExpenseRepository {
   Future<AccountModel> updateWallet({
     required String id,
     String? name,
+    ExpenseWalletType? walletType,
     int? openingBalanceInCents,
     String? description,
     bool? isActive,
@@ -1363,6 +1364,7 @@ class DriftExpenseRepository {
       final existing = _walletToAccount(row);
       final openingChanged = openingBalanceInCents != null &&
           openingBalanceInCents != row.startingBalanceInCents;
+      final resolvedWalletType = walletType?.dbValue ?? row.walletType;
       final now = DateTime.now();
 
       await (_db.update(_db.expenseWallets)..where((t) => t.id.equals(id))).write(
@@ -1371,6 +1373,7 @@ class DriftExpenseRepository {
               ? Value(openingBalanceInCents)
               : const Value.absent(),
           name: name != null ? Value(name) : const Value.absent(),
+          walletType: Value(resolvedWalletType),
           colorHex: colorHex != null ? Value(colorHex) : const Value.absent(),
           iconName: iconName != null ? Value(iconName) : const Value.absent(),
           isArchived: isActive != null ? Value(!isActive) : const Value.absent(),
@@ -1379,7 +1382,9 @@ class DriftExpenseRepository {
         ),
       );
 
-      if (openingChanged) await recalculateWalletBalances(id);
+      if (openingChanged || resolvedWalletType != row.walletType) {
+        await recalculateWalletBalances(id);
+      }
       final updated = await getWalletById(id);
 
       await _auditService.recordLog(
@@ -1401,8 +1406,14 @@ class DriftExpenseRepository {
           'id': id,
           'profile_id': _currentCompanyId,
           'name': updated.name,
-          if (openingChanged)
-            'starting_balance_in_cents': openingBalanceInCents,
+          'wallet_type': resolvedWalletType,
+          'starting_balance_in_cents': openingBalanceInCents ?? row.startingBalanceInCents,
+          'currency_code': row.currencyCode,
+          'current_balance_in_cents': updated.currentBalanceInCents,
+          'color_hex': colorHex ?? row.colorHex,
+          'icon_name': iconName ?? row.iconName,
+          'is_deleted': row.isDeleted,
+          'created_at': encodeTime(row.createdAt),
           'is_archived': !updated.isActive,
           'updated_at': encodeTime(now),
         },

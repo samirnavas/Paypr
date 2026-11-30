@@ -77,15 +77,47 @@ final workspaceAppearanceProvider = Provider.autoDispose
       );
     });
 
+final workspaceAppearanceUserIdProvider = Provider.autoDispose<String>((ref) {
+  final sessionUserId = ref.watch(
+    profileSessionProvider.select((session) {
+      return switch (session) {
+        ActiveProfileReadySessionState(:final userId) => userId,
+        ProfileSelectionRequiredSessionState(:final userId) => userId,
+        _ => null,
+      };
+    }),
+  );
+  return sessionUserId ?? ref.watch(activeUserIdProvider);
+});
+
 final workspaceAppearanceForProfileProvider = Provider.autoDispose
     .family<WorkspaceAppearance?, String>((ref, workspaceId) {
-      final sessionUserId = ref.watch(profileSessionProvider.select((session) {
-        return switch (session) {
-          ActiveProfileReadySessionState(:final userId) => userId,
-          ProfileSelectionRequiredSessionState(:final userId) => userId,
-          _ => null,
-        };
-      }));
-      final userId = sessionUserId ?? ref.watch<String>(activeUserIdProvider);
+      final userId = ref.watch(workspaceAppearanceUserIdProvider);
       return ref.watch(workspaceAppearanceProvider((userId, workspaceId)));
     });
+
+final workspaceAppearanceControllerProvider =
+    NotifierProvider<WorkspaceAppearanceController, void>(
+      WorkspaceAppearanceController.new,
+    );
+
+class WorkspaceAppearanceController extends Notifier<void> {
+  @override
+  void build() {}
+
+  Future<void> save(
+    String userId,
+    String workspaceId,
+    WorkspaceAppearance appearance,
+  ) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final saved = await prefs?.setStringList(
+      workspaceAppearanceKey(userId, workspaceId),
+      [appearance.color.name, appearance.profileIcon?.name ?? ''],
+    );
+    if (saved != true) throw StateError('Could not save workspace appearance');
+    if (ref.mounted) {
+      ref.invalidate(workspaceAppearanceProvider((userId, workspaceId)));
+    }
+  }
+}

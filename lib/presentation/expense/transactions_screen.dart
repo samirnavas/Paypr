@@ -436,13 +436,13 @@ class _ExpenseTransactionsScreenState
     final isIos = AdaptiveThemeHelper.isIos(context);
     final themeColor = Theme.of(context).colorScheme.primary;
 
-    final hasActiveFilters =
+    final hasFiltersBeyondType =
         (filters.categoryIds != null && filters.categoryIds!.isNotEmpty) ||
         (filters.walletIds != null && filters.walletIds!.isNotEmpty) ||
         filters.startDate != null ||
         filters.endDate != null ||
-        filters.type != null ||
         (filters.textQuery?.trim().isNotEmpty ?? false);
+    final hasActiveFilters = hasFiltersBeyondType || filters.type != null;
 
     final catMap = categoriesAsync.asData?.value != null
         ? <String, AccountModel>{
@@ -609,8 +609,8 @@ class _ExpenseTransactionsScreenState
                   if (transactions.isEmpty) {
                     final currentQuery = filters.textQuery?.trim() ?? '';
                     final showIllustration =
-                        modeStrings.isExpense && !hasActiveFilters;
-                    final history = showIllustration
+                        modeStrings.isExpense && !hasFiltersBeyondType;
+                    final history = showIllustration && !hasActiveFilters
                         ? ref
                               .watch(dashboardTransactionHistoryProvider)
                               .asData

@@ -12,6 +12,7 @@ import '../providers/ledger_creation_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/workspace_appearance.dart';
+import '../widgets/workspace_appearance_picker.dart';
 import '../widgets/workspace_details_fields.dart';
 import 'app_root_gate.dart';
 import 'setup_mode_switcher.dart';
@@ -35,8 +36,10 @@ class _ProfileOnboardingScreenState
     extends ConsumerState<ProfileOnboardingScreen> {
   ProfileType _selectedType = ProfileType.expense;
   String _selectedCurrency = 'INR';
-  WorkspaceColor _workspaceColor = WorkspaceColor.primary;
-  WorkspaceProfileIcon? _profileIcon;
+  WorkspaceAppearance _appearance = (
+    color: WorkspaceColor.primary,
+    profileIcon: null,
+  );
 
   final TextEditingController _nameController = TextEditingController();
   final _legalNameController = TextEditingController();
@@ -130,10 +133,11 @@ class _ProfileOnboardingScreenState
         activeWorkspacePreferenceKey(widget.userId),
         created.id,
       );
-      if (_profileIcon != null || _workspaceColor != WorkspaceColor.primary) {
+      if (_appearance.profileIcon != null ||
+          _appearance.color != WorkspaceColor.primary) {
         await prefs?.setStringList(
           workspaceAppearanceKey(widget.userId, created.id),
-          [_workspaceColor.name, _profileIcon?.name ?? ''],
+          [_appearance.color.name, _appearance.profileIcon?.name ?? ''],
         );
         if (!mounted) return;
         ref.invalidate(
@@ -183,117 +187,6 @@ class _ProfileOnboardingScreenState
     'CAD': r'CAD - Canadian Dollar (C$)',
     'AUD': r'AUD - Australian Dollar (A$)',
   };
-
-  Future<void> _pickProfileIcon() async {
-    final icon = await showDialog<WorkspaceProfileIcon>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Change profile icon'),
-        content: Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (final option in WorkspaceProfileIcon.values)
-              IconButton(
-                tooltip: option.label,
-                isSelected: (_profileIcon ?? _defaultIcon) == option,
-                icon: Icon(option.icon),
-                onPressed: () => Navigator.pop(context, option),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (mounted && icon != null) setState(() => _profileIcon = icon);
-  }
-
-  WorkspaceProfileIcon get _defaultIcon => _selectedType == ProfileType.ledger
-      ? WorkspaceProfileIcon.business
-      : WorkspaceProfileIcon.wallet;
-
-  Widget _personalization(ThemeData theme) {
-    final colors = theme.colorScheme;
-    final (background, foreground) = _workspaceColor.resolve(colors);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Column(
-              children: [
-                IconButton.filledTonal(
-                  tooltip: 'Change profile icon',
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(64),
-                    backgroundColor: background,
-                    foregroundColor: foreground,
-                  ),
-                  onPressed: _isCreating ? null : _pickProfileIcon,
-                  icon: Icon((_profileIcon ?? _defaultIcon).icon, size: 28),
-                ),
-                const SizedBox(height: 4),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 96),
-                  child: Text(
-                    'Change profile icon',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Workspace color', style: theme.textTheme.labelLarge),
-                  Wrap(
-                    children: [
-                      for (final color in WorkspaceColor.values)
-                        Semantics(
-                          selected: _workspaceColor == color,
-                          child: IconButton(
-                            tooltip: '${color.label} workspace color',
-                            onPressed: _isCreating
-                                ? null
-                                : () => setState(() => _workspaceColor = color),
-                            icon: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: color.resolve(colors).$1,
-                                border: Border.all(
-                                  color: _workspaceColor == color
-                                      ? colors.outline
-                                      : colors.outlineVariant,
-                                ),
-                              ),
-                              child: _workspaceColor == color
-                                  ? Icon(
-                                      Icons.check_rounded,
-                                      size: 16,
-                                      color: color.resolve(colors).$2,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -422,7 +315,15 @@ class _ProfileOnboardingScreenState
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _personalization(theme),
+                        WorkspaceAppearancePicker(
+                          value: _appearance,
+                          defaultIcon: isExpense
+                              ? WorkspaceProfileIcon.wallet
+                              : WorkspaceProfileIcon.business,
+                          onChanged: _isCreating
+                              ? null
+                              : (value) => setState(() => _appearance = value),
+                        ),
                         const SizedBox(height: 16),
                         TextField(
                           controller: _nameController,

@@ -250,7 +250,13 @@ begin
       '{"table":"expense_transactions","id":"40000000-0000-4000-8000-000000000001",
         "expected_revision":2,"fields":{"amount_minor":"1","deleted_at":null}}');
     raise exception 'stale device resurrected a tombstone';
-  exception when serialization_failure then null;
+  exception when sqlstate 'PGRST' then
+    if sqlerrm::jsonb is distinct from jsonb_build_object(
+      'code', '40001', 'message', 'entity revision conflict',
+      'details', jsonb_build_object('current_revision', '3')::text
+    ) then
+      raise;
+    end if;
   end;
   if (public.ledgerpulse_snapshot(expense)->>'head') is distinct from (receipt->>'head')
     or not exists (select 1 from public.expense_transactions

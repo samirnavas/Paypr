@@ -11,9 +11,13 @@ import 'package:paypr/data/local/database.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/user_profile_model.dart';
 import 'package:paypr/presentation/home/company_switcher_sheet.dart';
+import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
 import 'package:paypr/presentation/providers/profile_provider.dart';
+import 'package:paypr/presentation/providers/workspace_appearance.dart';
+import 'package:paypr/presentation/widgets/workspace_appearance_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -303,6 +307,7 @@ void main() {
           await tester.tap(find.text('Edit'));
           await tester.pumpAndSettle();
           expect(find.text('Edit Workspace'), findsOneWidget);
+          expect(find.byType(WorkspaceAppearancePicker), findsOneWidget);
           expect(find.byKey(const Key('profile_name_field')), findsOneWidget);
           expect(
             find.byKey(const Key('profile_currency_field')),
@@ -485,9 +490,16 @@ void main() {
         updatedAt: DateTime.now(),
       );
 
+      final appearanceKey = workspaceAppearanceKey('usr_test', cmp1.id);
+      SharedPreferences.setMockInitialValues({
+        appearanceKey: ['secondary', 'bank'],
+      });
+      final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
+          activeUserIdProvider.overrideWithValue('usr_test'),
+          sharedPreferencesProvider.overrideWithValue(prefs),
           userProfileProvider.overrideWith(
             () => _TestUserProfileNotifier(
               UserProfile(
@@ -552,6 +564,48 @@ void main() {
       // Verify Edit Workspace Dialog is displayed
       expect(find.text('Edit Workspace'), findsOneWidget);
       expect(find.text('Save'), findsOneWidget);
+      final picker = find.byType(WorkspaceAppearancePicker);
+      expect(tester.widget<WorkspaceAppearancePicker>(picker).value, (
+        color: WorkspaceColor.secondary,
+        profileIcon: WorkspaceProfileIcon.bank,
+      ));
+
+      await tester.tap(find.byTooltip('Inverse workspace color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList(appearanceKey), ['secondary', 'bank']);
+
+      await tester.tap(moreButtons.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit Workspace'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Change profile icon'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tertiary workspace color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save_profile_button')));
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList(appearanceKey), ['tertiary', 'home']);
+      final avatar = find.ancestor(
+        of: find.byIcon(Icons.home_outlined),
+        matching: find.byType(CircleAvatar),
+      );
+      expect(
+        tester.widget<CircleAvatar>(avatar).backgroundColor,
+        Theme.of(tester.element(avatar)).colorScheme.tertiaryContainer,
+      );
+
+      await tester.tap(moreButtons.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit Workspace'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<WorkspaceAppearancePicker>(picker).value, (
+        color: WorkspaceColor.tertiary,
+        profileIcon: WorkspaceProfileIcon.home,
+      ));
 
       // Change company name
       final nameField = find.widgetWithText(TextField, 'Alpha Traders');

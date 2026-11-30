@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
 import '../../data/local/outbox_helper.dart';
@@ -4726,7 +4727,10 @@ class SyncEngine {
               (row.targetTable == 'companies' ? row.recordId : null);
       if (scope != workspace) continue;
       if (row.targetTable == 'profiles') {
-        final revision = profile.revision;
+        final revision = await normalized.nextEditRevision(
+          workspace,
+          profile.revision,
+        );
         final deleted = payload['is_deleted'] == true;
         if (revision == 0 && deleted) {
           complete = false;
@@ -4735,13 +4739,40 @@ class SyncEngine {
         final kind = revision == 0 ? 'create_workspace'
             : deleted || !payload.containsKey('name') ? 'workspace_state'
             : 'rename_workspace';
-        await _queueConverted(normalized, workspace, row, kind, switch (kind) {
-          'create_workspace' => {
-            'workspace_type': profile.profileType, 'name': profile.name,
-            'currency_code': profile.currencyCode, 'time_zone': 'UTC',
-          },
-          'rename_workspace' => {'name': profile.name, 'expected_revision': revision},
-          _ => {'state': deleted ? 'deleted' : 'active', 'expected_revision': revision},
+        final currency = payload['currency_code'] ?? profile.currencyCode;
+        final name = payload['name'] ?? profile.name;
+        final changeCurrency = kind == 'rename_workspace' &&
+            payload['previous_currency_code'] != null &&
+            payload['previous_currency_code'] != currency;
+        await db.transaction(() async {
+          if (changeCurrency) {
+            await normalized.enqueue(
+              workspace: workspace,
+              operationId: const Uuid().v5(
+                Namespace.url.value,
+                '${row.id}:currency',
+              ),
+              kind: 'set_workspace_currency',
+              data: {'currency_code': currency, 'expected_revision': revision},
+              applyLocal: () async {},
+            );
+          }
+          await _queueConverted(normalized, workspace, row, kind, switch (kind) {
+            'create_workspace' => {
+              'workspace_type': profile.profileType,
+              'name': name,
+              'currency_code': currency,
+              'time_zone': 'UTC',
+            },
+            'rename_workspace' => {
+              'name': name,
+              'expected_revision': changeCurrency ? revision + 1 : revision,
+            },
+            _ => {
+              'state': deleted ? 'deleted' : 'active',
+              'expected_revision': revision,
+            },
+          });
         });
         continue;
       }
@@ -4810,7 +4841,14 @@ class SyncEngine {
         complete = false;
         continue;
       }
-      final revision = existing.read<int>('revision');
+      final localRevision = existing.read<int>('revision');
+      final revision = table == 'expense_wallets'
+          ? await normalized.nextEditRevision(
+              workspace,
+              localRevision,
+              walletId: row.recordId,
+            )
+          : localRevision;
       final fields = <String, dynamic>{
         for (final entry in mappings.entries)
           if (payload.containsKey(entry.key)) entry.value: payload[entry.key],

@@ -425,6 +425,7 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
     final profile = ref.watch(userProfileProvider);
     final activeCompany = ref.watch(activeCompanyProvider);
     final companies = ref.watch(userCompaniesProvider);
+    final colors = Theme.of(context).colorScheme;
 
     return ListView(
       controller: widget.scrollController,
@@ -477,10 +478,11 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
         ),
         const SizedBox(height: 16),
         ...companies.map((company) {
-          final profileIcon = ref
-              .watch(workspaceAppearanceForProfileProvider(company.id))
-              ?.profileIcon
-              ?.icon;
+          final appearance = ref.watch(
+            workspaceAppearanceForProfileProvider(company.id),
+          );
+          final profileIcon = appearance?.profileIcon?.icon;
+          final accent = appearance?.color.resolve(colors);
           final isSelected = company.id == activeCompany.id;
           final profileType = company.isExpense
               ? 'Personal Expense Tracker'
@@ -509,9 +511,11 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? CupertinoTheme.of(context).primaryColor
-                                : CupertinoColors.systemGrey5,
+                            color:
+                                accent?.$1 ??
+                                (isSelected
+                                    ? CupertinoTheme.of(context).primaryColor
+                                    : CupertinoColors.systemGrey5),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
@@ -519,9 +523,11 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
                                 (company.isExpense
                                     ? CupertinoIcons.money_dollar_circle_fill
                                     : CupertinoIcons.building_2_fill),
-                            color: isSelected
-                                ? CupertinoColors.white
-                                : CupertinoColors.systemGrey,
+                            color:
+                                accent?.$2 ??
+                                (isSelected
+                                    ? CupertinoColors.white
+                                    : CupertinoColors.systemGrey),
                             size: 22,
                           ),
                         ),
@@ -590,12 +596,14 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                foregroundColor: isSelected
-                    ? Theme.of(context).colorScheme.onPrimary
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                backgroundColor:
+                    accent?.$1 ??
+                    (isSelected
+                        ? colors.primary
+                        : colors.surfaceContainerHighest),
+                foregroundColor:
+                    accent?.$2 ??
+                    (isSelected ? colors.onPrimary : colors.onSurfaceVariant),
                 child: Icon(
                   profileIcon ??
                       (company.isExpense

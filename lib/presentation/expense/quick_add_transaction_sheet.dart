@@ -936,6 +936,7 @@ class _QuickAddTransactionSheetState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?widget.onboardingHeader,
+          if (widget.onboardingHeader != null) const SizedBox(height: 14),
           if (!_isFirstExpense)
             // Type Switcher (Expense, Income, Transfer)
             TransactionTypeSwitcher(
@@ -1218,7 +1219,7 @@ class _QuickAddTransactionSheetState
             child: AdaptiveButton(
               key: const Key('quick_add_submit_button'),
               isFullWidth: true,
-              height: 52,
+              height: _isFirstExpense ? 50 : 52,
               isLoading: _isSubmitting,
               type: AdaptiveButtonType.primary,
               onPressed: _isSubmitting
@@ -1278,7 +1279,8 @@ class _QuickAddTransactionSheetState
             ),
           ),
         ),
-        if (_isFirstExpense)
+        if (_isFirstExpense) ...[
+          const SizedBox(height: 8),
           SafeArea(
             top: false,
             child: AdaptiveButton(
@@ -1287,6 +1289,7 @@ class _QuickAddTransactionSheetState
               child: const Text('Skip for now'),
             ),
           ),
+        ],
       ];
 
       return LayoutBuilder(
@@ -1295,10 +1298,9 @@ class _QuickAddTransactionSheetState
               constraints.maxHeight < 240 ||
               MediaQuery.textScalerOf(context).scale(16) > 24;
           return Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: _isFirstExpense ? 24 : 16,
-              vertical: 8,
-            ),
+            padding: _isFirstExpense
+                ? const EdgeInsets.all(24)
+                : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1329,7 +1331,9 @@ class _QuickAddTransactionSheetState
       );
     }
 
-    if (_isFirstExpense) return buildForm(context, null);
+    if (_isFirstExpense) {
+      return SafeArea(top: false, child: buildForm(context, null));
+    }
 
     final isClean = _isClean;
     _lastCleanState = isClean;

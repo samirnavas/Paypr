@@ -293,10 +293,31 @@ void main() {
         closeTo((headerBottom + viewportBottom) / 2, 1),
       );
 
-      await tester.tap(find.text('Expenses'));
+      for (final (label, icon) in [
+        ('Expenses', Icons.arrow_upward_rounded),
+        ('Income', Icons.arrow_downward_rounded),
+        ('Transfer', Icons.swap_horiz_rounded),
+      ]) {
+        final chip = find.widgetWithText(FilterChip, label);
+        await tester.ensureVisible(chip);
+        await tester.pumpAndSettle();
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(find.text('Try adjusting your filters.'), findsOneWidget);
+        expect(illustration, findsOneWidget);
+        final selectedChip = tester.widget<FilterChip>(chip);
+        expect(selectedChip.selected, isTrue);
+        expect(selectedChip.avatar, isNull);
+        expect(
+          find.descendant(
+            of: find.byWidget(selectedChip.label),
+            matching: find.byIcon(icon),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.ensureVisible(find.text('All'));
       await tester.pumpAndSettle();
-      expect(find.text('Try adjusting your filters.'), findsOneWidget);
-      expect(illustration, findsNothing);
       await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
       expect(illustration, findsOneWidget);

@@ -92,10 +92,20 @@ class AdaptiveChip extends StatelessWidget {
       );
     }
 
+    final leadingIcon = icon;
     return FilterChip(
-      label: Text(label),
+      // FilterChip paints its checkmark over the avatar slot.
+      label: leadingIcon == null
+          ? Text(label)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                leadingIcon,
+                const SizedBox(width: 6),
+                Flexible(child: Text(label)),
+              ],
+            ),
       selected: isSelected,
-      avatar: icon,
       onSelected: (val) {
         HapticFeedback.lightImpact();
         onSelected?.call(val);

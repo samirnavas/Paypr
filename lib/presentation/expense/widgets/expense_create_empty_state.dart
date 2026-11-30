@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/widgets/illustration_color_mapper.dart';
+
 /// Shows an illustrated setup prompt or a compact empty list message.
 class SliverExpenseCreateEmptyState extends StatelessWidget {
   const SliverExpenseCreateEmptyState({
@@ -44,7 +46,7 @@ class SliverExpenseCreateEmptyState extends StatelessWidget {
                   illustrationAsset,
                   width: 192,
                   height: 144,
-                  colorMapper: _IllustrationColorMapper(colors),
+                  colorMapper: IllustrationColorMapper(colors),
                   excludeFromSemantics: true,
                 ),
                 const SizedBox(height: 16),
@@ -141,36 +143,4 @@ class SliverExpenseCreateEmptyState extends StatelessWidget {
       ),
     );
   }
-}
-
-class _IllustrationColorMapper extends ColorMapper {
-  const _IllustrationColorMapper(this.colors);
-
-  final ColorScheme colors;
-
-  @override
-  Color substitute(
-    String? id,
-    String elementName,
-    String attributeName,
-    Color color,
-  ) => switch (color) {
-    // The source palette reuses ink and paper colors for the solid badges.
-    const Color(0xff805039) =>
-      attributeName == 'stroke' ? colors.onSecondaryContainer : colors.primary,
-    const Color(0xfffff5ef) =>
-      attributeName == 'stroke'
-          ? colors.onPrimary
-          : colors.surfaceContainerLowest,
-    const Color(0xfffbd8c9) => colors.secondaryContainer,
-    const Color(0xffe9c4b4) => colors.primaryContainer,
-    _ => color,
-  };
-
-  @override
-  bool operator ==(Object other) =>
-      other is _IllustrationColorMapper && other.colors == colors;
-
-  @override
-  int get hashCode => colors.hashCode;
 }
