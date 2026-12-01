@@ -20,7 +20,6 @@ import 'package:paypr/presentation/home/party_list_tab.dart';
 import 'package:paypr/presentation/ledger/party_ledger_screen.dart';
 import 'package:paypr/presentation/providers/ledger_providers.dart';
 import 'package:real_liquid_glass/real_liquid_glass.dart';
-import 'package:shimmer/shimmer.dart';
 
 import 'package:paypr/core/theme/ios_theme.dart';
 
@@ -291,7 +290,7 @@ void main() {
   });
 
   group('SkeletonLoader Tests', () {
-    testWidgets('SkeletonListTile renders with Shimmer effect', (
+    testWidgets('SkeletonListTile renders M3 placeholder containers', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -299,10 +298,16 @@ void main() {
       );
 
       expect(find.byType(SkeletonListTile), findsOneWidget);
-      expect(find.byType(Shimmer), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SkeletonListTile),
+          matching: find.byType(Container),
+        ),
+        findsWidgets,
+      );
     });
 
-    testWidgets('SkeletonLedgerTile renders with Shimmer effect', (
+    testWidgets('SkeletonLedgerTile renders M3 placeholder containers', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -310,7 +315,13 @@ void main() {
       );
 
       expect(find.byType(SkeletonLedgerTile), findsOneWidget);
-      expect(find.byType(Shimmer), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SkeletonLedgerTile),
+          matching: find.byType(Container),
+        ),
+        findsWidgets,
+      );
     });
   });
 
@@ -415,7 +426,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Save'), findsOneWidget);
-        expect(find.byType(AnimatedScale), findsOneWidget);
+        expect(find.byType(FilledButton), findsOneWidget);
 
         await tester.tap(find.text('Save'));
         expect(clicked, isTrue);

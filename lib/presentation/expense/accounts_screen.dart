@@ -244,7 +244,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         final repo = ref.read(expenseRepositoryProvider);
         await repo.createWallet(
           name: name,
-          type: walletType.accountType,
+          type: walletType.isLiability
+              ? AccountType.liability
+              : AccountType.asset,
           walletType: walletType.toDbValue(),
           openingBalanceInCents: cents,
         );

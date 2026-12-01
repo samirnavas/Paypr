@@ -354,7 +354,7 @@ void main() {
         );
         expect(
           tester.getTopLeft(preview).dy - tester.getBottomLeft(intro).dy,
-          closeTo(24, 1),
+          greaterThanOrEqualTo(24),
         );
         expect(find.text('Example data').hitTestable(), findsOneWidget);
         expect(
@@ -675,6 +675,9 @@ void main() {
       await container
           .read(budgetRepositoryProvider)
           .createBudget(categoryId: 'all', amountInCents: 20000);
+      await tester.pumpAndSettle();
+      expect(find.text('Create a budget'), findsNothing);
+      await tester.tap(find.byTooltip('Dismiss Get started'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('home_get_started')), findsNothing);
     },

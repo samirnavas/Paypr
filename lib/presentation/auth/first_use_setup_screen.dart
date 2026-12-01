@@ -348,7 +348,9 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
       if (wallet == null) {
         await repo.createWallet(
           name: name,
-          type: _walletType.accountType,
+          type: _walletType.isLiability
+              ? AccountType.liability
+              : AccountType.asset,
           walletType: _walletType.toDbValue(),
           openingBalanceInCents: balance,
           customId: _setupRecordId(workspace.id, 'wallet'),

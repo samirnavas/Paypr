@@ -1,11 +1,12 @@
-﻿# Paypr
+# Paypr
 
-Paypr is an offline-first Flutter app with two profile types. Switch profiles from the top bar or drawer. Profile type is fixed at creation.
+Paypr is an offline-first Flutter personal finance and accounting app. Profile type is fixed at creation.
 
-- **Business ledger** has Home, Parties, Transactions, and Reports. Record customer and supplier credit, payments, opening balances, corrections, and voids. Archive settled parties and view or restore them from the Parties tab. Reports include outstanding balances, the transaction register, statements, and posted cash or bank movements. Statements can be shared as PDF or CSV. Party CSV import previews pasted rows, checks active and archived party names, and commits each valid batch atomically.
-- **Expense tracker** provides wallets, expense and income transactions, transfers, categories, budgets, recurring rules, and reports.
+- **Expense tracker** provides wallets, expense and income transactions, transfers, categories, budgets, recurring rules, receipt attachments, and reports.
+- **Guest mode & account migration**: Users can start offline as a guest without an account and later sign in to migrate their guest workspaces, transactions, wallets, budgets, recurring rules, and local receipt attachments into their authenticated account in a single local transaction with cross-account isolation and retryable sync.
+- **Business ledger (Coming Soon)**: Ledger profile creation is gated behind Coming Soon in release builds (`kDebugMode` only during development). Legacy ledger accounting code and tables preserve compatibility for existing/development data. ERP screens, modes, and licensing are outside the release scope.
 
-Ledger entries default to the existing credit or payment classification for each direction. Choose **Payment or refund** for cash or bank settlement, or **Credit or adjustment** for a non-cash change to a party balance. Drift stores records locally. The sync outbox sends profile-scoped changes to Supabase. Ledger postings use integer minor units, internal double-entry journals, and an audit trail. Legacy accounting code and tables preserve historical compatibility. ERP screens, modes, and licensing are outside the release scope.
+Drift stores records locally. The sync outbox and workspace command engine synchronize profile-scoped changes to Supabase. Ledger postings use integer minor units, internal double-entry journals, and an audit trail.
 
 ## Local checks
 
@@ -15,7 +16,9 @@ flutter analyze
 flutter test
 ```
 
-Flutter tests use local Drift or simulated remotes for most workflows. Verify live authentication delivery, authenticated Supabase policy enforcement, native receipt and share behavior, and device layouts in staging before release. Receipt references currently point to device files. Receipt images are not synchronized.
+Flutter tests use local Drift or simulated remotes for most workflows. Verify live authentication delivery, authenticated Supabase policy enforcement, native receipt and share behavior, and device layouts in staging before release.
+
+- **Receipt synchronization**: Offline and guest receipts are saved locally in app documents. When signed in and synced, receipts are uploaded to the private `ledgerpulse-private` Supabase Storage bucket (`workspaces/<workspace_id>/<receipt_id>`) and cached locally. Guest/offline receipts remain device-local until the user signs in and completes sync.
 
 The GitHub Actions workflow runs Flutter analysis, selected financial and sync tests, and unsigned Android and iOS release builds. Store distribution still requires platform signing.
 
@@ -25,9 +28,15 @@ See the [Paypr identity rollout](docs/paypr-identity.md) for package IDs, signin
 
 Use an ignored `android/key.properties` file with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` to sign a production build. Resolve relative keystore paths from the Android project directory. Keep the signing file and private key outside version control. A checkout without that file can compile an unsigned release artifact.
 
+Configure hosted legal URLs at build time when building for store distribution:
+
 ```sh
-flutter build apk --release --split-per-abi
-flutter build appbundle --release
+flutter build apk --release --split-per-abi \
+  --dart-define=PRIVACY_POLICY_URL=https://... \
+  --dart-define=TERMS_OF_SERVICE_URL=https://...
+flutter build appbundle --release \
+  --dart-define=PRIVACY_POLICY_URL=https://... \
+  --dart-define=TERMS_OF_SERVICE_URL=https://...
 ```
 
 APKs are written to `build/app/outputs/flutter-apk/`. Verify the signing certificate on the distribution artifact. Build and sign the iOS release on macOS with Xcode and the intended provisioning profile.

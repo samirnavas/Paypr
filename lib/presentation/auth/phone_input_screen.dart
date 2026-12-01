@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/config/app_links.dart';
 import '../../core/constants/strings.dart';
 import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -470,12 +474,11 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                                   ),
                                 ),
                               const SizedBox(height: 8),
-                              Text(
-                                'By continuing, you agree to the Terms of Service & Privacy Policy',
-                                textAlign: TextAlign.center,
+                              _LegalNoticeText(
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
+                                linkColor: colors.primary,
                               ),
                             ],
                           ),
@@ -783,4 +786,69 @@ class _GoogleGLogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _LegalNoticeText extends StatefulWidget {
+  const _LegalNoticeText({required this.style, required this.linkColor});
+
+  final TextStyle? style;
+  final Color linkColor;
+
+  @override
+  State<_LegalNoticeText> createState() => _LegalNoticeTextState();
+}
+
+class _LegalNoticeTextState extends State<_LegalNoticeText> {
+  TapGestureRecognizer? _termsRecognizer;
+  TapGestureRecognizer? _privacyRecognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    final terms = AppLinks.termsOfServiceUri;
+    if (terms != null) {
+      _termsRecognizer = TapGestureRecognizer()
+        ..onTap = () => launchUrl(terms, mode: LaunchMode.externalApplication);
+    }
+    final privacy = AppLinks.privacyPolicyUri;
+    if (privacy != null) {
+      _privacyRecognizer = TapGestureRecognizer()
+        ..onTap = () => launchUrl(privacy, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  void dispose() {
+    _termsRecognizer?.dispose();
+    _privacyRecognizer?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final linkStyle = widget.style?.copyWith(
+      color: widget.linkColor,
+      decoration: TextDecoration.underline,
+    );
+    return Text.rich(
+      TextSpan(
+        style: widget.style,
+        children: [
+          const TextSpan(text: 'By continuing, you agree to the '),
+          TextSpan(
+            text: 'Terms of Service',
+            style: _termsRecognizer == null ? null : linkStyle,
+            recognizer: _termsRecognizer,
+          ),
+          const TextSpan(text: ' & '),
+          TextSpan(
+            text: 'Privacy Policy',
+            style: _privacyRecognizer == null ? null : linkStyle,
+            recognizer: _privacyRecognizer,
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+    );
+  }
 }

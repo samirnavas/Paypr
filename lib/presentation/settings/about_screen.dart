@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config/app_links.dart';
 import '../../core/constants/strings.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
@@ -68,21 +70,81 @@ class _AboutScreenState extends State<AboutScreen> {
                 clipBehavior: Clip.antiAlias,
                 child: Material(
                   type: MaterialType.transparency,
-                  child: ListTile(
-                    title: const Text('Open-source licenses'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      final version = await _version;
-                      if (!context.mounted) return;
-                      Navigator.of(context).push(
-                        createAdaptivePageRoute(
-                          builder: (_) => LicensePage(
-                            applicationName: AppStrings.appName,
-                            applicationVersion: version,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (AppLinks.websiteUri != null) ...[
+                        ListTile(
+                          title: const Text('Website'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => launchUrl(
+                            AppLinks.websiteUri!,
+                            mode: LaunchMode.externalApplication,
                           ),
                         ),
-                      );
-                    },
+                        const Divider(height: 1),
+                      ],
+                      if (AppLinks.supportUri != null) ...[
+                        ListTile(
+                          title: const Text('Support'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => launchUrl(
+                            AppLinks.supportUri!,
+                            mode: LaunchMode.externalApplication,
+                          ),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      if (AppLinks.privacyPolicyUri != null) ...[
+                        ListTile(
+                          title: const Text('Privacy Policy'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => launchUrl(
+                            AppLinks.privacyPolicyUri!,
+                            mode: LaunchMode.externalApplication,
+                          ),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      if (AppLinks.termsOfServiceUri != null) ...[
+                        ListTile(
+                          title: const Text('Terms of Service'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => launchUrl(
+                            AppLinks.termsOfServiceUri!,
+                            mode: LaunchMode.externalApplication,
+                          ),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      if (AppLinks.accountDeletionUri != null) ...[
+                        ListTile(
+                          title: const Text('Account deletion guide'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => launchUrl(
+                            AppLinks.accountDeletionUri!,
+                            mode: LaunchMode.externalApplication,
+                          ),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      ListTile(
+                        title: const Text('Open-source licenses'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () async {
+                          final version = await _version;
+                          if (!context.mounted) return;
+                          Navigator.of(context).push(
+                            createAdaptivePageRoute(
+                              builder: (_) => LicensePage(
+                                applicationName: AppStrings.appName,
+                                applicationVersion: version,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
               ),

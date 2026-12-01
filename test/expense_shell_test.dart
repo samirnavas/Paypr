@@ -565,7 +565,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Help'),
+          find.text('Help & support'),
           240,
           scrollable: settingsList,
         );
@@ -573,7 +573,7 @@ void main() {
         expect(find.text('Load sample data'), findsNothing);
         expect(find.text('DEVELOPER & DEBUG'), findsNothing);
 
-        await tester.tap(find.text('Help'));
+        await tester.tap(find.text('Help & support'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('How do I add or find a transaction?'));
         await tester.pumpAndSettle();
@@ -589,6 +589,8 @@ void main() {
         await tester.tap(find.text('About'));
         await tester.pumpAndSettle();
         expect(find.text('Version 2.4.1 (27)'), findsOneWidget);
+        await tester.ensureVisible(find.text('Open-source licenses'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Open-source licenses'));
         await tester.pumpAndSettle();
         expect(find.byType(LicensePage), findsOneWidget);

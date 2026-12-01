@@ -106,3 +106,36 @@ Future<void> _cacheReceipt(String account, String key, Uint8List bytes) async {
   await temporary.writeAsBytes(bytes, flush: true);
   await temporary.rename(file.path);
 }
+
+/// Removes all private receipt objects under `workspaces/<workspaceId>/` for
+/// workspaces owned by [account] before account erasure.
+Future<void> purgeOwnedWorkspaceReceipts(
+  SupabaseClient client,
+  String account,
+  Iterable<String> workspaceIds,
+) async {
+  if (client.auth.currentUser?.id != account) {
+    throw StateError('The account changed.');
+  }
+  final bucket = client.storage.from(_bucket);
+  for (final workspaceId in workspaceIds) {
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(workspaceId)) continue;
+    final prefix = 'workspaces/$workspaceId';
+    while (true) {
+      if (client.auth.currentUser?.id != account) {
+        throw StateError('The account changed.');
+      }
+      final objects = await bucket
+          .list(path: prefix, searchOptions: const SearchOptions(limit: 100))
+          .timeout(const Duration(seconds: 20));
+      if (objects.isEmpty) break;
+      final paths = objects
+          .where((item) => item.name.isNotEmpty)
+          .map((item) => '$prefix/${item.name}')
+          .toList();
+      if (paths.isEmpty) break;
+      await bucket.remove(paths).timeout(const Duration(seconds: 20));
+      if (objects.length < 100) break;
+    }
+  }
+}

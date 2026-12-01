@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paypr/core/widgets/paypr_logo.dart';
 import 'package:paypr/domain/models/workspace_profile_header.dart';
 import 'package:paypr/presentation/auth/app_root_gate.dart';
-import 'package:paypr/presentation/auth/phone_input_screen.dart';
+import 'package:paypr/presentation/auth/first_use_setup_screen.dart';
 import 'package:paypr/presentation/auth/profile_onboarding_screen.dart';
 import 'package:paypr/presentation/auth/profile_selector_screen.dart';
 import 'package:paypr/presentation/providers/auth_providers.dart';
@@ -16,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Account & Profile UI Integration Tests', () {
-    testWidgets('AppRootGate displays PhoneInputScreen when unauthenticated',
+    testWidgets('AppRootGate displays PayprWelcomeScreen when unauthenticated',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -34,7 +35,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(PhoneInputScreen), findsOneWidget);
+      expect(find.byType(PayprWelcomeScreen), findsOneWidget);
     });
 
     testWidgets('AppRootGate displays loading screen when LoadingProfilesSessionState',
@@ -44,7 +45,10 @@ void main() {
           overrides: [
             profileSessionProvider.overrideWith(
               () => _MockProfileSessionController(
-                const LoadingProfilesSessionState('usr_test'),
+                const LoadingProfilesSessionState(
+                  'usr_test',
+                  syncingWorkspaceName: 'Personal',
+                ),
               ),
             ),
           ],
@@ -55,10 +59,11 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Loading your workspaces...'), findsOneWidget);
+      expect(find.byType(PayprLogo), findsOneWidget);
+      expect(find.text('Fetching your data…'), findsOneWidget);
     });
 
-    testWidgets('AppRootGate routes to ProfileOnboardingScreen when onboarding is required',
+    testWidgets('AppRootGate routes to FirstUseSetupScreen when onboarding is required',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -76,10 +81,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(ProfileOnboardingScreen), findsOneWidget);
-      expect(find.text('Set Up Your Workspace'), findsOneWidget);
-      expect(find.text('Personal & Expense'), findsOneWidget);
-      expect(find.text('Business Ledger'), findsOneWidget);
+      expect(find.byType(FirstUseSetupScreen), findsOneWidget);
     });
 
     testWidgets('AppRootGate routes to ProfileSelectorScreen when multiple profiles exist',

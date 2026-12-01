@@ -2054,7 +2054,9 @@ class DriftExpenseRepository {
       companyId: w.profileId,
       code: w.id,
       name: w.name,
-      type: ExpenseWalletType.fromString(w.walletType).accountType,
+      type: ExpenseWalletType.fromString(w.walletType).isLiability
+          ? AccountType.liability
+          : AccountType.asset,
       kind: 'wallet',
       walletType: w.walletType,
       isSystem: false,

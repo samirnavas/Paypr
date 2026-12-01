@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/expense_receipt_store.dart';
 import '../../data/models/company_model.dart';
 import '../providers/auth_providers.dart';
 import '../providers/profile_session_controller.dart';
@@ -110,6 +111,20 @@ class DeleteAccountTile extends ConsumerWidget {
                             if (client.auth.currentUser?.id != userId) {
                               throw StateError('The account changed.');
                             }
+                            final owned = await client
+                                .from('workspaces')
+                                .select('id')
+                                .eq('owner_user_id', userId)
+                                .timeout(const Duration(seconds: 20));
+                            final workspaceIds = (owned as List)
+                                .map((row) => row['id']?.toString())
+                                .whereType<String>()
+                                .toList();
+                            await purgeOwnedWorkspaceReceipts(
+                              client,
+                              userId,
+                              workspaceIds,
+                            );
                             await client.rpc(
                               'ledgerpulse_delete_account',
                               params: {

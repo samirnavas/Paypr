@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paypr/core/constants/colors.dart';
 import 'package:paypr/presentation/expense/widgets/category_breakdown_grid.dart';
 import 'package:paypr/core/widgets/adaptive_chip.dart';
 import 'package:paypr/core/widgets/adaptive_controls.dart';
@@ -191,7 +192,7 @@ void main() {
         final baseline = size.height - 24;
         final slot = size.width / 6;
         double center(int index) => index * slot + slot / 2;
-        final income = Theme.of(tester.element(plot)).colorScheme.tertiary;
+        final income = Theme.of(tester.element(plot)).colorScheme.income;
 
         expect(
           plot,
@@ -281,7 +282,7 @@ void main() {
           ),
         );
         expect(summaryAmount(0).style?.color, colors.onSurfaceVariant);
-        expect(summaryAmount(3500).style?.color, colors.primary);
+        expect(summaryAmount(3500).style?.color, colors.expense);
 
         await tester.scrollUntilVisible(
           find.text('Credit'),

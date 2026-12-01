@@ -11,6 +11,7 @@ import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/party_model.dart';
 import 'package:paypr/data/models/transaction_model.dart';
 import 'package:paypr/data/repositories/supabase_auth_repository.dart';
+import 'package:paypr/presentation/providers/sync_providers.dart';
 import 'package:paypr/presentation/widgets/adaptive_sync_indicator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import 'package:uuid/uuid.dart';
@@ -173,6 +174,9 @@ void main() {
       // Test iOS rendering: Exclusively uses LiquidGlassCard and Cupertino icons
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            pendingSyncCountProvider.overrideWith((ref) => Stream.value(0)),
+          ],
           child: MaterialApp(
             theme: ThemeData(platform: TargetPlatform.iOS),
             home: const Scaffold(
@@ -191,6 +195,9 @@ void main() {
       // Test Android rendering: Uses Material 3 styling
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            pendingSyncCountProvider.overrideWith((ref) => Stream.value(0)),
+          ],
           child: MaterialApp(
             theme: ThemeData(
               platform: TargetPlatform.android,

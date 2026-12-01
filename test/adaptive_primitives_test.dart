@@ -612,15 +612,15 @@ void main() {
             brightness: Brightness.light,
             child: Builder(
               builder: (ctx) {
-                expect(AppColors.income(ctx), equals(const Color(0xFF16A34A)));
-                expect(AppColors.expense(ctx), equals(const Color(0xFFDC2626)));
+                expect(AppColors.income(ctx), equals(FinancialColors.lightIncome));
+                expect(AppColors.expense(ctx), equals(FinancialColors.lightExpense));
                 expect(
                   Theme.of(ctx).colorScheme.income,
-                  equals(const Color(0xFF16A34A)),
+                  equals(FinancialColors.lightIncome),
                 );
                 expect(
                   Theme.of(ctx).colorScheme.expense,
-                  equals(const Color(0xFFDC2626)),
+                  equals(FinancialColors.lightExpense),
                 );
                 return const SizedBox();
               },
@@ -633,15 +633,15 @@ void main() {
             brightness: Brightness.dark,
             child: Builder(
               builder: (ctx) {
-                expect(AppColors.income(ctx), equals(const Color(0xFF4ADE80)));
-                expect(AppColors.expense(ctx), equals(const Color(0xFFF87171)));
+                expect(AppColors.income(ctx), equals(FinancialColors.darkIncome));
+                expect(AppColors.expense(ctx), equals(FinancialColors.darkExpense));
                 expect(
                   Theme.of(ctx).colorScheme.income,
-                  equals(const Color(0xFF4ADE80)),
+                  equals(FinancialColors.darkIncome),
                 );
                 expect(
                   Theme.of(ctx).colorScheme.expense,
-                  equals(const Color(0xFFF87171)),
+                  equals(FinancialColors.darkExpense),
                 );
                 return const SizedBox();
               },

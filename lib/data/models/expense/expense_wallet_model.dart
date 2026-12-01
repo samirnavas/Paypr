@@ -1,26 +1,23 @@
 import 'package:flutter/foundation.dart';
 
-import '../account_model.dart' show AccountType;
-
 enum ExpenseWalletType {
   cash('Cash', 'cash'),
   debitCard('Debit Card', 'debit_card'),
-  creditCard('Credit Card', 'credit_card', AccountType.liability),
+  creditCard('Credit Card', 'credit_card', true),
   bank('Bank Account', 'bank'),
-  liabilityCard('Liability Card', 'liability_card', AccountType.liability),
+  liabilityCard('Liability Card', 'liability_card', true),
   digitalWallet('Digital Wallet', 'digital_wallet'),
   savings('Savings', 'savings');
 
   const ExpenseWalletType(
     this.label,
     this.dbValue, [
-    this.accountType = AccountType.asset,
+    this.isLiability = false,
   ]);
 
   final String label;
   final String dbValue;
-  final AccountType accountType;
-  bool get isLiability => accountType == AccountType.liability;
+  final bool isLiability;
 
   static const selectable = [cash, debitCard, creditCard, bank, liabilityCard];
 
