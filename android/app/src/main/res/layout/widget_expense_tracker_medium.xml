@@ -161,7 +161,8 @@
             android:layout_height="72dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="2dp"
-            android:contentDescription="Category breakdown" />
+            android:contentDescription="Category breakdown"
+            android:src="@drawable/ic_widget_donut_preview" />
 
         <!-- Category Legend Items -->
         <LinearLayout

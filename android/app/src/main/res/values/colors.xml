@@ -1,28 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_add_background">#345B91</color>
+    <!-- App Default Color Theme (AppColorTheme.light - Deep Teal #006B60) -->
+    <color name="widget_add_background">#006B60</color>
     <color name="widget_on_add">#FFFFFF</color>
-    <color name="widget_entry_type_background">#FFC4B8</color>
-    <color name="widget_on_entry_type">#551F16</color>
-    <!-- M3 Expressive Light Mode Tokens for Paypr Widget -->
-    <color name="widget_bg">#F2EDE8</color>
-    <color name="widget_container_tonal">#E5DFD9</color>
-    <color name="widget_on_surface">#1D1B16</color>
-    <color name="widget_on_surface_variant">#4A463F</color>
-    <color name="widget_divider">#CBC4BC</color>
-    <color name="widget_inflow_indicator">#2D6A4F</color>
-    <color name="widget_outflow_indicator">#BA1A1A</color>
-    <color name="widget_badge_inflow_bg">#C8E6C9</color>
-    <color name="widget_badge_outflow_bg">#FFCDD2</color>
+    <color name="widget_entry_type_background">#D7E4FD</color>
+    <color name="widget_on_entry_type">#101D30</color>
 
-    <!-- Expense Tracker Widget Tokens: aliases to widget theme tokens -->
+    <color name="widget_bg">#F7F9F8</color>
+    <color name="widget_container_tonal">#E3E9E6</color>
+    <color name="widget_on_surface">#191C1B</color>
+    <color name="widget_on_surface_variant">#404945</color>
+    <color name="widget_divider">#C0C9C4</color>
+    <color name="widget_inflow_indicator">#216C46</color>
+    <color name="widget_outflow_indicator">#B3261E</color>
+    <color name="widget_badge_inflow_bg">#A0F2DF</color>
+    <color name="widget_badge_outflow_bg">#F9DEDC</color>
+
+    <!-- Expense Tracker Widget Tokens -->
     <color name="widget_expense_bg">@color/widget_bg</color>
     <color name="widget_expense_text">@color/widget_on_surface</color>
-    <color name="widget_expense_heading">@color/widget_expense_fill</color>
+    <color name="widget_expense_heading">#006B60</color>
     <color name="widget_expense_subtext">@color/widget_on_surface_variant</color>
     <color name="widget_expense_track">@color/widget_container_tonal</color>
-    <color name="widget_expense_fill">@color/widget_inflow_indicator</color>
-    <color name="widget_expense_donut_1">@color/widget_inflow_indicator</color>
-    <color name="widget_expense_donut_2">#8D6E63</color>
+    <color name="widget_expense_fill">#006B60</color>
+    <color name="widget_expense_donut_1">#006B60</color>
+    <color name="widget_expense_donut_2">#4A635E</color>
     <color name="widget_expense_donut_3">@color/widget_divider</color>
 </resources>

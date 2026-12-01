@@ -19,6 +19,7 @@
     <!-- Expense Tracker Dynamic Palette (matches Paypr & phone theme) -->
     <color name="widget_expense_bg">@color/widget_bg</color>
     <color name="widget_expense_text">@color/widget_on_surface</color>
+    <color name="widget_expense_heading">@color/widget_expense_fill</color>
     <color name="widget_expense_subtext">@color/widget_on_surface_variant</color>
     <color name="widget_expense_track">@color/widget_container_tonal</color>
     <color name="widget_expense_fill">@color/widget_inflow_indicator</color>

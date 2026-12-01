@@ -54,12 +54,12 @@ class PayprWidgetProvider : HomeWidgetProvider() {
         options: Bundle?
     ) {
         try {
-            val mode = widgetData.getString("mode", "ledger") ?: "ledger"
+            val mode = widgetData.getString("mode", "expenseTracker") ?: "expenseTracker"
             val isExpense = mode.equals("expense", ignoreCase = true) ||
                             mode.equals("expenseTracker", ignoreCase = true) ||
                             mode.equals("expense_tracker", ignoreCase = true)
 
-            val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 140
+            val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 250
             val isMedium = minWidth >= 220
 
             val activeWorkspace = widgetData.getString("widget_active_workspace", null)
