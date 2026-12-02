@@ -15,6 +15,9 @@ async function verify(packageDirectory) {
     await database.exec(`
       create role anon;
       create role authenticated;
+      -- Supabase installs this helper before applying project migrations.
+      create function public.rls_auto_enable() returns event_trigger
+        language plpgsql as $$ begin end; $$;
       create schema auth;
       create table auth.users (
         id uuid primary key,

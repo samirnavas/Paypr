@@ -29,7 +29,8 @@ class SyncSettingsSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(isGuestSessionProvider)) {
+    if (ref.watch(isGuestSessionProvider) ||
+        !ref.watch(authControllerProvider).isAuthenticated) {
       return ListView(
         controller: scrollController,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -37,7 +38,7 @@ class SyncSettingsSheet extends ConsumerWidget {
           Text('Storage', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           const Text(
-            'Your workspace is stored on this device. Sign in from My Account to back it up and sync across devices.',
+            'Your workspace is stored on this device. Sign in from My Accounts to back it up and sync across devices.',
           ),
         ],
       );

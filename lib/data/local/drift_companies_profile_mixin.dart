@@ -334,6 +334,57 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
     final updated = company.copyWith(updatedAt: DateTime.now());
 
     await db.transaction(() async {
+      final current = await (db.select(
+        db.companies,
+      )..where((row) => row.id.equals(updated.id))).getSingle();
+      if (current.currencyCode != updated.currencyCode) {
+        final profileId = current.profileId ?? current.id;
+        final profile = await (db.select(
+          db.profiles,
+        )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+        if (current.isCloudSyncEnabled ||
+            current.remoteUpdatedAt != null ||
+            profile?.remoteUpdatedAt != null ||
+            current.revision > 0 ||
+            (profile?.revision ?? 0) > 0) {
+          throw StateError('Base currency is locked for synced workspaces.');
+        }
+
+        final records = await db
+            .customSelect(
+              """
+          SELECT 1 FROM (
+            SELECT company_id FROM vouchers
+            UNION ALL SELECT company_id FROM journals
+            UNION ALL SELECT company_id FROM ledger_entries
+            UNION ALL SELECT company_id FROM stock_ledger
+            UNION ALL SELECT company_id FROM inventory_items
+            UNION ALL SELECT company_id FROM parties WHERE net_balance_in_cents != 0
+            UNION ALL SELECT company_id FROM accounts WHERE kind = 'wallet' OR current_balance_in_cents != 0
+            UNION ALL SELECT company_id FROM budgets
+            UNION ALL SELECT company_id FROM recurring_rules
+          ) WHERE company_id = ?
+          UNION ALL
+          SELECT 1 FROM (
+            SELECT profile_id FROM expense_wallets
+            UNION ALL SELECT profile_id FROM expense_transactions
+            UNION ALL SELECT profile_id FROM expense_budgets
+            UNION ALL SELECT profile_id FROM expense_recurring_rules
+          ) WHERE profile_id = ?
+          LIMIT 1
+          """,
+              variables: [
+                Variable<String>(current.id),
+                Variable<String>(profileId),
+              ],
+            )
+            .getSingleOrNull();
+        if (records != null) {
+          throw StateError(
+            'Base currency is locked once a workspace has financial records.',
+          );
+        }
+      }
       await (db.update(db.companies)..where((t) => t.id.equals(updated.id))).write(
         CompaniesCompanion(
           name: Value(updated.name),

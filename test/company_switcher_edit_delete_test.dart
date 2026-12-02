@@ -115,6 +115,7 @@ void main() {
             CompaniesCompanion.insert(
               id: company.id,
               profileId: Value(company.id),
+              isCloudSyncEnabled: const Value(false),
               name: company.name,
               legalName: company.legalName,
               mode: const Value('expense'),
@@ -162,7 +163,11 @@ void main() {
       );
       final updated = container
           .read(activeCompanyProvider)
-          .copyWith(name: 'Renamed profile', currencyCode: 'USD');
+          .copyWith(
+            name: 'Renamed profile',
+            currencyCode: 'USD',
+            isCloudSyncEnabled: false,
+          );
       await container
           .read(companyControllerProvider.notifier)
           .updateCompany(updated);
@@ -179,6 +184,36 @@ void main() {
       )..where((p) => p.id.equals(company.id))).getSingle();
       expect(persisted.name, 'Renamed profile');
       expect(persisted.currencyCode, 'USD');
+      await db
+          .into(db.expenseWallets)
+          .insert(
+            ExpenseWalletsCompanion.insert(
+              id: 'currency-lock-wallet',
+              profileId: company.id,
+              name: 'Cash',
+              currencyCode: const Value('USD'),
+              startingBalanceInCents: const Value(500),
+            ),
+          );
+      await expectLater(
+        container
+            .read(companyControllerProvider.notifier)
+            .updateCompany(updated.copyWith(currencyCode: 'EUR')),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('financial records'),
+          ),
+        ),
+      );
+      final wallet = await db.select(db.expenseWallets).getSingle();
+      expect(wallet.currencyCode, 'USD');
+      expect(wallet.startingBalanceInCents, 500);
+      final unchanged = await (db.select(
+        db.profiles,
+      )..where((row) => row.id.equals(company.id))).getSingle();
+      expect(unchanged.currencyCode, 'USD');
     },
   );
 
@@ -306,12 +341,17 @@ void main() {
           );
           await tester.tap(find.text('Edit'));
           await tester.pumpAndSettle();
-          expect(find.text('Edit Workspace'), findsOneWidget);
+          expect(
+            find.text(mode == CompanyMode.ledger
+                ? 'Edit business details'
+                : 'Edit Workspace'),
+            findsOneWidget,
+          );
           expect(find.byType(WorkspaceAppearancePicker), findsOneWidget);
           expect(find.byKey(const Key('profile_name_field')), findsOneWidget);
           expect(
             find.byKey(const Key('profile_currency_field')),
-            findsOneWidget,
+            findsNothing,
           );
           expect(
             find.byKey(const Key('profile_gstin_field')),
@@ -561,8 +601,8 @@ void main() {
       await tester.tap(find.text('Edit Workspace'));
       await tester.pumpAndSettle();
 
-      // Verify Edit Workspace Dialog is displayed
-      expect(find.text('Edit Workspace'), findsOneWidget);
+      // Verify the Ledger business editor is displayed.
+      expect(find.text('Edit business details'), findsOneWidget);
       expect(find.text('Save'), findsOneWidget);
       final picker = find.byType(WorkspaceAppearancePicker);
       expect(tester.widget<WorkspaceAppearancePicker>(picker).value, (

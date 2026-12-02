@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import '../../core/widgets/app_feedback.dart';
 import '../../core/theme/adaptive_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/widgets/adaptive_controls.dart';
-import '../../core/widgets/adaptive_picker.dart';
 import '../../data/models/company_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/workspace_appearance.dart';
@@ -53,7 +52,9 @@ Future<void> showEditProfileSheet(BuildContext context, Company profile) async {
                             ),
                             Expanded(
                               child: Text(
-                                'Edit Workspace',
+                                profile.isExpense
+                                    ? 'Edit Workspace'
+                                    : 'Edit business details',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleLarge,
@@ -112,7 +113,6 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   late final WorkspaceAppearance _initialAppearance;
   late WorkspaceAppearance _appearance;
   late Company _savedProfile;
-  late String _currency;
   bool _saving = false;
   String? _error;
 
@@ -131,7 +131,6 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     _details = WorkspaceDetailsControllers(p);
     _phone = TextEditingController(text: p.phoneNumber);
     _email = TextEditingController(text: p.email);
-    _currency = p.currencyCode;
   }
 
   @override
@@ -160,7 +159,6 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       legalName: p.isExpense || _legal.text.trim().isEmpty
           ? _name.text.trim()
           : _legal.text.trim(),
-      currencyCode: _currency,
       address: p.isExpense ? p.address : optional(_details.address, p.address),
       gstin: p.isExpense
           ? p.gstin
@@ -237,7 +235,6 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   @override
   Widget build(BuildContext context) {
     final p = widget.profile;
-    final currencies = {_currency, 'INR', 'USD', 'EUR', 'GBP', 'AED'};
     return Material(
       type: MaterialType.transparency,
       child: SingleChildScrollView(
@@ -271,26 +268,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                   const SizedBox(height: 16),
                   _field(
                     'profile_name_field',
-                    'Workspace name',
+                    p.isExpense ? 'Workspace name' : 'Business name',
                     _name,
                     required: true,
                   ),
-                  AdaptiveDropdownField<String>(
-                    key: const Key('profile_currency_field'),
-                    label: 'Currency',
-                    value: _currency,
-                    items: currencies
-                        .map((c) => AdaptivePickerItem(value: c, label: c))
-                        .toList(),
-                    onChanged: _saving
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              setState(() => _currency = value);
-                            }
-                          },
-                  ),
-                  const SizedBox(height: 16),
                   if (!p.isExpense) ...[
                     _field(
                       'profile_legal_name_field',
@@ -332,5 +313,34 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
         ),
       ),
     );
+  }
+}
+
+Future<void> showWorkspaceCurrencyPicker(
+  BuildContext context,
+  WidgetRef ref,
+  Company company,
+) async {
+  final picked = await pickWorkspaceCurrency(context, company.currencyCode);
+  if (picked != null && picked != company.currencyCode && context.mounted) {
+    final current = ref.read(activeCompanyProvider);
+    if (current.id != company.id ||
+        current.currencyCode != company.currencyCode) {
+      return;
+    }
+    try {
+      await ref
+          .read(companyControllerProvider.notifier)
+          .updateCompany(current.copyWith(currencyCode: picked));
+      if (context.mounted) {
+        showAppFeedback(context, 'Base currency updated to $picked');
+      }
+    } on StateError catch (error) {
+      if (context.mounted) showAppFeedback(context, error.message);
+    } catch (_) {
+      if (context.mounted) {
+        showAppFeedback(context, 'Could not update base currency.');
+      }
+    }
   }
 }

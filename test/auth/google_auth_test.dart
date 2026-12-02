@@ -33,6 +33,7 @@ void main() {
       final googleButton = find.widgetWithText(OutlinedButton, 'Continue with Google');
       expect(googleButton, findsOneWidget);
 
+      await tester.ensureVisible(googleButton);
       await tester.tap(googleButton);
       await tester.pump(const Duration(milliseconds: 100));
 

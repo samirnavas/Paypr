@@ -27,7 +27,6 @@ void main() {
     const company = 'widget_expense_test';
     const transactionId = 'tx_widget_retry_test';
     final prefs = <String, Object?>{
-      WidgetEntryService.enabledKey: true,
       WidgetEntryService.contextKey: jsonEncode({
         'user': user,
         'company': company,
@@ -119,6 +118,11 @@ void main() {
       return response.future;
     }
 
+    expect(await WidgetEntryService.isEnabled(), isTrue);
+    prefs[WidgetEntryService.enabledKey] = false;
+    expect(await WidgetEntryService.isEnabled(), isFalse);
+    expect(await sendSave(company), 'Keypad is unavailable');
+    prefs.remove(WidgetEntryService.enabledKey);
     expect(await sendSave('different_profile'), 'Workspace changed. Start again.');
     expect(await sendSave(company), isNull);
     expect(await sendSave(company), isNull);

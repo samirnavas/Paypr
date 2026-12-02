@@ -73,6 +73,91 @@ enum WalletKind {
   }
 }
 
+class WalletBalanceVisibilityButton extends StatelessWidget {
+  const WalletBalanceVisibilityButton({
+    super.key,
+    required this.hideBalances,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final bool hideBalances;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final isIos = AdaptiveThemeHelper.isIos(context);
+    final icon = isIos
+        ? (hideBalances ? CupertinoIcons.eye_slash : CupertinoIcons.eye)
+        : (hideBalances
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined);
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween(begin: 0.72, end: 1.0).animate(animation),
+            child: RotationTransition(
+              turns: Tween(begin: -0.07, end: 0.0).animate(animation),
+              child: child,
+            ),
+          ),
+        ),
+        child: Icon(icon, key: ValueKey(icon)),
+      ),
+    );
+  }
+}
+
+/// Animates the current wallet content without keeping unmasked amounts on screen.
+class WalletAmountTransition extends StatelessWidget {
+  const WalletAmountTransition({
+    super.key,
+    required this.hideBalances,
+    required this.child,
+    this.alignment = AlignmentDirectional.topStart,
+  });
+
+  final bool hideBalances;
+  final Widget child;
+  final AlignmentGeometry alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 260),
+      curve: Curves.easeInOutCubic,
+      alignment: alignment,
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(hideBalances),
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        builder: (context, progress, child) => Opacity(
+          opacity: 0.35 + 0.65 * progress,
+          child: Transform.translate(
+            offset: Offset(0, 5 * (1 - progress)),
+            child: child,
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 class WalletOverview extends StatelessWidget {
   const WalletOverview({
     super.key,
@@ -171,91 +256,93 @@ class WalletOverview extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
+                    WalletBalanceVisibilityButton(
+                      hideBalances: hideBalances,
                       tooltip: hideBalances ? 'Show balances' : 'Hide balances',
                       onPressed: onToggleBalances,
-                      icon: Icon(
-                        isIos
-                            ? (hideBalances
-                                  ? CupertinoIcons.eye_slash
-                                  : CupertinoIcons.eye)
-                            : (hideBalances
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined),
-                      ),
                     ),
                   ],
                 ),
-                if (hideBalances)
-                  Text(
-                    '••••',
-                    semanticsLabel: 'Balance hidden',
-                    style: theme.textTheme.headlineMedium,
-                  )
-                else
-                  AmountText(
-                    key: const Key('wallets_total_balance'),
-                    amountInCents: assets - credit,
-                    currencyCode: currency,
-                    variant: AmountVariant.large,
-                    overrideColor: foreground,
-                    style: const TextStyle(fontSize: 34),
-                  ),
-                if (!hideBalances && positiveHoldings.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    'Where your money is held',
-                    style: theme.textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  ExcludeSemantics(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Row(
-                        spacing: 2,
-                        children: [
-                          for (final (_, balance, color) in positiveHoldings)
-                            Expanded(
-                              flex: balance,
-                              child: ColoredBox(
-                                color: color,
-                                child: const SizedBox(height: 8),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 14,
-                    runSpacing: 4,
+                WalletAmountTransition(
+                  hideBalances: hideBalances,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final (name, balance, color) in positiveHoldings)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                      if (hideBalances)
+                        Text(
+                          '••••',
+                          semanticsLabel: 'Balance hidden',
+                          style: theme.textTheme.headlineMedium,
+                        )
+                      else
+                        AmountText(
+                          key: const Key('wallets_total_balance'),
+                          amountInCents: assets - credit,
+                          currencyCode: currency,
+                          variant: AmountVariant.large,
+                          overrideColor: foreground,
+                          style: const TextStyle(fontSize: 34),
+                        ),
+                      if (!hideBalances && positiveHoldings.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          'Where your money is held',
+                          style: theme.textTheme.labelMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        ExcludeSemantics(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Row(
+                              spacing: 2,
+                              children: [
+                                for (final (_, balance, color)
+                                    in positiveHoldings)
+                                  Expanded(
+                                    flex: balance,
+                                    child: ColoredBox(
+                                      color: color,
+                                      child: const SizedBox(height: 8),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 4,
                           children: [
-                            Icon(Icons.circle, size: 8, color: color),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                name,
-                                style: theme.textTheme.labelSmall,
-                                overflow: TextOverflow.ellipsis,
+                            for (final (name, balance, color)
+                                in positiveHoldings)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.circle, size: 8, color: color),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      name,
+                                      style: theme.textTheme.labelSmall,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  AmountText(
+                                    amountInCents: balance,
+                                    currencyCode: currency,
+                                    variant: AmountVariant.small,
+                                    overrideColor: foreground,
+                                  ),
+                                ],
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            AmountText(
-                              amountInCents: balance,
-                              currencyCode: currency,
-                              variant: AmountVariant.small,
-                              overrideColor: foreground,
-                            ),
                           ],
                         ),
+                      ],
                     ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -308,7 +395,8 @@ class WalletOverview extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               TextSpan(
-                text: '\n\nTotal balance adds up your active asset wallet '
+                text:
+                    '\n\nTotal balance adds up your active asset wallet '
                     'balances, including negative balances, and subtracts '
                     'what you owe on Credit Cards and Liability Cards. '
                     'A refund recorded on a card reduces what you owe. '
@@ -322,7 +410,8 @@ class WalletOverview extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               TextSpan(
-                text: '\nThis breakdown shows positive balances in active '
+                text:
+                    '\nThis breakdown shows positive balances in active '
                     'asset wallets only. Archived wallets are excluded from both.',
               ),
             ],

@@ -285,6 +285,22 @@ void main() {
         expect(summaryAmount(3500).style?.color, colors.expense);
 
         await tester.scrollUntilVisible(
+          find.text('Wallet balance history'),
+          160,
+          scrollable: list,
+        );
+        expect(find.text('Credit'), findsNothing);
+        expect(
+          find.text(CurrencyFormatter.format(-4100, currencyCode: 'USD')),
+          findsNothing,
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ExpenseReportsScreen)),
+        );
+        container.read(hideWalletBalancesProvider.notifier).toggle();
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
           find.text('Credit'),
           160,
           scrollable: list,

@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/network/sync_engine.dart';
+import 'package:paypr/core/utils/currency_formatter.dart';
 import 'package:paypr/data/local/database.dart';
 import 'package:paypr/data/local/drift_ledger_repository.dart';
 import 'package:paypr/data/models/company_model.dart';
@@ -38,6 +39,30 @@ void main() {
   late SyncEngine syncEngine;
   late DriftProfileRepository profileRepo;
   late SharedPreferences prefs;
+
+  test('all workspace currencies persist in the profile and default wallet', () async {
+    for (final code in CurrencyFormatter.workspaceCurrencies.keys) {
+      final workspace = await profileRepo.createProfile(
+        name: '$code workspace',
+        type: ProfileType.expense,
+        currencyCode: code,
+        accountId: userUuidA,
+      );
+      final profile = await (db.select(db.profiles)
+            ..where((row) => row.id.equals(workspace.id)))
+          .getSingle();
+      final company = await (db.select(db.companies)
+            ..where((row) => row.id.equals(workspace.id)))
+          .getSingle();
+      final wallets = await (db.select(db.expenseWallets)
+            ..where((row) => row.profileId.equals(workspace.id)))
+          .get();
+      expect(profile.currencyCode, code);
+      expect(company.currencyCode, code);
+      expect(wallets, isNotEmpty);
+      expect(wallets.map((wallet) => wallet.currencyCode), everyElement(code));
+    }
+  });
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -374,7 +399,7 @@ void main() {
         id: header.id,
         name: 'New Display Name',
         legalName: 'New Legal Name',
-        currencyCode: 'USD',
+        currencyCode: header.currencyCode,
         mode: CompanyMode.expenseTracker,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),

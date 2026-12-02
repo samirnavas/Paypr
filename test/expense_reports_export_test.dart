@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/constants/strings.dart';
 import 'package:paypr/core/services/widget_sync_service.dart';
+import 'package:paypr/core/utils/currency_formatter.dart';
 import 'package:paypr/data/models/account_model.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/voucher_model.dart';
@@ -381,6 +383,36 @@ void main() {
       expect(pnl.metadata.id, 'rpt_pnl');
       expect(pnl.rows.isNotEmpty, isTrue);
     });
+  });
+
+  test('transaction PDFs embed the selected workspace currency glyphs', () async {
+    for (final code in CurrencyFormatter.workspaceCurrencies.keys) {
+      final bytes = await ReportExportService.generateTransactionsPdf(
+        transactions: testVouchers,
+        company: company.copyWith(currencyCode: code),
+      );
+      final pdf = latin1.decode(bytes);
+      final maps = <String>[];
+      for (final stream in RegExp(r'/Filter\s*/FlateDecode[^>]*>>\s*stream\r?\n')
+          .allMatches(pdf)) {
+        final end = pdf.indexOf('endstream', stream.end);
+        if (end < 0) continue;
+        try {
+          final text = latin1.decode(zlib.decode(bytes.sublist(stream.end, end)));
+          if (text.contains('begincmap')) maps.add(text.toLowerCase());
+        } on FormatException {
+          // Ignore streams that use a different filter.
+        }
+      }
+      expect(maps, isNotEmpty, reason: '$code should use embedded fonts');
+      for (final rune in CurrencyFormatter.getSymbol(code).trim().runes) {
+        final unicode = rune.toRadixString(16).padLeft(4, '0');
+        expect(maps.join(), contains('<$unicode>'), reason: '$code glyph');
+      }
+      if (code != 'INR') {
+        expect(maps.join(), isNot(contains('<20b9>')), reason: '$code must not use INR');
+      }
+    }
   });
 
   group('CSV Export Content & Round Trip', () {

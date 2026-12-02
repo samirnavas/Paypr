@@ -125,7 +125,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     });
 
-    testWidgets('Tapping Delete on 0-balance party confirms and deletes party',
+    testWidgets('Swiping a zero-balance party prompts for archive confirmation',
         (WidgetTester tester) async {
       final repo = MockLedgerRepository();
       addTearDown(repo.dispose);
@@ -160,14 +160,9 @@ void main() {
 
       expect(find.text('Zero Balance Customer'), findsOneWidget);
 
-      // Open options for the newly added zero balance party (first in sorted list)
-      await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      await tester.tap(find.text('Archive Party'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      final row = find.byKey(ValueKey('party_${zeroParty.id}'));
+      await tester.drag(row, const Offset(-350, 0));
+      await tester.pumpAndSettle();
 
       // Verify confirmation dialog
       expect(find.text('Archive Party?'), findsOneWidget);

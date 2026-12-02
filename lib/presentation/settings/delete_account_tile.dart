@@ -1,7 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/theme/adaptive_theme.dart';
 import '../../core/services/expense_receipt_store.dart';
 import '../../data/models/company_model.dart';
 import '../providers/auth_providers.dart';
@@ -25,7 +27,9 @@ class DeleteAccountTile extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final error = Theme.of(context).colorScheme.error;
+    final error = AdaptiveThemeHelper.isIos(context)
+        ? CupertinoColors.destructiveRed.resolveFrom(context)
+        : Theme.of(context).colorScheme.error;
     return ListTile(
       leading: Icon(Icons.delete_forever_outlined, color: error),
       title: Text('Delete Paypr account', style: TextStyle(color: error)),

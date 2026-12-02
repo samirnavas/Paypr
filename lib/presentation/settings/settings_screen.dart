@@ -15,18 +15,11 @@ import '../../core/widgets/adaptive_controls.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
-import '../auth/profile_onboarding_screen.dart';
-import '../expense/accounts_screen.dart';
 import '../expense/expense_reports_screen.dart';
-import '../home/company_switcher_sheet.dart';
-import '../home/edit_profile_sheet.dart';
 import '../home/sync_settings_sheet.dart';
-import '../profile/profile_screen.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
-import '../providers/workspace_appearance.dart';
 import '../providers/ledger_creation_provider.dart';
-import '../providers/profile_provider.dart';
 import '../../data/models/company_model.dart';
 import '../providers/sync_providers.dart';
 import '../reports/reporting_hub_screen.dart';
@@ -34,9 +27,7 @@ import '../providers/theme_provider.dart';
 import '../providers/widget_sync_provider.dart';
 import '../reports/audit_log_screen.dart';
 import 'about_screen.dart';
-import 'delete_account_tile.dart';
 import 'help_screen.dart';
-import 'modules_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -49,20 +40,10 @@ class SettingsScreen extends ConsumerWidget {
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final themeMode = ref.watch(appThemeModeProvider);
     final activeCompany = ref.watch(activeCompanyProvider);
-    final profileIcon = ref
-        .watch(workspaceAppearanceForProfileProvider(activeCompany.id))
-        ?.profileIcon
-        ?.icon;
     final isExpense = activeCompany.mode == CompanyMode.expenseTracker;
-    final profile = ref.watch(userProfileProvider);
-    final profileName = profile.name.trim();
-    final profileSubtitle = [profile.phoneNumber.trim(), profile.email.trim()]
-        .firstWhere(
-          (value) => value.isNotEmpty,
-          orElse: () => isExpense
-              ? 'Personal details, wallets and categories'
-              : 'Personal details',
-        );
+    final canSync =
+        ref.watch(authControllerProvider).isAuthenticated &&
+        !ref.watch(isGuestSessionProvider);
     final syncStatus = ref.watch(workspaceSyncStatusProvider);
     final isSyncing = syncStatus == SyncStatus.syncing;
     final showWidgetSettings = !kIsWeb && Platform.isAndroid;
@@ -71,7 +52,7 @@ class SettingsScreen extends ConsumerWidget {
         : null;
 
     return AdaptiveScaffold(
-      title: 'Settings & Preferences',
+      title: 'Settings',
       body: AdaptivePageEntrance(
         child: Align(
           alignment: Alignment.topCenter,
@@ -99,8 +80,8 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 24),
                 ],
-                // 1. APPEARANCE & THEME
-                _buildSectionHeader(context, 'APPEARANCE & THEME'),
+                // 1. APPEARANCE
+                _buildSectionHeader(context, 'APPEARANCE'),
                 const SizedBox(height: 8),
                 _buildThemeSelectorCard(context, ref, themeMode, isDark, isIos),
 
@@ -146,285 +127,29 @@ class SettingsScreen extends ConsumerWidget {
                 ],
                 const SizedBox(height: 24),
 
-                // 2. ACTIVE WORKSPACE & PROFILE
-                _buildSectionHeader(
-                  context,
-                  isExpense
-                      ? 'ACTIVE WORKSPACE & PROFILE'
-                      : 'ACTIVE COMPANY & PROFILE',
-                ),
-                const SizedBox(height: 8),
-                _buildCard(
-                  context,
-                  isDark,
-                  isIos,
-                  children: [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color:
-                              (isIos
-                                      ? CupertinoTheme.of(context).primaryColor
-                                      : Theme.of(context).colorScheme.primary)
-                                  .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          profileIcon ??
-                              (isExpense
-                                  ? (isIos
-                                        ? CupertinoIcons.creditcard
-                                        : Icons.account_balance_wallet_outlined)
-                                  : (isIos
-                                        ? CupertinoIcons.building_2_fill
-                                        : Icons.corporate_fare_rounded)),
-                          color: isIos
-                              ? CupertinoTheme.of(context).primaryColor
-                              : Theme.of(context).colorScheme.primary,
-                          size: 22,
-                        ),
-                      ),
-                      title: Text(
-                        activeCompany.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      subtitle: Text(
-                        isExpense ? 'Personal expenses' : 'Business ledger',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: TextButton.icon(
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          CompanySwitcherSheet.show(context);
-                        },
-                        icon: Icon(
-                          isIos
-                              ? CupertinoIcons.arrow_2_circlepath
-                              : Icons.swap_horiz_rounded,
-                          size: 18,
-                        ),
-                        label: const Text('Switch'),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    _buildInfoLink(
-                      context,
-                      isIos: isIos,
-                      icon: isIos
-                          ? CupertinoIcons.money_dollar_circle
-                          : Icons.currency_exchange,
-                      title: 'Workspace currency',
-                      subtitle: activeCompany.currencyCode,
-                      onTap: () => showEditProfileSheet(context, activeCompany),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      leading: CircleAvatar(
-                        radius: 20,
-                        backgroundColor:
-                            (isIos
-                                    ? CupertinoTheme.of(context).primaryColor
-                                    : Theme.of(context).colorScheme.primary)
-                                .withValues(alpha: 0.15),
-                        child: Text(
-                          profileName.isNotEmpty
-                              ? profileName.characters.first.toUpperCase()
-                              : 'U',
-                          style: TextStyle(
-                            color: isIos
-                                ? CupertinoTheme.of(context).primaryColor
-                                : Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                      title: Text(
-                        profileName.isNotEmpty ? profileName : 'My Account',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                      subtitle: Text(
-                        profileSubtitle,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: Icon(
-                        isIos
-                            ? CupertinoIcons.chevron_forward
-                            : Icons.chevron_right_rounded,
-                        size: isIos ? 14 : 20,
-                        color: isIos
-                            ? CupertinoColors.tertiaryLabel
-                            : Theme.of(context).colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.6),
-                      ),
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (_) => isExpense
-                                ? const ExpenseAccountsScreen(
-                                    isStandalone: true,
-                                  )
-                                : const ProfileScreen(isStandalone: true),
-                          ),
-                        );
-                      },
-                    ),
-                    const Divider(height: 1),
-                    if (isExpense)
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        leading: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color:
-                                (isIos
-                                        ? CupertinoColors.systemIndigo
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.tertiary)
-                                    .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            isIos
-                                ? CupertinoIcons.square_grid_2x2_fill
-                                : Icons.extension_rounded,
-                            color: isIos
-                                ? CupertinoColors.systemIndigo
-                                : Theme.of(context).colorScheme.tertiary,
-                            size: 22,
-                          ),
-                        ),
-                        title: const Text(
-                          'Company Modules & Features',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Configure ${activeCompany.enabledModules.length} enabled modules & presets',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: Icon(
-                          isIos
-                              ? CupertinoIcons.chevron_forward
-                              : Icons.chevron_right_rounded,
-                          size: isIos ? 14 : 20,
-                          color: isIos
-                              ? CupertinoColors.tertiaryLabel
-                              : Theme.of(context).colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.6),
-                        ),
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          Navigator.of(context).push(
-                            createAdaptivePageRoute(
-                              builder: (ctx) => const ModulesScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                  ],
-                ),
-
                 const SizedBox(height: 24),
-
-                // 3. CLOUD SYNC & BACKUP
-                _buildSectionHeader(context, 'DATA & EXPORT'),
+                _buildSectionHeader(context, 'DATA & STORAGE'),
                 const SizedBox(height: 8),
                 _buildCard(
                   context,
                   isDark,
                   isIos,
                   children: [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
+                    if (canSync) ...[
+                      _buildInfoLink(
+                        context,
+                        isIos: isIos,
+                        icon: isIos
+                            ? CupertinoIcons.cloud
+                            : Icons.cloud_sync_outlined,
+                        title: 'Sync & storage',
+                        subtitle: isSyncing
+                            ? 'Syncing…'
+                            : 'Manage cloud sync for this workspace',
+                        onTap: () => SyncSettingsSheet.show(context),
                       ),
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color:
-                              (isIos
-                                      ? CupertinoColors.systemTeal
-                                      : Theme.of(context).colorScheme.secondary)
-                                  .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          isIos
-                              ? CupertinoIcons.cloud_upload_fill
-                              : Icons.cloud_sync_rounded,
-                          color: isIos
-                              ? CupertinoColors.systemTeal
-                              : Theme.of(context).colorScheme.secondary,
-                          size: 22,
-                        ),
-                      ),
-                      title: const Text(
-                        'Sync & storage',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                      subtitle: Text(
-                        isSyncing
-                            ? 'Syncing workspace changes…'
-                            : 'On-device records and cloud sync settings',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: Icon(
-                        isIos
-                            ? CupertinoIcons.chevron_forward
-                            : Icons.chevron_right_rounded,
-                        size: isIos ? 14 : 20,
-                        color: isIos
-                            ? CupertinoColors.tertiaryLabel
-                            : Theme.of(context).colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.6),
-                      ),
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        SyncSettingsSheet.show(context);
-                      },
-                    ),
-                    const Divider(height: 1),
+                      const Divider(height: 1),
+                    ],
                     _buildInfoLink(
                       context,
                       isIos: isIos,
@@ -450,85 +175,25 @@ class SettingsScreen extends ConsumerWidget {
                         }
                       },
                     ),
-                  ],
-                ),
-                if (!isExpense) ...[
-                  const SizedBox(height: 24),
-                  _buildSectionHeader(context, 'SECURITY & ACTIVITY'),
-                  const SizedBox(height: 8),
-                  _buildCard(
-                    context,
-                    isDark,
-                    isIos,
-                    children: [
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        leading: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color:
-                                (isIos
-                                        ? CupertinoColors.systemPurple
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.tertiary)
-                                    .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            isIos
-                                ? CupertinoIcons.doc_text_search
-                                : Icons.manage_search_rounded,
-                            color: isIos
-                                ? CupertinoColors.systemPurple
-                                : Theme.of(context).colorScheme.tertiary,
-                            size: 22,
+                    if (!isExpense) ...[
+                      const Divider(height: 1),
+                      _buildInfoLink(
+                        context,
+                        isIos: isIos,
+                        icon: isIos
+                            ? CupertinoIcons.doc_text_search
+                            : Icons.history_rounded,
+                        title: 'Audit log',
+                        subtitle: 'Review recorded changes to this ledger',
+                        onTap: () => Navigator.of(context).push(
+                          createAdaptivePageRoute(
+                            builder: (_) => const AuditLogScreen(),
                           ),
                         ),
-                        title: const Text(
-                          'Audit log',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Review recorded changes to this ledger',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isIos
-                                ? CupertinoColors.secondaryLabel
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: Icon(
-                          isIos
-                              ? CupertinoIcons.chevron_forward
-                              : Icons.chevron_right_rounded,
-                          size: isIos ? 14 : 20,
-                          color: isIos
-                              ? CupertinoColors.tertiaryLabel
-                              : Theme.of(context).colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.6),
-                        ),
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          Navigator.of(context).push(
-                            createAdaptivePageRoute(
-                              builder: (ctx) => const AuditLogScreen(),
-                            ),
-                          );
-                        },
                       ),
                     ],
-                  ),
-                ],
-
+                  ],
+                ),
                 const SizedBox(height: 24),
 
                 _buildSectionHeader(context, 'HELP & ABOUT'),
@@ -559,8 +224,9 @@ class SettingsScreen extends ConsumerWidget {
                       icon: isIos
                           ? CupertinoIcons.info_circle
                           : Icons.info_outline_rounded,
-                      title: 'About',
-                      subtitle: 'App version and open-source licenses',
+                      title: 'About Paypr',
+                      subtitle:
+                          'App version, privacy policy, terms and open-source licences',
                       onTap: () => Navigator.of(context).push(
                         createAdaptivePageRoute(
                           builder: (_) => const AboutScreen(),
@@ -571,7 +237,6 @@ class SettingsScreen extends ConsumerWidget {
                 ),
 
                 const SizedBox(height: 24),
-                DeleteAccountTile(workspace: activeCompany),
                 const SizedBox(height: 32),
               ],
             ),
@@ -611,97 +276,6 @@ class SettingsScreen extends ConsumerWidget {
         onTap();
       },
     );
-  }
-
-  static Future<void> showCreateBusinessLedgerDialog(
-    BuildContext context,
-    WidgetRef ref,
-    Company company,
-  ) async {
-    final isIos = AdaptiveThemeHelper.isIos(context);
-
-    final result = await showAdaptiveDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        const content = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Paypr enforces immutable workspace types:\n\n'
-              '• A Personal Expense workspace cannot be converted into a Business Ledger.\n'
-              '• Your existing expense wallets, categories, and transactions remain completely intact and untouched in this workspace.\n'
-              '• Create a separate Business Ledger workspace to track customer and supplier balances.',
-              style: TextStyle(fontSize: 13),
-            ),
-          ],
-        );
-
-        if (isIos) {
-          return CupertinoAlertDialog(
-            title: const Text('Business Ledger Workspace'),
-            content: const Padding(
-              padding: EdgeInsets.only(top: 8.0),
-              child: content,
-            ),
-            actions: [
-              CupertinoDialogAction(
-                key: const Key('cancel_upgrade_button'),
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              CupertinoDialogAction(
-                key: const Key('confirm_upgrade_button'),
-                isDefaultAction: true,
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Create Ledger Workspace'),
-              ),
-            ],
-          );
-        }
-
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(
-                Icons.business_rounded,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              SizedBox(width: 8),
-              Text('Business Ledger Workspace'),
-            ],
-          ),
-          content: content,
-          actions: [
-            TextButton(
-              key: const Key('cancel_upgrade_button'),
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const Key('confirm_upgrade_button'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create Ledger Workspace'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (result == true && context.mounted) {
-      final authState = ref.read(authControllerProvider);
-      final userId =
-          authState.userId ?? ref.read(authRepositoryProvider).currentUserId;
-      if (userId != null && userId.isNotEmpty) {
-        Navigator.of(context).push(
-          createAdaptivePageRoute(
-            builder: (_) => ProfileOnboardingScreen(userId: userId),
-          ),
-        );
-      } else {
-        CompanySwitcherSheet.showAddCompanyDialog(context, ref);
-      }
-    }
   }
 
   Widget _buildSectionHeader(BuildContext context, String title) {
@@ -1006,7 +580,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       (
         mode: ThemeMode.system,
-        label: 'Auto',
+        label: 'System',
         selectedIcon: Icons.brightness_auto_rounded,
         unselectedIcon: Icons.brightness_auto_outlined,
       ),

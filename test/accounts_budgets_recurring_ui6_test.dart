@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,7 @@ import 'package:paypr/presentation/expense/budgets_screen.dart';
 import 'package:paypr/presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:paypr/presentation/expense/recurring_screen.dart';
 import 'package:paypr/presentation/expense/widgets/transaction_type_switcher.dart';
+import 'package:paypr/presentation/expense/widgets/wallet_overview.dart';
 import 'package:paypr/presentation/providers/budget_providers.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
@@ -451,9 +453,28 @@ void main() {
         await tester.pumpAndSettle();
 
         final total = find.byKey(const Key('wallets_total_balance'));
+        final overviewAmounts = find.descendant(
+          of: find.byType(WalletOverview),
+          matching: find.byType(WalletAmountTransition),
+        );
+        double overviewHeight() => tester.getSize(overviewAmounts).height;
         expect(total, findsNothing);
+        final hiddenHeight = overviewHeight();
         await tester.tap(find.byTooltip('Show balances'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 140));
+        final expandingHeight = overviewHeight();
+        expect(expandingHeight, greaterThan(hiddenHeight));
+        expect(
+          find.descendant(
+            of: find.byType(WalletBalanceVisibilityButton),
+            matching: find.byType(RotationTransition),
+          ),
+          findsNWidgets(2),
+        );
         await tester.pumpAndSettle();
+        final revealedHeight = overviewHeight();
+        expect(revealedHeight, greaterThan(expandingHeight));
         expect(tester.widget<AmountText>(total).amountInCents, 1050000);
         expect(find.text('SBI Credit Card'), findsOneWidget);
         expect(find.text('Credit Card'), findsOneWidget);
@@ -472,6 +493,11 @@ void main() {
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Hide balances'));
+        await tester.pump();
+        expect(total, findsNothing);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(overviewHeight(), lessThan(revealedHeight));
+        expect(overviewHeight(), greaterThan(hiddenHeight));
         await tester.pumpAndSettle();
         expect(total, findsNothing);
         expect(find.text('Where your money is held'), findsNothing);
@@ -619,7 +645,7 @@ void main() {
           name: 'Live Concerts',
           type: AccountType.expense,
         );
-        await expenseRepo.createCategory(
+        final child = await expenseRepo.createCategory(
           name: 'Indie Music',
           type: AccountType.expense,
           parentAccountId: parent.id,
@@ -649,6 +675,68 @@ void main() {
         expect(find.text('Live Concerts'), findsOneWidget);
         expect(find.text('Indie Music'), findsOneWidget);
 
+        var thresholdHaptics = 0;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'HapticFeedback.vibrate' &&
+              call.arguments == 'HapticFeedbackType.mediumImpact') {
+            thresholdHaptics++;
+          }
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        for (final category in [parent, child]) {
+          final row = find.byKey(Key('cat_dismiss_${category.id}'));
+          final clip = find.ancestor(
+            of: row,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is ClipRRect && widget.clipBehavior == Clip.antiAlias,
+            ),
+          );
+          expect(clip, findsWidgets);
+
+          final title = find.text(category.name);
+          final originalX = tester.getTopLeft(title).dx;
+          final swipe = await tester.startGesture(tester.getCenter(row));
+          await swipe.moveBy(const Offset(-25, 0));
+          await swipe.moveBy(const Offset(-80, 0));
+          await tester.pump();
+          expect(tester.getTopLeft(title).dx, lessThan(originalX));
+          expect(tester.takeException(), isNull);
+
+          final lid = find.descendant(
+            of: row,
+            matching: find.byType(TweenAnimationBuilder<double>),
+          );
+          double? lidTarget() => tester
+              .widget<TweenAnimationBuilder<double>>(lid)
+              .tween
+              .end;
+          final beforeHaptics = thresholdHaptics;
+          expect(lidTarget(), 0);
+          final thresholdDrag = tester.getSize(row).width / 2;
+          await swipe.moveBy(Offset(-thresholdDrag, 0));
+          await tester.pumpAndSettle();
+          expect(lidTarget(), greaterThan(0));
+          expect(thresholdHaptics, beforeHaptics + 1);
+
+          await swipe.moveBy(const Offset(-10, 0));
+          await tester.pumpAndSettle();
+          expect(thresholdHaptics, beforeHaptics + 1);
+          await swipe.moveBy(Offset(thresholdDrag, 0));
+          await tester.pumpAndSettle();
+          expect(lidTarget(), 0);
+          expect(thresholdHaptics, beforeHaptics + 1);
+          expect(find.text('Delete Category?'), findsNothing);
+
+          await swipe.cancel();
+          await tester.pumpAndSettle();
+        }
+
         // Open 3-dot menu on parent
         final menuBtn = find.descendant(
           of: find.byKey(Key('cat_dismiss_${parent.id}')),
@@ -666,7 +754,7 @@ void main() {
 
         // Confirmation dialog appears
         expect(find.text('Delete Category?'), findsOneWidget);
-        await tester.tap(find.text('Delete'));
+        await tester.tap(find.text('Delete').hitTestable());
         await tester.pumpAndSettle();
 
         // Verify deleted from repo

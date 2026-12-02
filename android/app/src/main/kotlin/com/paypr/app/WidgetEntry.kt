@@ -26,6 +26,7 @@ private const val CHANNEL = "paypr/widget_entry"
 
 internal object WidgetEntry {
     private const val ENABLED = "widget_keypad_enabled"
+    private const val ENABLED_BY_DEFAULT = true
     private const val ENTRY_CONTEXT = "widget_entry_context"
     private const val CHOICES_PER_PAGE = 2
     private const val RECENT_CATEGORY_LIMIT = 5
@@ -51,7 +52,7 @@ internal object WidgetEntry {
     }
 
     private fun entryContext(data: SharedPreferences): EntryContext? {
-        if (!data.getBoolean(ENABLED, false)) return null
+        if (!data.getBoolean(ENABLED, ENABLED_BY_DEFAULT)) return null
         val raw = data.getString(ENTRY_CONTEXT, null) ?: return null
         return EntryContext(JSONObject(raw)).takeIf {
             it.company == data.getString("company_id", null) &&
@@ -278,7 +279,7 @@ internal object WidgetEntry {
         val entry = entryContext(data)
         if (action == "open") {
             if (entry == null) {
-                if (data.getBoolean(ENABLED, false)) {
+                if (data.getBoolean(ENABLED, ENABLED_BY_DEFAULT)) {
                     Toast.makeText(
                         context,
                         context.getString(R.string.widget_keypad_unavailable),

@@ -1,3 +1,5 @@
+enum EmailCodePurpose { signup, recovery }
+
 class SignUpResult {
   final bool isSuccess;
   final bool requiresEmailConfirmation;
@@ -26,6 +28,24 @@ abstract class IAuthRepository {
     required String email,
     required String password,
   });
+  Future<void> sendEmailCode(String email, EmailCodePurpose purpose);
+  Future<void> verifySignupCode(String email, String code);
+  Future<void> verifyRecoveryCode(String email, String code);
+  Future<void> resetPassword(String password);
+  Future<void> cancelPasswordRecovery();
+  Future<void> requestEmailChange(String email);
+  Future<bool> verifyEmailChange({
+    required String destination,
+    required String newEmail,
+    required String code,
+  });
+  Future<void> resendEmailChange(String newEmail);
+  Future<void> changePassword(
+    String password, {
+    String? currentPassword,
+    String? nonce,
+  });
+  Future<void> reauthenticate();
   Future<bool> signInWithGoogle();
   Future<void> logout();
   Stream<bool> get authStateStream;
@@ -34,5 +54,7 @@ abstract class IAuthRepository {
   String? get currentUserId;
   String? get currentSessionToken;
   String? get currentUserEmail;
+  bool? get isCurrentEmailVerified;
+  String? get pendingEmail;
   String? get currentUserName;
 }

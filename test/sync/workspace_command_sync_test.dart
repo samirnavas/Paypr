@@ -35,56 +35,114 @@ const recordId = '30000000-0000-4000-8000-000000000001';
 const uuid = Uuid();
 
 void main() {
-  test('signing in to an existing account starts and completes the guest transfer', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final account = AppDatabase(NativeDatabase.memory(), actor);
-    addTearDown(account.close);
-    final server = _Server();
-    final normalized = WorkspaceSyncEngine(
-      db: account, gateway: _Gateway(server), replica: DriftWorkspaceReplica(account),
+  for (final signup in [false, true]) {
+    test(
+      'guest transfer starts after ${signup ? 'signup verification' : 'sign-in'}',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final account = AppDatabase(NativeDatabase.memory(), actor);
+        addTearDown(account.close);
+        final server = _Server();
+        final normalized = WorkspaceSyncEngine(
+          db: account,
+          gateway: _Gateway(server),
+          replica: DriftWorkspaceReplica(account),
+        );
+        final engine = SyncEngine(
+          db: account,
+          activeUserId: actor,
+          gateway: FakeGateway(),
+          workspaceSync: normalized,
+        );
+        addTearDown(engine.dispose);
+        late AppDatabase guestDb;
+        final container = ProviderContainer(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            authRepositoryProvider.overrideWithValue(
+              MockAuthRepository(
+                isAuthenticated: false,
+                userId: actor,
+                requiresEmailConfirmationOnSignUp: signup,
+              ),
+            ),
+            appDatabaseProvider.overrideWithValue(account),
+            syncEngineProvider.overrideWithValue(engine),
+            guestTransferSourceProvider.overrideWithValue((_) => guestDb),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(guestSessionProvider.notifier).start();
+        final guest = container.read(guestSessionProvider)!.id;
+        guestDb = AppDatabase(NativeDatabase.memory(), guest);
+        await guestDb
+            .into(guestDb.profiles)
+            .insert(
+              ProfilesCompanion.insert(
+                id: workspace,
+                name: 'Guest workspace',
+                ownerId: Value(guest),
+              ),
+            );
+        await account
+            .into(account.profiles)
+            .insert(
+              ProfilesCompanion.insert(
+                id: otherWorkspace,
+                name: 'Existing workspace',
+                ownerId: const Value(actor),
+              ),
+            );
+        expect(server.workspaces, isEmpty);
+        final completed = Completer<void>();
+        container.listen(guestTransferProvider, (_, next) {
+          if (next != null &&
+              next.total > 0 &&
+              next.completed == next.total &&
+              !next.failed &&
+              !completed.isCompleted) {
+            completed.complete();
+          }
+        });
+        final auth = container.read(authControllerProvider.notifier);
+        const email = 'existing@example.test';
+        if (signup) {
+          final result = await auth.signUpWithEmailAndPassword(
+            email: email,
+            password: 'Password',
+            name: 'Example User',
+          );
+          expect(result.requiresEmailConfirmation, isTrue);
+          expect(container.read(activeUserIdProvider), guest);
+          expect(container.read(guestSessionProvider)?.accountId, isNull);
+          expect(server.workspaces, isEmpty);
+          await auth.verifySignupCode(email, '123456');
+        } else {
+          expect(
+            await auth.signInWithEmailAndPassword(
+              email: email,
+              password: 'Password',
+            ),
+            isTrue,
+          );
+        }
+        await container
+            .read(profileSessionProvider.notifier)
+            .loadProfilesForUser(actor, isLogin: true);
+        await completed.future.timeout(const Duration(seconds: 5));
+        expect(container.read(guestSessionProvider), isNull);
+        expect(
+          server.workspaces[workspace],
+          containsPair('owner_user_id', actor),
+        );
+        expect(
+          (await account.select(account.profiles).get()).map((row) => row.name),
+          unorderedEquals(['Guest workspace', 'Existing workspace']),
+        );
+      },
     );
-    final engine = SyncEngine(
-      db: account, activeUserId: actor, gateway: FakeGateway(), workspaceSync: normalized,
-    );
-    addTearDown(engine.dispose);
-    late AppDatabase guestDb;
-    final container = ProviderContainer(overrides: [
-      sharedPreferencesProvider.overrideWithValue(prefs),
-      authRepositoryProvider.overrideWithValue(
-        MockAuthRepository(isAuthenticated: false, userId: actor),
-      ),
-      appDatabaseProvider.overrideWithValue(account),
-      syncEngineProvider.overrideWithValue(engine),
-      guestTransferSourceProvider.overrideWithValue((_) => guestDb),
-    ]);
-    addTearDown(container.dispose);
-    await container.read(guestSessionProvider.notifier).start();
-    final guest = container.read(guestSessionProvider)!.id;
-    guestDb = AppDatabase(NativeDatabase.memory(), guest);
-    await guestDb.into(guestDb.profiles).insert(ProfilesCompanion.insert(
-      id: workspace, name: 'Guest workspace', ownerId: Value(guest),
-    ));
-    await account.into(account.profiles).insert(ProfilesCompanion.insert(
-      id: otherWorkspace, name: 'Existing workspace', ownerId: const Value(actor),
-    ));
-    expect(server.workspaces, isEmpty);
-    final completed = Completer<void>();
-    container.listen(guestTransferProvider, (_, next) {
-      if (next != null && next.total > 0 && next.completed == next.total &&
-          !next.failed && !completed.isCompleted) {
-        completed.complete();
-      }
-    });
-    expect(await container.read(authControllerProvider.notifier)
-        .signInWithEmailAndPassword(email: 'existing@example.test', password: 'password'), isTrue);
-    await container.read(profileSessionProvider.notifier).loadProfilesForUser(actor, isLogin: true);
-    await completed.future.timeout(const Duration(seconds: 5));
-    expect(container.read(guestSessionProvider), isNull);
-    expect(server.workspaces[workspace], containsPair('owner_user_id', actor));
-    expect((await account.select(account.profiles).get()).map((row) => row.name),
-        unorderedEquals(['Guest workspace', 'Existing workspace']));
-  });
+  }
 
   for (final interrupted in [false, true]) {
     test(

@@ -7,6 +7,7 @@ import 'package:paypr/data/local/database.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/user_profile_model.dart';
 import 'package:paypr/presentation/home/dashboard_screen.dart';
+import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
 import 'package:paypr/presentation/providers/profile_provider.dart';
 import 'package:paypr/presentation/providers/sync_providers.dart';
@@ -134,6 +135,7 @@ void main() {
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
           syncEngineProvider.overrideWithValue(fakeEngine),
+          authControllerProvider.overrideWith(_SignedInAuth.new),
           userProfileProvider.overrideWith(() => _TestUserProfileNotifier(
                 UserProfile(
                   id: 'usr_test',
@@ -177,6 +179,11 @@ void main() {
       expect(find.byType(FilledButton), findsOneWidget);
     });
   });
+}
+
+class _SignedInAuth extends AuthController {
+  @override
+  AuthState build() => const AuthState(isAuthenticated: true);
 }
 
 class _FakeSyncEngine extends SyncEngine {

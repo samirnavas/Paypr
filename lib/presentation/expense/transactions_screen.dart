@@ -42,7 +42,7 @@ import 'widgets/expense_create_empty_state.dart';
 /// - Top summary banner metric card (Inflow, Outflow, Net Total) in app primary theme color.
 /// - Day-grouped list inside themed [AdaptiveSurfaceCard]s.
 /// - Category-specific avatars and signed [AmountText] indicators matching recent transactions styling.
-/// - Swipe actions with [AdaptiveSwipeBackgrounds] (edit & void confirmation).
+/// - Swipe actions for editing and voiding transactions.
 /// - Predictive Android back & focus dismissal via [PopScope].
 /// - One scroll view with a floating header and pull-to-refresh.
 class ExpenseTransactionsScreen extends ConsumerStatefulWidget {
@@ -820,43 +820,20 @@ class _ExpenseTransactionsScreenState
                                         : null,
                                   );
 
-                                  return Dismissible(
+                                  return AdaptiveDestructiveDismissible(
                                     key: ValueKey('txn_${txn.id}'),
-                                    direction: DismissDirection.horizontal,
-                                    dismissThresholds: const {
-                                      DismissDirection.startToEnd: 0.25,
-                                      DismissDirection.endToStart: 0.25,
-                                    },
-                                    background: AdaptiveSwipeBackgrounds.edit(
+                                    threshold: 0.25,
+                                    destructiveLabel: 'Void',
+                                    onEdit: () => QuickAddTransactionSheet.show(
                                       context,
-                                      isIos: isIos,
+                                      initialVoucher: txn,
                                     ),
-                                    secondaryBackground:
-                                        AdaptiveSwipeBackgrounds.delete(
-                                          context,
-                                          isIos: isIos,
-                                          label: 'Void',
-                                        ),
-                                    confirmDismiss: (direction) async {
-                                      if (direction ==
-                                          DismissDirection.startToEnd) {
-                                        HapticFeedback.lightImpact();
-                                        QuickAddTransactionSheet.show(
-                                          context,
-                                          initialVoucher: txn,
-                                        );
-                                        return false;
-                                      } else if (direction ==
-                                          DismissDirection.endToStart) {
-                                        HapticFeedback.mediumImpact();
-                                        return confirmVoidExpenseTransaction(
+                                    confirmDestructive: () =>
+                                        confirmVoidExpenseTransaction(
                                           this.context,
                                           ref,
                                           txn,
-                                        );
-                                      }
-                                      return false;
-                                    },
+                                        ),
                                     child: AdaptiveListRow(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 16,

@@ -772,7 +772,27 @@ void main() {
           tester.getRect(dismissibleFinder).right,
         );
 
-        await tester.drag(dismissibleFinder, const Offset(-500, 0));
+        final lid = find.descendant(
+          of: dismissibleFinder,
+          matching: find.byType(TweenAnimationBuilder<double>),
+        );
+        final swipe = await tester.startGesture(
+          tester.getCenter(dismissibleFinder),
+        );
+        await swipe.moveBy(const Offset(-25, 0));
+        await swipe.moveBy(const Offset(-300, 0));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TweenAnimationBuilder<double>>(lid).tween.end,
+          greaterThan(0),
+        );
+        await swipe.moveBy(const Offset(240, 0));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TweenAnimationBuilder<double>>(lid).tween.end, 0);
+        expect(find.text('Delete transaction?'), findsNothing);
+
+        await swipe.moveBy(const Offset(-240, 0));
+        await swipe.up();
         await tester.pumpAndSettle();
 
         // Confirm dialog appears

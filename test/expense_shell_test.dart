@@ -553,16 +553,8 @@ void main() {
           of: settings,
           matching: find.byType(Scrollable),
         );
-        final profile = find.widgetWithText(ListTile, 'Personal details, wallets and categories');
-        await tester.scrollUntilVisible(profile, 200, scrollable: settingsList);
-        await tester.ensureVisible(profile);
-        await tester.pumpAndSettle();
-        await tester.tap(profile);
-        await tester.pumpAndSettle();
-        expect(find.byType(ExpenseAccountsScreen), findsOneWidget);
-        expect(find.text('Wallet'), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        expect(find.text('Personal details, wallets and categories'), findsNothing);
+        expect(find.text('Delete Paypr account'), findsNothing);
 
         await tester.scrollUntilVisible(
           find.text('Help & support'),
@@ -585,8 +577,12 @@ void main() {
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(appInfo, (_) async => '2.4.1 (27)');
         addTearDown(() => messenger.setMockMethodCallHandler(appInfo, null));
-        await tester.ensureVisible(find.text('About'));
-        await tester.tap(find.text('About'));
+        await tester.scrollUntilVisible(
+          find.text('About Paypr'),
+          180,
+          scrollable: settingsList,
+        );
+        await tester.tap(find.text('About Paypr'));
         await tester.pumpAndSettle();
         expect(find.text('Version 2.4.1 (27)'), findsOneWidget);
         await tester.ensureVisible(find.text('Open-source licenses'));

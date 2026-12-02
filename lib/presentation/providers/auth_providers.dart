@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, SocketException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -145,7 +146,9 @@ class AuthState {
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isEmailConfirmationPending:
           isEmailConfirmationPending ?? this.isEmailConfirmationPending,
-      confirmationEmail: confirmationEmail ?? this.confirmationEmail,
+      confirmationEmail: isEmailConfirmationPending == false
+          ? null
+          : confirmationEmail ?? this.confirmationEmail,
     );
   }
 }
@@ -160,14 +163,11 @@ class AuthController extends Notifier<AuthState> {
 
     _authSub?.cancel();
     _authSub = repo.authStateStream.listen((isAuth) {
-      state = state.copyWith(
-        isAuthenticated: isAuth,
-        isLoading: isAuth ? false : null,
-        userId: repo.currentUserId,
-        phoneNumber: repo.currentPhoneNumber,
-        email: repo.currentUserEmail,
-        userName: repo.currentUserName,
-      );
+      if (isAuth && repo.isAuthenticated) {
+        _acceptSession();
+      } else if (state.isAuthenticated) {
+        state = const AuthState();
+      }
     });
 
     ref.onDispose(() {
@@ -238,128 +238,93 @@ class AuthController extends Notifier<AuthState> {
     required String password,
     required String name,
   }) async {
-    state = state.copyWith(
-      isLoading: true,
-      error: null,
-      isEmailConfirmationPending: false,
-    );
+    state = state.copyWith(isLoading: true, isEmailConfirmationPending: false);
     try {
       final result = await _repository.signUpWithEmailAndPassword(
         email: email,
         password: password,
         name: name,
       );
-      if (result.isSuccess) {
-        if (result.requiresEmailConfirmation) {
-          state = state.copyWith(
-            isLoading: false,
-            isAuthenticated: false,
-            isEmailConfirmationPending: true,
-            confirmationEmail: email,
-            userId: result.userId,
-            email: email,
-            userName: name,
-          );
-        } else {
-          state = state.copyWith(
-            isLoading: false,
-            isAuthenticated: true,
-            isEmailConfirmationPending: false,
-            userId: result.userId ?? _repository.currentUserId,
-            email: email,
-            userName: name,
-          );
-        }
-        return result;
+      if (result.isSuccess && result.requiresEmailConfirmation) {
+        state = AuthState(
+          isEmailConfirmationPending: true,
+          confirmationEmail: email,
+        );
+      } else if (result.isSuccess && _repository.isAuthenticated) {
+        _acceptSession();
       } else {
         state = state.copyWith(
           isLoading: false,
-          error: result.message ?? 'Failed to create account. Please check your info and try again.',
+          error: result.message ?? 'Could not create your account. Try again.',
         );
-        return result;
       }
-    } on AuthException catch (e) {
-      String msg = e.message;
-      if (e is AuthRetryableFetchException ||
-          msg.contains('SocketException') ||
-          msg.contains('Failed host lookup') ||
-          msg.contains('ClientException')) {
-        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
-      } else if (msg.toLowerCase().contains('already registered') ||
-          msg.toLowerCase().contains('user already exists')) {
-        msg = 'An account with this email already exists. Please sign in.';
-      }
-      state = state.copyWith(isLoading: false, error: msg);
-      return SignUpResult(isSuccess: false, message: msg);
-    } catch (e) {
-      String msg = e.toString().replaceFirst('Exception: ', '');
-      if (msg.contains('SocketException') || msg.contains('Failed host lookup')) {
-        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
-      }
-      state = state.copyWith(isLoading: false, error: msg);
-      return SignUpResult(isSuccess: false, message: msg);
+      return result;
+    } catch (error) {
+      final message = emailAuthError(error);
+      state = state.copyWith(isLoading: false, error: message);
+      return SignUpResult(isSuccess: false, message: message);
     }
+  }
+
+  Future<bool> verifyPhoneSignIn(String phone, String code) async {
+    if (!await _repository.verifyOtp(phone, code)) {
+      throw const AuthException(
+        'Invalid verification code.',
+        code: 'otp_expired',
+      );
+    }
+    _acceptSession();
+    return true;
+  }
+
+  Future<void> verifySignupCode(String email, String code) async {
+    await _repository.verifySignupCode(email, code);
+    _acceptSession();
+  }
+
+  void _acceptSession() {
+    final repository = _repository;
+    state = AuthState(
+      isAuthenticated: repository.isAuthenticated,
+      userId: repository.currentUserId,
+      phoneNumber: repository.currentPhoneNumber,
+      email: repository.currentUserEmail,
+      userName: repository.currentUserName,
+    );
   }
 
   Future<bool> signInWithEmailAndPassword({
     required String email,
     required String password,
   }) async {
-    state = state.copyWith(
-      isLoading: true,
-      error: null,
-      isEmailConfirmationPending: false,
-    );
+    state = state.copyWith(isLoading: true, isEmailConfirmationPending: false);
     try {
       final success = await _repository.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
       if (success) {
-        state = state.copyWith(
-          isLoading: false,
-          isAuthenticated: true,
-          userId: _repository.currentUserId,
-          email: email,
-          userName: _repository.currentUserName,
-        );
-        return true;
+        _acceptSession();
       } else {
         state = state.copyWith(
           isLoading: false,
-          error: 'Invalid credentials. Please check your email and password.',
+          error: 'Invalid email or password.',
         );
-        return false;
       }
-    } on AuthException catch (e) {
-      String msg = e.message;
-      if (e is AuthRetryableFetchException ||
-          msg.contains('SocketException') ||
-          msg.contains('Failed host lookup') ||
-          msg.contains('ClientException')) {
-        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
-      } else if (msg.toLowerCase().contains('email not confirmed')) {
-        msg = 'Please verify your email before signing in. Check your inbox for the confirmation link.';
-        state = state.copyWith(
-          isLoading: false,
-          error: msg,
+      return success;
+    } on AuthException catch (error) {
+      if (error.code == 'email_not_confirmed' ||
+          error.message.toLowerCase() == 'email not confirmed') {
+        state = AuthState(
           isEmailConfirmationPending: true,
           confirmationEmail: email,
         );
-        return false;
+      } else {
+        state = state.copyWith(isLoading: false, error: emailAuthError(error));
       }
-      if (msg.toLowerCase().contains('invalid login credentials') ||
-          msg.toLowerCase().contains('invalid_credentials')) {
-        msg = 'Invalid email or password. Please try again.';
-      }
-      state = state.copyWith(isLoading: false, error: msg);
       return false;
-    } catch (e) {
-      String msg = e.toString().replaceFirst('Exception: ', '');
-      if (msg.contains('SocketException') || msg.contains('Failed host lookup')) {
-        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
-      }
-      state = state.copyWith(isLoading: false, error: msg);
+    } catch (error) {
+      state = state.copyWith(isLoading: false, error: emailAuthError(error));
       return false;
     }
   }
@@ -395,14 +360,17 @@ class AuthController extends Notifier<AuthState> {
           msg.contains('SocketException') ||
           msg.contains('Failed host lookup') ||
           msg.contains('ClientException')) {
-        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
+        msg =
+            'Network error: Unable to connect to Supabase. Please check your internet connection.';
       }
       state = state.copyWith(isLoading: false, error: msg);
       return false;
     } catch (e) {
       String msg = e.toString().replaceFirst('Exception: ', '');
-      if (msg.contains('SocketException') || msg.contains('Failed host lookup')) {
-        msg = 'Network error: Unable to connect to Supabase. Please check your internet connection.';
+      if (msg.contains('SocketException') ||
+          msg.contains('Failed host lookup')) {
+        msg =
+            'Network error: Unable to connect to Supabase. Please check your internet connection.';
       }
       state = state.copyWith(isLoading: false, error: msg);
       return false;
@@ -433,5 +401,60 @@ class AuthController extends Notifier<AuthState> {
   }
 }
 
-final authControllerProvider =
-    NotifierProvider<AuthController, AuthState>(AuthController.new);
+final authControllerProvider = NotifierProvider<AuthController, AuthState>(
+  AuthController.new,
+);
+
+String emailAuthError(Object error, {bool verifying = false}) {
+  if (error is AuthRetryableFetchException &&
+      (int.tryParse(error.statusCode ?? '') ?? 0) >= 500) {
+    if (error.message.toLowerCase().contains(
+      'error sending confirmation email',
+    )) {
+      return 'Could not send the verification email. Try again later.';
+    }
+    return 'The authentication service is temporarily unavailable. Try again later.';
+  }
+  if (error is AuthRetryableFetchException ||
+      error is TimeoutException ||
+      error is SocketException ||
+      error is http.ClientException) {
+    return 'Check your internet connection and try again.';
+  }
+  if (error is AuthException) {
+    if (error.statusCode == '429' ||
+        (error.code?.startsWith('over_') ?? false)) {
+      return 'Too many requests. Wait a minute and try again.';
+    }
+    return switch (error.code) {
+      'invalid_credentials' => 'Invalid email or password.',
+      'otp_expired' || 'otp_disabled' || 'bad_otp' =>
+        'This code is invalid, expired, or already used. Request a new code.',
+      'weak_password' => 'Choose a stronger password and try again.',
+      'same_password' =>
+        'Choose a password different from your current password.',
+      'email_address_invalid' || 'validation_failed' when !verifying =>
+        'Check your email address and try again.',
+      'email_confirmation_required' ||
+      'auth_unavailable' ||
+      'email_provider_disabled' =>
+        'Email authentication is temporarily unavailable.',
+      'email_change_missing' =>
+        'Start the email change again to get new codes.',
+      'email_exists' || 'user_already_exists' =>
+        'This address could not be added. Try a different address.',
+      'email_not_confirmed' => 'Verify your email address first.',
+      'session_not_found' || 'session_expired' =>
+        'Your session has expired. Sign in or request a new recovery code.',
+      'invalid_current_password' => 'The current password is incorrect.',
+      'reauthentication_not_valid' =>
+        'The security code is invalid or expired.',
+      _ when error is AuthSessionMissingException =>
+        'Your session has expired. Sign in or request a new recovery code.',
+      _ when verifying && error.statusCode == '403' =>
+        'This code is invalid, expired, or already used. Request a new code.',
+      _ => 'Could not complete the request. Try again.',
+    };
+  }
+  return 'Could not complete the request. Try again.';
+}

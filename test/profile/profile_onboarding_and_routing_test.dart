@@ -1,15 +1,22 @@
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/network/sync_engine.dart';
+import 'package:paypr/core/widgets/illustration_color_mapper.dart';
 import 'package:paypr/data/local/database.dart';
 import 'package:paypr/data/local/drift_ledger_repository.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/domain/models/workspace_profile_header.dart';
+import 'package:paypr/presentation/auth/profile_onboarding_screen.dart';
 import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/ledger_providers.dart';
 import 'package:paypr/presentation/providers/profile_session_controller.dart';
 import 'package:paypr/presentation/providers/profile_session_state.dart';
+import 'package:paypr/presentation/providers/workspace_appearance.dart';
+import 'package:paypr/presentation/widgets/workspace_appearance_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../sync/support/fake_remote_gateway.dart';
 
@@ -79,6 +86,113 @@ void main() {
   }
 
   group('Profile Onboarding and Multi-Profile Routing', () {
+    testWidgets(
+      'Workspace setup themes its illustration and keeps actions above the keyboard',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 660);
+        addTearDown(tester.view.reset);
+        await prefs.setBool('development_allow_ledger_creation', false);
+        final platform = defaultTargetPlatform;
+        final colors = ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: platform == TargetPlatform.iOS
+              ? Brightness.dark
+              : Brightness.light,
+        );
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: createContainer(),
+            child: MaterialApp(
+              theme: ThemeData(platform: platform, colorScheme: colors),
+              home: const ProfileOnboardingScreen(userId: userUuidA),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final illustration = find.byType(SvgPicture);
+        expect(tester.getSize(illustration).width, inInclusiveRange(140, 180));
+        final mapper = IllustrationColorMapper(colors);
+        expect(
+          tester.widget<SvgPicture>(illustration).bytesLoader,
+          SvgAssetLoader(
+            'assets/icons/workspace_personal.svg',
+            colorMapper: mapper,
+          ),
+        );
+        expect(
+          mapper.substitute(null, 'path', 'fill', const Color(0xfff4b99d)),
+          colors.primary,
+        );
+        await tester.tap(find.text('Ledger coming soon'), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(find.text('See where your money goes'), findsOneWidget);
+
+        final appearance = find.byType(WorkspaceAppearancePicker);
+        await tester.ensureVisible(appearance);
+        await tester.tap(find.byTooltip('Tertiary workspace color'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Change profile icon'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Home'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<WorkspaceAppearancePicker>(appearance).value,
+          (color: WorkspaceColor.tertiary, profileIcon: WorkspaceProfileIcon.home),
+        );
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+        await tester.pumpAndSettle();
+        final create = find.text('Create workspace');
+        expect(tester.getBottomRight(create).dy, lessThan(410));
+        expect(create.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+
+    testWidgets('Create Workspace lets the user select Japanese yen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: createContainer(),
+          child: const MaterialApp(
+            home: ProfileOnboardingScreen(userId: userUuidA),
+          ),
+        ),
+      );
+      final currency = find.byKey(const Key('workspace_currency_picker'));
+      await tester.ensureVisible(currency);
+      await tester.tap(currency);
+      await tester.pumpAndSettle();
+      expect(find.text('Select Base Currency'), findsOneWidget);
+
+      final yen = find.widgetWithText(ListTile, 'JPY · Japanese yen (¥)');
+      await tester.ensureVisible(yen);
+      await tester.tap(yen);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: currency,
+          matching: find.text('JPY · Japanese yen (¥)'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(currency);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(yen).selected, isTrue);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Select Base Currency'), findsNothing);
+    });
+
     test('1. First signup with Expense profile creates Expense profile and opens it immediately', () async {
       final container = createContainer();
       final controller = container.read(profileSessionProvider.notifier);

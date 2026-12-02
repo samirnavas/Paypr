@@ -1,6 +1,21 @@
 import 'package:intl/intl.dart';
 
 class CurrencyFormatter {
+  static const workspaceCurrencies = {
+    'INR': 'Indian rupee',
+    'USD': 'US dollar',
+    'EUR': 'Euro',
+    'GBP': 'British pound',
+    'JPY': 'Japanese yen',
+    'AED': 'UAE dirham',
+    'CAD': 'Canadian dollar',
+    'AUD': 'Australian dollar',
+    'SGD': 'Singapore dollar',
+  };
+
+  static String workspaceCurrencyLabel(String code) =>
+      '$code · ${workspaceCurrencies[code]} (${getSymbol(code).trim()})';
+
   static const String currencySymbol = '₹';
 
   /// Resolves currency symbol for a currency code.

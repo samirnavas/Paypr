@@ -14,6 +14,8 @@ import '../../data/models/company_model.dart';
 import '../../data/models/user_profile_model.dart';
 import '../auth/app_root_gate.dart';
 import '../home/edit_profile_sheet.dart';
+import '../home/company_switcher_sheet.dart';
+import '../settings/delete_account_tile.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/profile_provider.dart';
@@ -410,50 +412,52 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   const SizedBox(height: 24),
                 ],
 
-                // 5. Logout Section Button inside Profile
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.error.withValues(alpha: 0.3),
-                      width: 1.2,
+                if (!isExpense) ...[
+                  _buildActionTile(
+                    context,
+                    title: 'Active business',
+                    subtitle: activeCompany.name,
+                    icon: isIos
+                        ? CupertinoIcons.building_2_fill
+                        : Icons.business_outlined,
+                    isIos: isIos,
+                    onTap: () => CompanySwitcherSheet.show(context),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildActionTile(
+                    context,
+                    title: 'Base currency',
+                    subtitle: activeCompany.currencyCode,
+                    icon: isIos
+                        ? CupertinoIcons.money_dollar_circle
+                        : Icons.currency_exchange,
+                    isIos: isIos,
+                    onTap: () => showWorkspaceCurrencyPicker(
+                      context,
+                      ref,
+                      activeCompany,
                     ),
                   ),
-                  child: InkWell(
+                ],
+                if (ref.watch(authControllerProvider).isAuthenticated) ...[
+                  const SizedBox(height: 24),
+                  _buildSectionHeader(
+                    context,
+                    'Account management',
+                    Icons.manage_accounts_outlined,
+                    isIos,
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      isIos
+                          ? CupertinoIcons.square_arrow_right
+                          : Icons.logout_rounded,
+                    ),
+                    title: const Text('Sign out'),
                     onTap: () => _confirmLogout(context),
-                    borderRadius: BorderRadius.circular(18),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            isIos
-                                ? CupertinoIcons.square_arrow_right
-                                : Icons.logout_rounded,
-                            color: Theme.of(context).colorScheme.error,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Logout from Account',
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
-                ),
-
+                  DeleteAccountTile(workspace: activeCompany),
+                ],
                 const SizedBox(height: 32),
               ],
             ),

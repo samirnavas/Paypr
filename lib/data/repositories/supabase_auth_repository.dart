@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/supabase_config.dart';
@@ -31,6 +33,9 @@ class SupabaseAuthRepository implements IAuthRepository {
 
   final SupabaseClient? _client;
   final SharedPreferences? _prefs;
+  final GoTrueClient Function()? _codeClientFactory;
+  GoTrueClient? _recoveryAuth;
+  Object? _recoveryAttempt;
   final StreamController<bool> _authStateController =
       StreamController<bool>.broadcast();
 
@@ -41,9 +46,13 @@ class SupabaseAuthRepository implements IAuthRepository {
   String? _cachedEmail;
   String? _cachedUserName;
 
-  SupabaseAuthRepository({SupabaseClient? client, SharedPreferences? prefs})
-    : _client = client ?? _getSafeSupabaseClient(),
-      _prefs = prefs {
+  SupabaseAuthRepository({
+    SupabaseClient? client,
+    SharedPreferences? prefs,
+    GoTrueClient Function()? codeClientFactory,
+  }) : _client = client ?? _getSafeSupabaseClient(),
+       _codeClientFactory = codeClientFactory,
+       _prefs = prefs {
     _loadFromPrefsSync();
     _init();
   }
@@ -112,17 +121,16 @@ class SupabaseAuthRepository implements IAuthRepository {
     if (client != null) {
       final currentSession = client.auth.currentSession;
       if (currentSession != null &&
+          !currentSession.user.isAnonymous &&
           isValidUuid(currentSession.user.id) &&
           isValidJwt(currentSession.accessToken)) {
         _cachedUserId = currentSession.user.id;
         _cachedSessionToken = currentSession.accessToken;
-        _cachedPhoneNumber = currentSession.user.phone ?? _cachedPhoneNumber;
-        _cachedEmail = currentSession.user.email ?? _cachedEmail;
+        _cachedPhoneNumber = currentSession.user.phone;
+        _cachedEmail = currentSession.user.email;
         final meta = currentSession.user.userMetadata;
         final name = meta?['full_name'] ?? meta?['name'];
-        if (name is String && name.isNotEmpty) {
-          _cachedUserName = name;
-        }
+        _cachedUserName = name is String && name.isNotEmpty ? name : null;
         await _persistAuthData(
           _cachedUserId,
           _cachedSessionToken,
@@ -132,42 +140,55 @@ class SupabaseAuthRepository implements IAuthRepository {
         );
       }
 
-      _supabaseAuthSub = client.auth.onAuthStateChange.listen((data) async {
-        final session = data.session;
-        if (session != null &&
-            isValidUuid(session.user.id) &&
-            isValidJwt(session.accessToken)) {
-          _cachedUserId = session.user.id;
-          _cachedSessionToken = session.accessToken;
-          _cachedPhoneNumber = session.user.phone ?? _cachedPhoneNumber;
-          _cachedEmail = session.user.email ?? _cachedEmail;
-          final meta = session.user.userMetadata;
-          final name = meta?['full_name'] ?? meta?['name'];
-          if (name is String && name.isNotEmpty) {
-            _cachedUserName = name;
+      _supabaseAuthSub = client.auth.onAuthStateChange.listen(
+        (data) async {
+          if (data.event == AuthChangeEvent.passwordRecovery) {
+            // Legacy recovery links are superseded by the in-app code flow.
+            try {
+              await client.auth.signOut();
+            } on Exception {
+              // Sign-out clears the local SDK session before going online.
+            }
+            return;
           }
-          await _persistAuthData(
-            _cachedUserId,
-            _cachedSessionToken,
-            _cachedPhoneNumber,
-            _cachedEmail,
-            _cachedUserName,
-          );
-          if (!_authStateController.isClosed) {
-            _authStateController.add(true);
+          final session = data.session;
+          if (session != null &&
+              !session.user.isAnonymous &&
+              isValidUuid(session.user.id) &&
+              isValidJwt(session.accessToken)) {
+            _cachedUserId = session.user.id;
+            _cachedSessionToken = session.accessToken;
+            _cachedPhoneNumber = session.user.phone;
+            _cachedEmail = session.user.email;
+            final meta = session.user.userMetadata;
+            final name = meta?['full_name'] ?? meta?['name'];
+            _cachedUserName = name is String && name.isNotEmpty ? name : null;
+            await _persistAuthData(
+              _cachedUserId,
+              _cachedSessionToken,
+              _cachedPhoneNumber,
+              _cachedEmail,
+              _cachedUserName,
+            );
+            if (!_authStateController.isClosed) {
+              _authStateController.add(isAuthenticated);
+            }
+          } else if (data.event == AuthChangeEvent.signedOut) {
+            _cachedUserId = null;
+            _cachedSessionToken = null;
+            _cachedPhoneNumber = null;
+            _cachedEmail = null;
+            _cachedUserName = null;
+            await _clearAuthData();
+            if (!_authStateController.isClosed) {
+              _authStateController.add(false);
+            }
           }
-        } else if (data.event == AuthChangeEvent.signedOut) {
-          _cachedUserId = null;
-          _cachedSessionToken = null;
-          _cachedPhoneNumber = null;
-          _cachedEmail = null;
-          _cachedUserName = null;
-          await _clearAuthData();
-          if (!_authStateController.isClosed) {
-            _authStateController.add(false);
-          }
-        }
-      });
+        },
+        onError: (Object _, StackTrace _) {
+          // The SDK retries network failures and emits signedOut on revocation.
+        },
+      );
     }
 
     if (!_authStateController.isClosed) {
@@ -186,9 +207,21 @@ class SupabaseAuthRepository implements IAuthRepository {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
       if (userId != null) await prefs.setString(_keyUserId, userId);
       if (token != null) await prefs.setString(_keySessionToken, token);
-      if (phone != null) await prefs.setString(_keyPhoneNumber, phone);
-      if (email != null) await prefs.setString(_keyEmail, email);
-      if (userName != null) await prefs.setString(_keyUserName, userName);
+      if (phone != null) {
+        await prefs.setString(_keyPhoneNumber, phone);
+      } else {
+        await prefs.remove(_keyPhoneNumber);
+      }
+      if (email != null) {
+        await prefs.setString(_keyEmail, email);
+      } else {
+        await prefs.remove(_keyEmail);
+      }
+      if (userName != null) {
+        await prefs.setString(_keyUserName, userName);
+      } else {
+        await prefs.remove(_keyUserName);
+      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Error persisting Supabase auth: $e');
@@ -214,11 +247,12 @@ class SupabaseAuthRepository implements IAuthRepository {
   @override
   bool get isAuthenticated {
     final client = _client;
-    if (client != null && client.auth.currentSession != null) {
-      final session = client.auth.currentSession!;
-      if (isValidUuid(session.user.id) && isValidJwt(session.accessToken)) {
-        return true;
-      }
+    if (client != null) {
+      final session = client.auth.currentSession;
+      return session != null &&
+          !session.user.isAnonymous &&
+          isValidUuid(session.user.id) &&
+          isValidJwt(session.accessToken);
     }
     // Legitimate offline access for an already authenticated user
     if (_cachedUserId != null && _cachedSessionToken != null) {
@@ -228,61 +262,29 @@ class SupabaseAuthRepository implements IAuthRepository {
   }
 
   @override
-  String? get currentPhoneNumber {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      return client.auth.currentUser!.phone ?? _cachedPhoneNumber;
-    }
-    return _cachedPhoneNumber;
-  }
+  String? get currentPhoneNumber =>
+      _client == null ? _cachedPhoneNumber : _client.auth.currentUser?.phone;
 
   @override
-  String? get currentUserEmail {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      return client.auth.currentUser!.email ?? _cachedEmail;
-    }
-    return _cachedEmail;
-  }
+  String? get currentUserEmail =>
+      _client == null ? _cachedEmail : _client.auth.currentUser?.email;
 
   @override
   String? get currentUserName {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      final meta = client.auth.currentUser!.userMetadata;
-      final name = meta?['full_name'] ?? meta?['name'];
-      if (name is String && name.isNotEmpty) {
-        return name;
-      }
-    }
-    return _cachedUserName;
+    if (_client == null) return _cachedUserName;
+    final meta = _client.auth.currentUser?.userMetadata;
+    final name = meta?['full_name'] ?? meta?['name'];
+    return name is String && name.isNotEmpty ? name : null;
   }
 
   @override
-  String? get currentUserId {
-    final client = _client;
-    if (client != null && client.auth.currentUser != null) {
-      final id = client.auth.currentUser!.id;
-      if (isValidUuid(id)) return id;
-    }
-    if (_cachedUserId != null && isValidUuid(_cachedUserId)) {
-      return _cachedUserId;
-    }
-    return null;
-  }
+  String? get currentUserId =>
+      isAuthenticated ? (_client?.auth.currentUser?.id ?? _cachedUserId) : null;
 
   @override
-  String? get currentSessionToken {
-    final client = _client;
-    if (client != null && client.auth.currentSession != null) {
-      final token = client.auth.currentSession!.accessToken;
-      if (isValidJwt(token)) return token;
-    }
-    if (_cachedSessionToken != null && isValidJwt(_cachedSessionToken)) {
-      return _cachedSessionToken;
-    }
-    return null;
-  }
+  String? get currentSessionToken => isAuthenticated
+      ? (_client?.auth.currentSession?.accessToken ?? _cachedSessionToken)
+      : null;
 
   @override
   Stream<bool> get authStateStream => _authStateController.stream;
@@ -290,7 +292,8 @@ class SupabaseAuthRepository implements IAuthRepository {
   @override
   Future<void> sendOtp(String phoneNumber) async {
     final digitsOnly = phoneNumber.replaceAll(RegExp(r'\D'), '');
-    if (digitsOnly.length < 10) {
+    if (digitsOnly.length < (phoneNumber.startsWith('+') ? 8 : 10) ||
+        digitsOnly.length > 15) {
       throw Exception('Please enter a valid 10-digit phone number');
     }
 
@@ -300,7 +303,10 @@ class SupabaseAuthRepository implements IAuthRepository {
     final client = _client;
 
     if (client != null && SupabaseConfig.isConfigured) {
-      await client.auth.signInWithOtp(phone: formattedPhone);
+      await client.auth.signInWithOtp(
+        phone: formattedPhone,
+        shouldCreateUser: false,
+      );
     } else {
       throw const AuthException(
         'Cloud authentication is unavailable. Please check your network connection.',
@@ -344,12 +350,37 @@ class SupabaseAuthRepository implements IAuthRepository {
         }
       } catch (e) {
         if (kDebugMode) {
-          debugPrint('Supabase verifyOtp error: $e');
+          debugPrint('Phone verification failed: ${e.runtimeType}');
         }
         rethrow;
       }
     }
     return false;
+  }
+
+  GoTrueClient get _auth =>
+      _client?.auth ??
+      (throw const AuthException(
+        'Cloud authentication is unavailable.',
+        code: 'auth_unavailable',
+      ));
+
+  GoTrueClient _newCodeClient() {
+    final factory = _codeClientFactory;
+    if (factory != null) return factory();
+    final endpoint = Uri.parse('${SupabaseConfig.url}/auth/v1');
+    // GoTrue groups browser auth broadcasts by hostname. A temporary client
+    // needs its own channel as well as its own in-memory session.
+    final url = kIsWeb
+        ? endpoint.replace(host: '${const Uuid().v4()}.invalid')
+        : endpoint;
+    return GoTrueClient(
+      url: url.toString(),
+      headers: _auth.headers,
+      httpClient: kIsWeb ? _CodeAuthTransport(endpoint.host) : null,
+      flowType: AuthFlowType.implicit,
+      autoRefreshToken: false,
+    );
   }
 
   @override
@@ -358,72 +389,34 @@ class SupabaseAuthRepository implements IAuthRepository {
     required String password,
     required String name,
   }) async {
-    final trimmedEmail = email.trim();
-    final trimmedPassword = password.trim();
-    final trimmedName = name.trim();
-    final client = _client;
-
-    if (client == null || !SupabaseConfig.isConfigured) {
-      throw const AuthException(
-        'Cloud authentication is unavailable. Please check your network connection.',
-      );
-    }
-
+    final auth = _newCodeClient();
     try {
-      final response = await client.auth.signUp(
-        email: trimmedEmail,
-        password: trimmedPassword,
-        data: {'full_name': trimmedName},
+      try {
+        final response = await auth.signUp(
+          email: email.trim(),
+          password: password,
+          data: {'full_name': name.trim()},
+        );
+        if (response.session != null) {
+          throw const AuthException(
+            'Email confirmation is required for registration.',
+            code: 'email_confirmation_required',
+          );
+        }
+      } on AuthException catch (error) {
+        if (error.code != 'user_already_exists' &&
+            error.code != 'email_exists' &&
+            error.message.toLowerCase() != 'user already registered') {
+          rethrow;
+        }
+      }
+      return SignUpResult(
+        isSuccess: true,
+        requiresEmailConfirmation: true,
+        email: email.trim(),
       );
-
-      final user = response.user;
-      if (user == null) {
-        throw const AuthException('Failed to create user on Supabase Auth');
-      }
-
-      final session = response.session;
-      if (session != null &&
-          isValidUuid(session.user.id) &&
-          isValidJwt(session.accessToken)) {
-        // Genuine session immediately available
-        _cachedUserId = session.user.id;
-        _cachedSessionToken = session.accessToken;
-        _cachedPhoneNumber = session.user.phone ?? _cachedPhoneNumber;
-        _cachedEmail = session.user.email ?? trimmedEmail;
-        _cachedUserName = trimmedName;
-
-        await _persistAuthData(
-          _cachedUserId,
-          _cachedSessionToken,
-          _cachedPhoneNumber,
-          _cachedEmail,
-          _cachedUserName,
-        );
-        _authStateController.add(true);
-
-        return SignUpResult(
-          isSuccess: true,
-          requiresEmailConfirmation: false,
-          userId: session.user.id,
-          email: trimmedEmail,
-        );
-      } else {
-        // User created, but Supabase requires email verification before session is granted
-        // Do not authenticate user, do not create fake token
-        return SignUpResult(
-          isSuccess: true,
-          requiresEmailConfirmation: true,
-          userId: user.id,
-          email: trimmedEmail,
-          message:
-              'Account created. Please check your email to confirm your account before signing in.',
-        );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Supabase signUpWithEmailAndPassword error: $e');
-      }
-      rethrow;
+    } finally {
+      await _disposeCodeClient(auth);
     }
   }
 
@@ -432,54 +425,192 @@ class SupabaseAuthRepository implements IAuthRepository {
     required String email,
     required String password,
   }) async {
-    final trimmedEmail = email.trim();
-    final trimmedPassword = password.trim();
-    final client = _client;
+    final response = await _auth.signInWithPassword(
+      email: email.trim(),
+      password: password,
+    );
+    return response.session != null && isAuthenticated;
+  }
 
-    if (client == null || !SupabaseConfig.isConfigured) {
-      throw const AuthException(
-        'Cloud authentication is unavailable. Please check your network connection.',
-      );
-    }
-
+  @override
+  Future<void> sendEmailCode(String email, EmailCodePurpose purpose) async {
+    final auth = _newCodeClient();
     try {
-      final response = await client.auth.signInWithPassword(
-        email: trimmedEmail,
-        password: trimmedPassword,
-      );
+      if (purpose == EmailCodePurpose.recovery) {
+        await auth.resetPasswordForEmail(email.trim());
+      } else {
+        await auth.resend(type: OtpType.signup, email: email.trim());
+      }
+    } finally {
+      auth.dispose();
+    }
+  }
 
-      final session = response.session;
-      if (session != null &&
-          isValidUuid(session.user.id) &&
-          isValidJwt(session.accessToken)) {
-        _cachedUserId = session.user.id;
-        _cachedSessionToken = session.accessToken;
-        _cachedPhoneNumber = session.user.phone ?? _cachedPhoneNumber;
-        _cachedEmail = session.user.email ?? trimmedEmail;
-        final meta = session.user.userMetadata;
-        if (meta != null &&
-            meta['full_name'] != null &&
-            (meta['full_name'] as String).isNotEmpty) {
-          _cachedUserName = meta['full_name'] as String;
-        }
-        await _persistAuthData(
-          _cachedUserId,
-          _cachedSessionToken,
-          _cachedPhoneNumber,
-          _cachedEmail,
-          _cachedUserName,
-        );
-        _authStateController.add(true);
-        return true;
+  @override
+  Future<void> verifySignupCode(String email, String code) async {
+    if (_auth.currentSession != null) throw AuthSessionMissingException();
+    final response = await _auth.verifyOTP(
+      email: email,
+      token: code,
+      // Use the narrow signup token type. The broader email type also accepts
+      // other email token purposes.
+      // ignore: deprecated_member_use
+      type: OtpType.signup,
+    );
+    if (response.session == null) throw AuthSessionMissingException();
+  }
+
+  @override
+  Future<void> verifyRecoveryCode(String email, String code) async {
+    final previous = _recoveryAuth;
+    _recoveryAuth = null;
+    final attempt = Object();
+    _recoveryAttempt = attempt;
+    if (previous != null) await _disposeCodeClient(previous);
+    final auth = _newCodeClient();
+    try {
+      final response = await auth.verifyOTP(
+        email: email,
+        token: code,
+        type: OtpType.recovery,
+      );
+      if (response.session == null || !identical(_recoveryAttempt, attempt)) {
+        throw AuthSessionMissingException();
       }
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Supabase signInWithEmailAndPassword error: $e');
-      }
+      _recoveryAuth = auth;
+      _recoveryAttempt = null;
+    } catch (_) {
+      if (identical(_recoveryAttempt, attempt)) _recoveryAttempt = null;
+      await _disposeCodeClient(auth);
       rethrow;
     }
   }
+
+  @override
+  Future<void> resetPassword(String password) async {
+    final auth = _recoveryAuth;
+    if (auth == null) throw AuthSessionMissingException();
+    await auth.updateUser(UserAttributes(password: password));
+    await cancelPasswordRecovery();
+  }
+
+  @override
+  Future<void> cancelPasswordRecovery() async {
+    _recoveryAttempt = null;
+    final auth = _recoveryAuth;
+    _recoveryAuth = null;
+    if (auth != null) await _disposeCodeClient(auth);
+  }
+
+  Future<void> _disposeCodeClient(GoTrueClient auth) async {
+    try {
+      if (auth.currentSession != null) await auth.signOut();
+    } on Exception {
+      // The SDK clears the local session before attempting remote sign-out.
+    } finally {
+      auth.dispose();
+    }
+  }
+
+  @override
+  bool? get isCurrentEmailVerified {
+    final user = _client?.auth.currentUser;
+    return user == null ? null : user.emailConfirmedAt != null;
+  }
+
+  @override
+  String? get pendingEmail => _client?.auth.currentUser?.newEmail;
+
+  @override
+  Future<void> requestEmailChange(String email) async {
+    await _auth.updateUser(UserAttributes(email: email));
+  }
+
+  @override
+  Future<void> resendEmailChange(String newEmail) async {
+    final user = (await _auth.getUser()).user;
+    if (user?.newEmail?.toLowerCase() != newEmail.toLowerCase()) {
+      throw const AuthException(
+        'Email change is no longer pending.',
+        code: 'email_change_missing',
+      );
+    }
+    final email = user?.email;
+    if (email == null || email.isEmpty) {
+      await requestEmailChange(newEmail);
+    } else {
+      await _auth.resend(type: OtpType.emailChange, email: email);
+    }
+  }
+
+  @override
+  Future<bool> verifyEmailChange({
+    required String destination,
+    required String newEmail,
+    required String code,
+  }) async {
+    final activeId = _auth.currentUser?.id;
+    final user = (await _auth.getUser()).user;
+    bool matches(String? address, String input) =>
+        address?.toLowerCase() == input.toLowerCase();
+    if (user == null || user.id != activeId) {
+      throw AuthSessionMissingException();
+    }
+    if (matches(user.email, newEmail) && user.emailConfirmedAt != null) {
+      // A previous request can finish on the server after a network interruption.
+      await _auth.refreshSession();
+      return true;
+    }
+    if (!matches(user.newEmail, newEmail) ||
+        (!matches(user.email, destination) &&
+            !matches(user.newEmail, destination))) {
+      throw const AuthException(
+        'Email change is no longer pending.',
+        code: 'email_change_missing',
+      );
+    }
+    final auth = _newCodeClient();
+    try {
+      final response = await auth.verifyOTP(
+        type: OtpType.emailChange,
+        email: destination,
+        token: code,
+      );
+      if (response.session == null) return false;
+      if (response.user?.id != activeId || _auth.currentUser?.id != activeId) {
+        throw AuthSessionMissingException();
+      }
+      await _auth.refreshSession();
+      return true;
+    } finally {
+      await _disposeCodeClient(auth);
+    }
+  }
+
+  @override
+  Future<void> changePassword(
+    String password, {
+    String? currentPassword,
+    String? nonce,
+  }) async {
+    final user = (await _auth.getUser()).user;
+    if (user?.emailConfirmedAt == null) {
+      throw const AuthException(
+        'Verify your email first.',
+        code: 'email_not_confirmed',
+      );
+    }
+    await _auth.updateUser(
+      UserAttributes(
+        password: password,
+        currentPassword: currentPassword,
+        nonce: nonce,
+      ),
+    );
+  }
+
+  @override
+  Future<void> reauthenticate() => _auth.reauthenticate();
 
   @override
   Future<bool> signInWithGoogle() async {
@@ -528,7 +659,7 @@ class SupabaseAuthRepository implements IAuthRepository {
       );
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('Supabase signInWithGoogle error: $e');
+        debugPrint('Google sign-in failed: ${e.runtimeType}');
       }
       rethrow;
     }
@@ -559,6 +690,25 @@ class SupabaseAuthRepository implements IAuthRepository {
 
   void dispose() {
     _supabaseAuthSub?.cancel();
+    unawaited(cancelPasswordRecovery());
     _authStateController.close();
+  }
+}
+
+// Forward requests to the configured Supabase endpoint from a private SDK
+// broadcast channel on web. Both hostnames are constructed by this repository.
+class _CodeAuthTransport extends http.BaseClient {
+  _CodeAuthTransport(this.host);
+
+  final String host;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    final original = request as http.Request;
+    final forwarded =
+        http.Request(original.method, original.url.replace(host: host))
+          ..headers.addAll(original.headers)
+          ..bodyBytes = original.bodyBytes;
+    return forwarded.send();
   }
 }

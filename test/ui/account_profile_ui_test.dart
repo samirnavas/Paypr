@@ -158,9 +158,9 @@ void main() {
 
       // Starts in Expense mode by default
       expect(find.text('Personal & Expense'), findsOneWidget);
-      expect(find.text('Workspace Name'), findsOneWidget);
-      expect(find.text('INR - Indian Rupee (₹)'), findsOneWidget);
-      expect(find.text('GSTIN (Optional)'), findsNothing);
+      expect(find.text('Workspace name'), findsOneWidget);
+      expect(find.text('INR · Indian rupee (₹)'), findsOneWidget);
+      expect(find.text('GSTIN (optional)'), findsNothing);
 
       final container = ProviderScope.containerOf(
         tester.element(find.byType(ProfileOnboardingScreen)),
@@ -169,27 +169,35 @@ void main() {
       await flag.setEnabled(false);
       await tester.pumpAndSettle();
 
-      expect(find.text('Soon'), findsOneWidget);
-      await tester.tap(find.text('Ledger'));
-      await tester.pumpAndSettle();
+      final disabledLedger = find.widgetWithText(
+        FilledButton,
+        'Ledger coming soon',
+      );
+      expect(tester.widget<FilledButton>(disabledLedger).onPressed, isNull);
 
-      expect(find.text('Workspace Name'), findsOneWidget);
-      expect(find.text('Business Details & Compliance'), findsNothing);
+      expect(find.text('Workspace name'), findsOneWidget);
+      expect(find.text('Business details'), findsNothing);
 
-      await tester.tap(find.byTooltip('Change profile icon'));
+      final iconPicker = find.byTooltip('Change profile icon');
+      await tester.ensureVisible(iconPicker);
+      await tester.tap(iconPicker);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Home'));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.home_outlined), findsOneWidget);
-      await tester.tap(find.byTooltip('Tertiary workspace color'));
+      final colorPicker = find.byTooltip('Tertiary workspace color');
+      await tester.ensureVisible(colorPicker);
+      await tester.tap(colorPicker);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.check_rounded), findsOneWidget);
 
       await flag.setEnabled(true);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ledger'));
+      final ledger = find.text('Ledger');
+      await tester.ensureVisible(ledger);
+      await tester.tap(ledger);
       await tester.pumpAndSettle();
-      expect(find.text('Business Details & Compliance'), findsOneWidget);
+      expect(find.text('Business details'), findsOneWidget);
     });
 
     testWidgets('ActiveProfileIndicatorPill shows active workspace name and domain badge',

@@ -403,7 +403,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                       },
                     ),
 
-                  // 5. Settings & Preferences
+                  // 5. Settings
                   ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(8),
@@ -426,7 +426,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                       ),
                     ),
                     title: const Text(
-                      'Settings & Preferences',
+                      'Settings',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,

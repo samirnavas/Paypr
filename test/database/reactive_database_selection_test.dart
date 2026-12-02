@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/data/local/connection/connection.dart';
 import 'package:paypr/data/local/database.dart';
+import 'package:paypr/data/mock/mock_auth_repository.dart';
 import 'package:paypr/domain/repositories/i_auth_repository.dart';
 import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/ledger_providers.dart';
@@ -14,7 +15,7 @@ import 'package:paypr/presentation/providers/profile_session_controller.dart';
 import 'package:paypr/presentation/providers/profile_session_state.dart';
 
 /// Test mock auth repository that allows dynamic state emission
-class ReactiveMockAuthRepository implements IAuthRepository {
+class ReactiveMockAuthRepository extends MockAuthRepository {
   bool _isAuth = false;
   String? _uid;
   String? _email;
@@ -97,6 +98,7 @@ class ReactiveMockAuthRepository implements IAuthRepository {
     emitLogout();
   }
 
+  @override
   void dispose() {
     _controller.close();
   }

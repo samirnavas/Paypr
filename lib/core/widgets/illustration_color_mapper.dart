@@ -14,6 +14,10 @@ class IllustrationColorMapper extends ColorMapper {
     String attributeName,
     Color color,
   ) => switch (color) {
+    const Color(0xfff4b99d) => colors.primary,
+    const Color(0xff503426) => colors.primaryContainer,
+    const Color(0xff73503c) => colors.secondaryContainer,
+    const Color(0xff30251f) => colors.surface,
     const Color(0xff805039) =>
       attributeName == 'stroke' ? colors.onSecondaryContainer : colors.primary,
     const Color(0xfffff5ef) =>

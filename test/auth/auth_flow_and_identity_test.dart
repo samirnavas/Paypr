@@ -38,52 +38,69 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    testWidgets('1. Signup screen does NOT have Business Ledger / Expense Tracker selector',
-        (tester) async {
-      final mockAuth = MockAuthRepository(isAuthenticated: false, userId: null);
+    testWidgets(
+      '1. Signup screen does NOT have Business Ledger / Expense Tracker selector',
+      (tester) async {
+        final mockAuth = MockAuthRepository(
+          isAuthenticated: false,
+          userId: null,
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(mockAuth),
-          ],
-          child: const MaterialApp(
-            home: PhoneInputScreen(),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(mockAuth)],
+            child: const MaterialApp(home: PhoneInputScreen()),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Verify Sign Up / Login switcher exists and Phone OTP is removed
-      expect(find.text('Sign Up'), findsWidgets);
-      expect(find.text('Sign In'), findsWidgets);
-      expect(find.text('Phone OTP'), findsNothing);
-      expect(find.text('+91'), findsNothing);
+        // Verify Sign Up / Login switcher exists and Phone OTP is removed
+        expect(find.text('Sign Up'), findsWidgets);
+        expect(find.text('Sign In'), findsWidgets);
+        expect(find.text('Phone OTP'), findsNothing);
+        expect(find.text('+91'), findsNothing);
 
-      // Ensure we are in Sign Up mode (Create Account)
-      expect(find.text('Create Account'), findsOneWidget);
-      expect(find.text('Paypr'), findsOneWidget);
-      expect(find.text('Secure Cloud Accounting & Sync'), findsOneWidget);
-      expect(find.text('Already have an account? Login'), findsNothing);
-      expect(find.widgetWithText(OutlinedButton, 'Continue with Google'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Continue as guest for offline access'), findsOneWidget);
-      await tester.tap(find.byTooltip('Show password'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byKey(const Key('auth_password_field'))).obscureText,
-        isFalse,
-      );
+        // Ensure we are in Sign Up mode (Create Account)
+        expect(find.text('Create Account'), findsOneWidget);
+        expect(find.text('Paypr'), findsOneWidget);
+        expect(find.text('Secure Cloud Accounting & Sync'), findsOneWidget);
+        expect(find.text('Already have an account? Login'), findsNothing);
+        expect(
+          find.widgetWithText(OutlinedButton, 'Continue with Google'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(
+            TextButton,
+            'Continue as guest for offline access',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byTooltip('Show password'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(
+                find.descendant(
+                  of: find.byKey(const Key('auth_password_field')),
+                  matching: find.byType(TextField),
+                ),
+              )
+              .obscureText,
+          isFalse,
+        );
 
-      // Verify personal details inputs exist
-      expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
-      expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
-      expect(find.byKey(const Key('auth_password_field')), findsOneWidget);
+        // Verify personal details inputs exist
+        expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
+        expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
+        expect(find.byKey(const Key('auth_password_field')), findsOneWidget);
 
-      // Verify that profile type selector does NOT exist on the signup screen
-      expect(find.text('Profile Type:'), findsNothing);
-      expect(find.text('Business Ledger'), findsNothing);
-      expect(find.text('Expense Tracker'), findsNothing);
-    });
+        // Verify that profile type selector does NOT exist on the signup screen
+        expect(find.text('Profile Type:'), findsNothing);
+        expect(find.text('Business Ledger'), findsNothing);
+        expect(find.text('Expense Tracker'), findsNothing);
+      },
+    );
 
     test('2. Successful authentication exposes real Supabase UUID (not email/phone/usr_default)',
         () async {
@@ -126,109 +143,176 @@ void main() {
       expect(authState.userName, equals('Jane Doe'));
     });
 
-    testWidgets('3. Signup requiring email confirmation does NOT mark user as authenticated',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      '3. Signup requiring email confirmation does NOT mark user as authenticated',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      final mockAuth = MockAuthRepository(
-        isAuthenticated: false,
-        requiresEmailConfirmationOnSignUp: true,
-      );
+        final mockAuth = MockAuthRepository(
+          isAuthenticated: false,
+          requiresEmailConfirmationOnSignUp: true,
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(mockAuth),
-          ],
-          child: const MaterialApp(
-            home: PhoneInputScreen(),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(mockAuth)],
+            child: const MaterialApp(home: PhoneInputScreen()),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Screen starts in Sign Up mode by default
-      expect(find.text('Create Account'), findsOneWidget);
+        // Screen starts in Sign Up mode by default
+        expect(find.text('Create Account'), findsOneWidget);
 
-      // Fill in Name, Email, Password
-      await tester.enterText(find.byKey(const Key('signup_name_field')), 'John Smith');
-      await tester.enterText(find.byKey(const Key('auth_email_field')), 'john@example.com');
-      await tester.enterText(find.byKey(const Key('auth_password_field')), 'password123');
-      await tester.pumpAndSettle();
+        // Sign-up must reject weak passwords and mismatched confirmation.
+        await tester.enterText(
+          find.byKey(const Key('signup_name_field')),
+          'John Smith',
+        );
+        await tester.enterText(
+          find.byKey(const Key('auth_email_field')),
+          'john@example.com',
+        );
+        final password = find.byKey(const Key('auth_password_field'));
+        final confirmation = find.byKey(
+          const Key('signup_confirm_password_field'),
+        );
+        final createAccount = find.widgetWithText(
+          AdaptiveButton,
+          'Create Account',
+        );
+        expect(find.text('At least 8 characters'), findsOneWidget);
+        expect(confirmation, findsOneWidget);
 
-      // Tap Create Account
-      await tester.tap(find.widgetWithText(AdaptiveButton, 'Create Account'), warnIfMissed: false);
-      await tester.pumpAndSettle();
+        Future<void> submit() async {
+          await tester.ensureVisible(createAccount);
+          await tester.tap(createAccount);
+          await tester.pumpAndSettle();
+        }
 
-      // Verify email confirmation pending UI is displayed
-      expect(find.text('Verify Your Email'), findsOneWidget);
-      expect(find.text('john@example.com'), findsOneWidget);
-      expect(find.text('Proceed to Sign In'), findsOneWidget);
+        await tester.enterText(password, 'Short12');
+        await submit();
+        expect(
+          find.text('Password must be at least 8 characters'),
+          findsOneWidget,
+        );
 
-      // Verify user is NOT authenticated
-      expect(mockAuth.isAuthenticated, isFalse);
-      expect(mockAuth.currentSessionToken, isNull);
+        await tester.enterText(password, 'passphrase');
+        await submit();
+        expect(
+          find.text('Password must include an uppercase letter'),
+          findsOneWidget,
+        );
 
-      await tester.tap(find.text('Proceed to Sign In'), warnIfMissed: false);
-      await tester.pumpAndSettle();
+        await tester.enterText(password, 'Passphrase');
+        await tester.enterText(confirmation, 'different password');
+        await submit();
+        expect(find.text('Passwords do not match'), findsOneWidget);
 
-      expect(find.text('Sign In'), findsWidgets);
-    });
+        await tester.enterText(confirmation, 'Passphrase');
+        await submit();
+        expect(find.text('Verify Your Email'), findsOneWidget);
+        expect(find.text('john@example.com'), findsOneWidget);
+        expect(find.textContaining('Resend code in '), findsOneWidget);
+        expect(mockAuth.isAuthenticated, isFalse);
+        expect(mockAuth.currentSessionToken, isNull);
 
-    testWidgets('3b. Sign Up / Login switcher toggles between Create Account and Login views',
-        (tester) async {
-      final mockAuth = MockAuthRepository(isAuthenticated: false, userId: null);
+        await tester.enterText(
+          find.byKey(const Key('verification_code_field')),
+          '111111',
+        );
+        await tester.tap(find.text('Verify'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('invalid, expired, or already used'),
+          findsOneWidget,
+        );
+        expect(mockAuth.isAuthenticated, isFalse);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(mockAuth),
-          ],
-          child: const MaterialApp(
-            home: PhoneInputScreen(),
+        await tester.tap(find.text('Change email address'));
+        await tester.pumpAndSettle();
+        expect(find.text('Create Account'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '3b. Sign Up / Login switcher toggles between Create Account and Login views',
+      (tester) async {
+        final mockAuth = MockAuthRepository(
+          isAuthenticated: false,
+          userId: null,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(mockAuth)],
+            child: const MaterialApp(home: PhoneInputScreen()),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Initially in Sign Up mode
-      expect(find.text('Create Account'), findsOneWidget);
-      expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
+        // Initially in Sign Up mode
+        expect(find.text('Create Account'), findsOneWidget);
+        expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
 
-      // Switch to Login tab via segmented control
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
-      await tester.pumpAndSettle();
+        // Switch to Login tab via segmented control
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
+        await tester.pumpAndSettle();
 
-      // In Login mode: no Full Name field, Login button present
-      expect(find.byKey(const Key('signup_name_field')), findsNothing);
-      expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
-      expect(find.byKey(const Key('auth_password_field')), findsOneWidget);
-      expect(find.widgetWithText(AdaptiveButton, 'Sign In'), findsOneWidget);
-      final forgotPassword = find.widgetWithText(TextButton, 'Forgot password?');
-      expect(forgotPassword, findsOneWidget);
-      expect(find.byIcon(Icons.login_rounded), findsOneWidget);
-      expect(find.text('Continue as guest for offline access'), findsNothing);
-      final password = find.byKey(const Key('auth_password_field'));
-      expect(tester.getTopRight(forgotPassword).dx, tester.getTopRight(password).dx);
-      expect(tester.getTopLeft(forgotPassword).dy, tester.getBottomLeft(password).dy);
-      await tester.ensureVisible(forgotPassword);
-      await tester.tap(forgotPassword);
-      await tester.pumpAndSettle();
-      expect(find.text('Password reset is unavailable in this build.'), findsOneWidget);
+        // In Login mode: no Full Name field, Login button present
+        expect(find.byKey(const Key('signup_name_field')), findsNothing);
+        expect(
+          find.byKey(const Key('signup_confirm_password_field')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
+        expect(find.byKey(const Key('auth_password_field')), findsOneWidget);
+        expect(find.text('At least 8 characters'), findsNothing);
+        expect(find.widgetWithText(AdaptiveButton, 'Sign In'), findsOneWidget);
+        final forgotPassword = find.widgetWithText(
+          TextButton,
+          'Forgot password?',
+        );
+        expect(forgotPassword, findsOneWidget);
+        expect(find.byIcon(Icons.login_rounded), findsOneWidget);
+        expect(find.text('Continue as guest for offline access'), findsNothing);
+        final password = find.byKey(const Key('auth_password_field'));
+        expect(
+          tester.getTopRight(forgotPassword).dx,
+          tester.getTopRight(password).dx,
+        );
+        expect(
+          tester.getTopLeft(forgotPassword).dy,
+          tester.getBottomLeft(password).dy,
+        );
+        await tester.ensureVisible(forgotPassword);
+        await tester.tap(forgotPassword);
+        await tester.pumpAndSettle();
+        expect(find.text('Forgot password'), findsOneWidget);
+        expect(find.text('Send code'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
 
-      // Switch back to Sign Up using the connected group
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign Up'));
-      await tester.pumpAndSettle();
+        // Switch back to Sign Up using the connected group
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign Up'));
+        await tester.pumpAndSettle();
 
-      // Back in Sign Up mode
-      expect(find.text('Create Account'), findsOneWidget);
-      expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
-      expect(find.widgetWithText(AdaptiveButton, 'Create Account'), findsOneWidget);
-      expect(forgotPassword, findsNothing);
-      expect(find.text('Continue as guest for offline access'), findsOneWidget);
-    });
+        // Back in Sign Up mode
+        expect(find.text('Create Account'), findsOneWidget);
+        expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
+        expect(
+          find.widgetWithText(AdaptiveButton, 'Create Account'),
+          findsOneWidget,
+        );
+        expect(forgotPassword, findsNothing);
+        expect(
+          find.text('Continue as guest for offline access'),
+          findsOneWidget,
+        );
+      },
+    );
 
     test('4. No fake JWT or synthetic authenticated state allowed', () async {
       final prefs = await SharedPreferences.getInstance();

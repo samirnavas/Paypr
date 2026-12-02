@@ -290,12 +290,6 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
     return false;
   }
 
-  Widget _buildSwipeEditBackground(BuildContext context, bool isIos) =>
-      AdaptiveSwipeBackgrounds.edit(context, isIos: isIos);
-
-  Widget _buildSwipeDeleteBackground(BuildContext context, bool isIos) =>
-      AdaptiveSwipeBackgrounds.delete(context, isIos: isIos);
-
   void _showPartyContextMenu(BuildContext context, Party party) {
     HapticFeedback.mediumImpact();
     final isIos = AdaptiveThemeHelper.isIos(context);
@@ -880,30 +874,11 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                           );
                         }
 
-                        return Dismissible(
+                        return AdaptiveDestructiveDismissible(
                           key: ValueKey('party_${party.id}'),
-                          direction: DismissDirection.horizontal,
-                          dismissThresholds: const {
-                            DismissDirection.startToEnd: 0.25,
-                            DismissDirection.endToStart: 0.25,
-                          },
-                          background: _buildSwipeEditBackground(context, isIos),
-                          secondaryBackground: _buildSwipeDeleteBackground(
-                            context,
-                            isIos,
-                          ),
-                          confirmDismiss: (direction) async {
-                            if (direction == DismissDirection.startToEnd) {
-                              HapticFeedback.lightImpact();
-                              _openEditParty(party);
-                              return false;
-                            } else if (direction ==
-                                DismissDirection.endToStart) {
-                              HapticFeedback.mediumImpact();
-                              return await _handleDeleteParty(party);
-                            }
-                            return false;
-                          },
+                          threshold: 0.25,
+                          onEdit: () => _openEditParty(party),
+                          confirmDestructive: () => _handleDeleteParty(party),
                           child: InkWell(
                             onTap: openLedger,
                             onLongPress: () =>

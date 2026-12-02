@@ -76,6 +76,7 @@ class AdaptiveSwipeBackgrounds {
     String label = 'Delete',
     IconData? icon,
     bool? isIos,
+    bool? trashOpen,
   }) {
     final useIos = isIos ?? AdaptiveThemeHelper.isIos(context);
 
@@ -97,7 +98,10 @@ class AdaptiveSwipeBackgrounds {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(icon ?? CupertinoIcons.trash, color: Colors.white, size: 22),
+            if (trashOpen != null)
+              _SwipeTrashIcon(isOpen: trashOpen, color: Colors.white)
+            else
+              Icon(icon ?? CupertinoIcons.trash, color: Colors.white, size: 22),
           ],
         ),
       );
@@ -124,15 +128,161 @@ class AdaptiveSwipeBackgrounds {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(
-            icon ?? Icons.delete_outline_rounded,
-            color: theme.colorScheme.onErrorContainer,
-            size: 22,
-          ),
+          if (trashOpen != null)
+            _SwipeTrashIcon(
+              isOpen: trashOpen,
+              color: theme.colorScheme.onErrorContainer,
+            )
+          else
+            Icon(
+              icon ?? Icons.delete_outline_rounded,
+              color: theme.colorScheme.onErrorContainer,
+              size: 22,
+            ),
         ],
       ),
     );
   }
+}
+
+/// A swipe action that arms its destructive side at the dismissal threshold.
+class AdaptiveDestructiveDismissible extends StatefulWidget {
+  const AdaptiveDestructiveDismissible({
+    required super.key,
+    required this.confirmDestructive,
+    required this.child,
+    this.onEdit,
+    this.destructiveLabel = 'Delete',
+    this.threshold = 0.4,
+  });
+
+  final Future<bool> Function() confirmDestructive;
+  final VoidCallback? onEdit;
+  final String destructiveLabel;
+  final double threshold;
+  final Widget child;
+
+  @override
+  State<AdaptiveDestructiveDismissible> createState() =>
+      _AdaptiveDestructiveDismissibleState();
+}
+
+class _AdaptiveDestructiveDismissibleState
+    extends State<AdaptiveDestructiveDismissible> {
+  bool _destructiveArmed = false;
+
+  void _updateSwipe(DismissUpdateDetails details) {
+    final armed =
+        details.direction == DismissDirection.endToStart && details.reached;
+    if (_destructiveArmed == armed) return;
+    setState(() => _destructiveArmed = armed);
+    if (armed) HapticFeedback.mediumImpact();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onEdit = widget.onEdit;
+    return ClipRect(
+      child: Dismissible(
+        key: ObjectKey(this),
+        direction: onEdit == null
+            ? DismissDirection.endToStart
+            : DismissDirection.horizontal,
+        dismissThresholds: {
+          DismissDirection.startToEnd: widget.threshold,
+          DismissDirection.endToStart: widget.threshold,
+        },
+        onUpdate: _updateSwipe,
+        background: onEdit == null
+            ? const SizedBox.shrink()
+            : AdaptiveSwipeBackgrounds.edit(context),
+        secondaryBackground: AdaptiveSwipeBackgrounds.delete(
+          context,
+          label: widget.destructiveLabel,
+          trashOpen: _destructiveArmed,
+        ),
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.endToStart) {
+            return widget.confirmDestructive();
+          }
+          if (onEdit != null) {
+            HapticFeedback.lightImpact();
+            onEdit();
+          }
+          return false;
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _SwipeTrashIcon extends StatelessWidget {
+  const _SwipeTrashIcon({required this.isOpen, required this.color});
+
+  final bool isOpen;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: isOpen ? 0.45 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      builder: (context, angle, _) => CustomPaint(
+        size: const Size.square(24),
+        painter: _SwipeTrashPainter(color, angle),
+      ),
+    );
+  }
+}
+
+class _SwipeTrashPainter extends CustomPainter {
+  const _SwipeTrashPainter(this.color, this.lidAngle);
+
+  final Color color;
+  final double lidAngle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.7
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final bin = Path()
+      ..moveTo(6, 10)
+      ..lineTo(7, 20)
+      ..quadraticBezierTo(7.2, 22, 9, 22)
+      ..lineTo(15, 22)
+      ..quadraticBezierTo(16.8, 22, 17, 20)
+      ..lineTo(18, 10);
+    canvas.drawPath(bin, stroke);
+    canvas.drawLine(const Offset(10, 13), const Offset(10, 18), stroke);
+    canvas.drawLine(const Offset(14, 13), const Offset(14, 18), stroke);
+
+    // Rotate the lid around its right edge so the handle moves with it.
+    canvas.save();
+    canvas.translate(20, 9);
+    canvas.rotate(lidAngle);
+    canvas.drawLine(const Offset(-16, 0), Offset.zero, stroke);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-11, 0)
+        ..lineTo(-10, -3)
+        ..lineTo(-6, -3)
+        ..lineTo(-5, 0),
+      stroke,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SwipeTrashPainter oldDelegate) =>
+      color != oldDelegate.color || lidAngle != oldDelegate.lidAngle;
 }
 
 /// Platform-adaptive list tile primitive matching the exact visuals of the ledger's party tile.

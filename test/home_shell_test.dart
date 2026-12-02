@@ -16,10 +16,20 @@ import 'package:paypr/presentation/home/dashboard_sidebar_drawer.dart';
 import 'package:paypr/presentation/home/home_shell.dart';
 import 'package:paypr/presentation/home/party_list_tab.dart';
 import 'package:paypr/presentation/profile/profile_screen.dart';
+import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/ledger_providers.dart';
 import 'package:paypr/presentation/providers/profile_provider.dart';
 import 'package:paypr/presentation/settings/settings_screen.dart';
+
+class _SettingsAuth extends AuthController {
+  _SettingsAuth(this.signedIn);
+
+  final bool signedIn;
+
+  @override
+  AuthState build() => AuthState(isAuthenticated: signedIn);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -179,7 +189,7 @@ void main() {
         await tester.tap(editDetails);
         await tester.pumpAndSettle();
         expect(find.text('Account number (optional)'), findsOneWidget);
-        Navigator.of(tester.element(find.text('Edit Workspace'))).pop();
+        Navigator.of(tester.element(find.text('Edit business details'))).pop();
         await tester.pumpAndSettle();
         Navigator.of(tester.element(find.byType(ProfileScreen))).pop();
         await tester.pumpAndSettle();
@@ -306,7 +316,7 @@ void main() {
       tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
       await tester.pumpAndSettle();
       expect(find.text('Switch Workspace'), findsOneWidget);
-      expect(find.text('Settings & Preferences'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Cash Flow & Intelligence'), findsNothing);
       expect(find.text('ERP Modules & Licensing'), findsNothing);
 
@@ -463,7 +473,7 @@ void main() {
       expect(find.text('Switch Workspace'), findsOneWidget);
       expect(find.text('Sync & storage'), findsOneWidget);
       expect(find.text('Export'), findsOneWidget);
-      expect(find.text('Settings & Preferences'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
 
       // Verify ledger concepts are NOT shown
       expect(find.text('Cash Flow & Intelligence'), findsNothing);
@@ -520,52 +530,64 @@ void main() {
       expect(find.text('Edit business and bank details'), findsNothing);
     });
 
-    testWidgets('SettingsScreen hides GSTIN, cheque printing, signature, and e-invoice in expense mode', (tester) async {
-      final profile = UserProfile(
-        id: 'usr_test',
-        name: 'John Doe',
-        phoneNumber: '+91 99999 00000',
-        email: 'john@example.com',
-        companies: [expenseCompany],
-        activeCompanyId: expenseCompany.id,
-      );
+    for (final signedIn in [false, true]) {
+      testWidgets('Expense Settings shows sync only when signed in ($signedIn)', (
+        tester,
+      ) async {
+        final profile = UserProfile(
+          id: 'usr_test',
+          name: 'John Doe',
+          phoneNumber: '+91 99999 00000',
+          email: 'john@example.com',
+          companies: [expenseCompany],
+          activeCompanyId: expenseCompany.id,
+        );
 
-      final container = ProviderContainer(
-        overrides: [
-          appDatabaseProvider.overrideWithValue(db),
-          syncEngineProvider.overrideWithValue(_FakeSyncEngine(db: db)),
-          userProfileProvider.overrideWith(() => _TestUserProfileNotifier(profile)),
-        ],
-      );
-      addTearDown(container.dispose);
+        final container = ProviderContainer(
+          overrides: [
+            authControllerProvider.overrideWith(() => _SettingsAuth(signedIn)),
+            appDatabaseProvider.overrideWithValue(db),
+            syncEngineProvider.overrideWithValue(_FakeSyncEngine(db: db)),
+            userProfileProvider.overrideWith(
+              () => _TestUserProfileNotifier(profile),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: SettingsScreen(),
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: SettingsScreen()),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Verify GSTIN is hidden in subtitle
-      expect(find.textContaining('GSTIN:'), findsNothing);
-      expect(find.text('Personal expenses'), findsOneWidget);
+        // Verify GSTIN is hidden in subtitle
+        expect(find.textContaining('GSTIN:'), findsNothing);
+        expect(find.text('Personal expenses'), findsNothing);
+        expect(
+          find.text('Sync & storage'),
+          signedIn ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('Delete Paypr account'), findsNothing);
+        expect(find.text('Audit log'), findsNothing);
+        expect(find.text('DATA & STORAGE'), findsOneWidget);
 
-      // Verify Invoicing & Statutory section is hidden
-      expect(find.text('INVOICING, BRANDING & STATUTORY'), findsNothing);
-      expect(find.text('CTS-2010 Cheque Printing'), findsNothing);
-      expect(find.text('Signature & Company Branding'), findsNothing);
-      expect(find.text('e-Invoice & GST Compliance'), findsNothing);
+        // Verify Invoicing & Statutory section is hidden
+        expect(find.text('INVOICING, BRANDING & STATUTORY'), findsNothing);
+        expect(find.text('CTS-2010 Cheque Printing'), findsNothing);
+        expect(find.text('Signature & Company Branding'), findsNothing);
+        expect(find.text('e-Invoice & GST Compliance'), findsNothing);
 
-      // Verify Business Ledger Workspace, Security & Audit Logs, Master Reporting Hub and PRO badge are hidden in Expense Mode
-      expect(find.text('Business Ledger Workspace'), findsNothing);
-      expect(find.text('Security & Audit Logs'), findsNothing);
-      expect(find.text('Master Reporting Hub'), findsNothing);
-      expect(find.text('REPORTING & COMPLIANCE'), findsNothing);
-      expect(find.text('PRO'), findsNothing);
-    });
+        // Verify Business Ledger Workspace, Security & Audit Logs, Master Reporting Hub and PRO badge are hidden in Expense Mode
+        expect(find.text('Business Ledger Workspace'), findsNothing);
+        expect(find.text('Security & Audit Logs'), findsNothing);
+        expect(find.text('Master Reporting Hub'), findsNothing);
+        expect(find.text('REPORTING & COMPLIANCE'), findsNothing);
+        expect(find.text('PRO'), findsNothing);
+      });
+    }
   });
 }
 

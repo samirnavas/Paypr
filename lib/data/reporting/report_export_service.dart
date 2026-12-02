@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -13,6 +14,15 @@ import '../models/voucher_model.dart';
 import 'report_models.dart';
 
 class ReportExportService {
+  static Future<pw.ThemeData> _pdfTheme() async {
+    final regular = await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
+    final bold = await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
+    return pw.ThemeData.withFont(
+      base: pw.Font.ttf(regular),
+      bold: pw.Font.ttf(bold),
+    );
+  }
+
   static String _csvCell(Object? value) {
     var text = value?.toString() ?? '';
     final trimmed = text.trimLeft();
@@ -89,18 +99,7 @@ class ReportExportService {
   }) async {
     final pdf = pw.Document();
 
-    pw.Font? regularFont;
-    pw.Font? boldFont;
-    try {
-      regularFont = await PdfGoogleFonts.interRegular().timeout(const Duration(milliseconds: 250));
-      boldFont = await PdfGoogleFonts.interBold().timeout(const Duration(milliseconds: 250));
-    } catch (_) {
-      // Fallback
-    }
-
-    final theme = (regularFont != null && boldFont != null)
-        ? pw.ThemeData.withFont(base: regularFont, bold: boldFont)
-        : pw.ThemeData.base();
+    final theme = await _pdfTheme();
 
     final primaryColor = PdfColor.fromHex('#1E293B');
 
@@ -306,18 +305,7 @@ class ReportExportService {
   }) async {
     final pdf = pw.Document();
 
-    pw.Font? regularFont;
-    pw.Font? boldFont;
-    try {
-      regularFont = await PdfGoogleFonts.interRegular().timeout(const Duration(milliseconds: 250));
-      boldFont = await PdfGoogleFonts.interBold().timeout(const Duration(milliseconds: 250));
-    } catch (_) {
-      // Fallback to default
-    }
-
-    final theme = (regularFont != null && boldFont != null)
-        ? pw.ThemeData.withFont(base: regularFont, bold: boldFont)
-        : pw.ThemeData.base();
+    final theme = await _pdfTheme();
 
     final primaryColor = PdfColor.fromHex('#1E293B');
 
@@ -408,7 +396,7 @@ class ReportExportService {
                       pw.Text('Total Income', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        CurrencyFormatter.format(totalIncome),
+                        CurrencyFormatter.format(totalIncome, currencyCode: company.currencyCode),
                         style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.green800),
                       ),
                     ],
@@ -418,7 +406,7 @@ class ReportExportService {
                       pw.Text('Total Expense', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        CurrencyFormatter.format(totalExpense),
+                        CurrencyFormatter.format(totalExpense, currencyCode: company.currencyCode),
                         style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.red800),
                       ),
                     ],
@@ -428,7 +416,7 @@ class ReportExportService {
                       pw.Text('Net Savings', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        CurrencyFormatter.format(netSavings),
+                        CurrencyFormatter.format(netSavings, currencyCode: company.currencyCode),
                         style: pw.TextStyle(
                           fontSize: 12,
                           fontWeight: pw.FontWeight.bold,
@@ -458,7 +446,7 @@ class ReportExportService {
                 final dateStr = DateFormatter.formatShortDate(txn.date);
                 final catName = (txn.categoryAccountId != null ? categoryNames[txn.categoryAccountId] : null) ?? '-';
                 final walletName = (txn.walletAccountId != null ? walletNames[txn.walletAccountId] : null) ?? '-';
-                final amountStr = CurrencyFormatter.format(txn.totalAmountInCents);
+                final amountStr = CurrencyFormatter.format(txn.totalAmountInCents, currencyCode: company.currencyCode);
                 final notes = txn.narration ?? txn.referenceNumber ?? '';
 
                 return [

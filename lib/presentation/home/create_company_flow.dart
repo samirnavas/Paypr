@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/modules/module_catalog.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
@@ -53,17 +54,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
 
   final TextEditingController _cashOpeningCtrl = TextEditingController();
   final TextEditingController _bankOpeningCtrl = TextEditingController();
-
-  final List<String> _commonCurrencies = const [
-    'INR',
-    'USD',
-    'EUR',
-    'GBP',
-    'AED',
-    'SGD',
-    'CAD',
-    'AUD',
-  ];
 
   @override
   void dispose() {
@@ -373,7 +363,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _commonCurrencies.map((curr) {
+          children: CurrencyFormatter.workspaceCurrencies.keys.map((curr) {
             final isSelected = _currencyCode == curr;
             return ChoiceChip(
               label: Text(

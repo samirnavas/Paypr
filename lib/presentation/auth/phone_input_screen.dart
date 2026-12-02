@@ -9,16 +9,18 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_links.dart';
 import '../../core/constants/strings.dart';
-import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_button.dart';
-import '../../core/widgets/liquid_glass_card.dart';
+import '../../core/widgets/adaptive_scaffold.dart';
+import '../../domain/repositories/i_auth_repository.dart';
 import '../providers/auth_providers.dart';
 import '../providers/profile_session_controller.dart';
 import 'app_root_gate.dart';
 import '../../core/widgets/paypr_logo.dart';
 
+import 'email_auth_flow.dart';
+import 'otp_screen.dart';
 import 'setup_mode_switcher.dart';
 
 enum AuthMode { signUp, login }
@@ -42,13 +44,21 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
   late AuthMode _authMode = widget.initialMode;
   bool _obscurePassword = true;
   bool _isBootstrapping = false;
+  bool _googleInProgress = false;
   bool _didOpenRoot = false;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
 
   String? _errorMessage;
+  String? _notice;
+  bool _savingCredentials = false;
+
+  bool get _hasMinimumPasswordLength =>
+      _passwordController.text.length >= minimumPasswordLength;
 
   void _openRoot({String? loginUserId}) {
     if (!mounted || _didOpenRoot) return;
@@ -102,17 +112,21 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _isBootstrapping) {
+    if (state == AppLifecycleState.resumed && _googleInProgress) {
       Future.delayed(const Duration(milliseconds: 1500), () {
         if (mounted &&
-            _isBootstrapping &&
+            _googleInProgress &&
             !ref.read(authControllerProvider).isAuthenticated) {
-          setState(() => _isBootstrapping = false);
+          setState(() {
+            _isBootstrapping = false;
+            _googleInProgress = false;
+          });
         }
       });
     }
@@ -123,6 +137,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
     setState(() {
       _errorMessage = null;
       _isBootstrapping = true;
+      _googleInProgress = true;
     });
 
     try {
@@ -135,6 +150,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               ref.read(authControllerProvider).error ??
               'Google sign in was cancelled or failed.';
           _isBootstrapping = false;
+          _googleInProgress = false;
         });
       }
     } catch (_) {
@@ -143,226 +159,136 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
           _errorMessage =
               'Could not sign in with Google. Check your connection and try again.';
           _isBootstrapping = false;
+          _googleInProgress = false;
         });
       }
     }
   }
 
-  void _handleSubmit() async {
-    if (_isBootstrapping) return;
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final name = _nameController.text.trim();
-
-    if (email.isEmpty || !email.contains('@')) {
-      setState(() => _errorMessage = 'Please enter a valid email address');
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _errorMessage = 'Password must be at least 6 characters');
-      return;
-    }
-
-    setState(() {
-      _errorMessage = null;
-      _isBootstrapping = true;
-    });
-
-    try {
-      if (_authMode == AuthMode.signUp) {
-        if (name.isEmpty) {
-          setState(() {
-            _errorMessage = 'Please enter your full name';
-            _isBootstrapping = false;
-          });
-          return;
-        }
-
-        final result = await ref
-            .read(authControllerProvider.notifier)
-            .signUpWithEmailAndPassword(
-              email: email,
-              password: password,
-              name: name,
-            );
-
-        if (result.isSuccess) {
-          if (result.requiresEmailConfirmation) {
-            // Handled reactively by AuthState.isEmailConfirmationPending
-            return;
-          }
-
-          final userId =
-              ref.read(authControllerProvider).userId ??
-              ref.read(authRepositoryProvider).currentUserId;
-
-          if (userId != null) _openRoot();
-        } else if (mounted) {
-          final err = ref.read(authControllerProvider).error ?? result.message;
-          setState(() => _errorMessage = err ?? 'Failed to create account');
-        }
-      } else {
-        final success = await ref
-            .read(authControllerProvider.notifier)
-            .signInWithEmailAndPassword(email: email, password: password);
-
-        if (success && mounted) {
-          final userId =
-              ref.read(authControllerProvider).userId ??
-              ref.read(authRepositoryProvider).currentUserId;
-
-          if (userId != null) _openRoot(loginUserId: userId);
-        } else if (!success && mounted) {
-          final err = ref.read(authControllerProvider).error;
-          setState(() => _errorMessage = err ?? 'Sign in failed');
-        }
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _errorMessage =
-              'Could not request a code. Check your connection and try again.',
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isBootstrapping = false);
-      }
+  Future<void> _openVerification(String email, {required bool codeSent}) async {
+    final repository = ref.read(authRepositoryProvider);
+    final controller = ref.read(authControllerProvider.notifier);
+    await Navigator.of(context).push<bool>(
+      createAdaptivePageRoute(
+        builder: (_) => OtpScreen(
+          title: 'Verify Your Email',
+          destination: email,
+          codeSent: codeSent,
+          description: codeSent
+              ? 'If this address can be registered, a six-digit code was sent to'
+              : null,
+          editLabel: codeSent ? 'Change email address' : 'Back to sign in',
+          verify: (_, code) async {
+            await controller.verifySignupCode(email, code);
+            return true;
+          },
+          resend: () =>
+              repository.sendEmailCode(email, EmailCodePurpose.signup),
+        ),
+      ),
+    );
+    if (mounted && !_didOpenRoot) {
+      controller.clearConfirmationPending();
+      _passwordController.clear();
+      _confirmPasswordController.clear();
     }
   }
 
-  Widget _buildEmailConfirmationPendingView(
-    BuildContext context,
-    AuthState authState,
-    bool isIos,
-    bool isDark,
-  ) {
-    final email = authState.confirmationEmail ?? _emailController.text.trim();
-    final primaryColor = isIos
-        ? CupertinoTheme.of(context).primaryColor
-        : Theme.of(context).colorScheme.primary;
-
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const SizedBox(height: 16),
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: primaryColor.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            isIos ? CupertinoIcons.mail_solid : Icons.mark_email_read_rounded,
-            color: primaryColor,
-            size: 38,
-          ),
+  Future<void> _openAddressFlow(AuthAddressPurpose purpose) async {
+    final complete = await Navigator.of(context).push<bool>(
+      createAdaptivePageRoute(
+        builder: (_) => AuthAddressScreen(
+          purpose: purpose,
+          initialAddress: purpose == AuthAddressPurpose.recovery
+              ? _emailController.text.trim()
+              : '',
         ),
-        const SizedBox(height: 20),
-        const Text(
-          'Verify Your Email',
-          style: AppTypography.displayMedium,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'We have sent a verification link to:',
-          style: AppTypography.bodyMedium.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white10
-                : Colors.black.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            email,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: isIos
-                  ? (isDark ? Colors.white : Colors.black)
-                  : Theme.of(context).colorScheme.onSurface,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Please open your email and tap the confirmation link to activate your account. Once verified, return here to sign in.',
-          style: AppTypography.bodySmall.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 13,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 28),
-        AdaptiveButton(
-          onPressed: () {
-            ref
-                .read(authControllerProvider.notifier)
-                .clearConfirmationPending();
-            setState(() {
-              _authMode = AuthMode.login;
-              _errorMessage = null;
-            });
-          },
-          isFullWidth: true,
-          height: 52,
-          child: const Text(
-            'Proceed to Sign In',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: () {
-            ref
-                .read(authControllerProvider.notifier)
-                .clearConfirmationPending();
-            setState(() {
-              _authMode = AuthMode.signUp;
-              _errorMessage = null;
-            });
-          },
-          child: Text(
-            'Use a different email address',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: primaryColor,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
+    if (!mounted ||
+        complete != true ||
+        purpose != AuthAddressPurpose.recovery) {
+      return;
+    }
+    _passwordController.clear();
+    setState(() {
+      _authMode = AuthMode.login;
+      _errorMessage = null;
+      _notice = 'Password updated. Sign in with your new password.';
+    });
+  }
 
-    return isIos
-        ? LiquidGlassCard(
-            borderRadius: 24,
-            padding: const EdgeInsets.all(20),
-            child: content,
-          )
-        : Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: BorderSide(
-                color: Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.4),
-              ),
-            ),
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            child: Padding(padding: const EdgeInsets.all(20.0), child: content),
+  Future<void> _handleSubmit() async {
+    if (_isBootstrapping) return;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final name = _nameController.text.trim();
+    final isSignUp = _authMode == AuthMode.signUp;
+
+    String? error;
+    if (!isValidAuthEmail(email)) {
+      error = 'Please enter a valid email address';
+    } else if (isSignUp && name.isEmpty) {
+      error = 'Please enter your full name';
+    } else if (isSignUp && !_hasMinimumPasswordLength) {
+      error = 'Password must be at least $minimumPasswordLength characters';
+    } else if (isSignUp && !hasPasswordUppercase(password)) {
+      error = 'Password must include an uppercase letter';
+    } else if (isSignUp && _confirmPasswordController.text != password) {
+      error = 'Passwords do not match';
+    } else if (password.isEmpty) {
+      error = 'Please enter your password';
+    }
+    if (error != null) {
+      setState(() => _errorMessage = error);
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _errorMessage = null;
+      _notice = null;
+      _isBootstrapping = true;
+      _savingCredentials = true;
+    });
+    final controller = ref.read(authControllerProvider.notifier);
+    try {
+      if (isSignUp) {
+        final result = await controller.signUpWithEmailAndPassword(
+          email: email,
+          password: password,
+          name: name,
+        );
+        if (!mounted) return;
+        if (result.isSuccess && result.requiresEmailConfirmation) {
+          await _openVerification(email, codeSent: true);
+        } else if (!result.isSuccess) {
+          setState(
+            () => _errorMessage = result.message ?? 'Failed to create account',
           );
+        }
+      } else {
+        final success = await controller.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        if (!success && mounted) {
+          final auth = ref.read(authControllerProvider);
+          if (auth.isEmailConfirmationPending) {
+            await _openVerification(email, codeSent: false);
+          } else {
+            setState(() => _errorMessage = auth.error ?? 'Sign in failed');
+          }
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBootstrapping = false;
+          _savingCredentials = false;
+        });
+      }
+    }
   }
 
   @override
@@ -374,24 +300,17 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               next.isAuthenticated);
 
       if (justAuthenticated && mounted) {
+        if (_savingCredentials) TextInput.finishAutofillContext();
         _openRoot(loginUserId: next.userId);
       }
     });
     final authState = ref.watch(authControllerProvider);
-    final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final busy = authState.isLoading || _isBootstrapping;
-    final pending = authState.isEmailConfirmationPending;
 
-    return Scaffold(
+    return AdaptiveScaffold(
       backgroundColor: colors.surface,
-      appBar: AppBar(
-        backgroundColor: colors.surface,
-        scrolledUnderElevation: 0,
-      ),
       body: SafeArea(
         top: false,
         child: Center(
@@ -434,29 +353,26 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                               ),
                             ),
                             const SizedBox(height: 24),
-                            if (pending)
-                              _buildEmailConfirmationPendingView(
-                                context,
-                                authState,
-                                isIos,
-                                isDark,
-                              )
-                            else ...[
-                              _AuthModeGroup(
-                                mode: _authMode,
-                                onChanged: busy
-                                    ? null
-                                    : (mode) {
-                                        HapticFeedback.lightImpact();
-                                        setState(() {
-                                          _authMode = mode;
-                                          _errorMessage = null;
-                                        });
-                                      },
-                              ),
-                              const SizedBox(height: 24),
-                              _buildForm(context, busy: busy),
-                            ],
+                            _AuthModeGroup(
+                              mode: _authMode,
+                              onChanged: busy
+                                  ? null
+                                  : (mode) {
+                                      HapticFeedback.lightImpact();
+                                      setState(() {
+                                        _authMode = mode;
+                                        _errorMessage = null;
+                                        _notice = null;
+                                        _passwordController.clear();
+                                        _confirmPasswordController.clear();
+                                      });
+                                    },
+                            ),
+                            const SizedBox(height: 24),
+                            AutofillGroup(
+                              onDisposeAction: AutofillContextAction.cancel,
+                              child: _buildForm(context, busy: busy),
+                            ),
                           ],
                         ),
                         Padding(
@@ -464,7 +380,6 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                           child: Column(
                             children: [
                               if (!widget.convertingGuest &&
-                                  !pending &&
                                   _authMode == AuthMode.signUp)
                                 TextButton(
                                   onPressed: busy ? null : _continueAsGuest,
@@ -495,9 +410,45 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
     );
   }
 
+  Widget _buildPasswordRequirement(
+    BuildContext context,
+    String label, {
+    required bool isMet,
+  }) {
+    final theme = Theme.of(context);
+    final color = isMet
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return Semantics(
+      container: true,
+      label: label,
+      checked: isMet,
+      excludeSemantics: true,
+      child: Row(
+        spacing: 8,
+        children: [
+          Icon(
+            isMet
+                ? Icons.check_circle_outline_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 16,
+            color: color,
+          ),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildForm(BuildContext context, {required bool busy}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isSignUp = _authMode == AuthMode.signUp;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: colors.outlineVariant),
@@ -517,82 +468,95 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_authMode == AuthMode.signUp) ...[
-            TextField(
+          if (isSignUp) ...[
+            AuthTextField(
               key: const Key('signup_name_field'),
+              label: 'Full Name',
               controller: _nameController,
+              enabled: !busy,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Full Name',
-                hintText: 'e.g. John Doe',
-                prefixIcon: Icon(Icons.person_outline_rounded),
-              ),
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+              icon: Icons.person_outline_rounded,
             ),
             const SizedBox(height: 12),
           ],
-
-          TextField(
+          AuthTextField(
             key: const Key('auth_email_field'),
+            label: 'Email Address',
             controller: _emailController,
+            enabled: !busy,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'Email Address',
-              hintText: 'name@example.com',
-              prefixIcon: Icon(Icons.email_outlined),
-            ),
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username, AutofillHints.email],
+            icon: Icons.email_outlined,
           ),
           const SizedBox(height: 12),
-
-          TextField(
+          AuthTextField(
             key: const Key('auth_password_field'),
+            label: 'Password',
             controller: _passwordController,
+            enabled: !busy,
             obscureText: _obscurePassword,
-            decoration: InputDecoration(
-              labelText: 'Password',
-              hintText: 'At least 6 characters',
-              prefixIcon: const Icon(Icons.lock_outline_rounded),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                ),
-                onPressed: () {
-                  setState(() => _obscurePassword = !_obscurePassword);
-                },
-                tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-              ),
-            ),
-            onSubmitted: (_) => _handleSubmit(),
+            toggleVisibility: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            textInputAction: isSignUp
+                ? TextInputAction.next
+                : TextInputAction.done,
+            autofillHints: [
+              isSignUp ? AutofillHints.newPassword : AutofillHints.password,
+            ],
+            icon: Icons.lock_outline_rounded,
+            onChanged: isSignUp
+                ? (_) => setState(() => _errorMessage = null)
+                : null,
+            onSubmitted: isSignUp ? null : _handleSubmit,
           ),
-          if (_authMode == AuthMode.login)
+          if (isSignUp) ...[
+            const SizedBox(height: 8),
+            _buildPasswordRequirement(
+              context,
+              'At least $minimumPasswordLength characters',
+              isMet: _hasMinimumPasswordLength,
+            ),
+            const SizedBox(height: 4),
+            _buildPasswordRequirement(
+              context,
+              'At least one uppercase letter',
+              isMet: hasPasswordUppercase(_passwordController.text),
+            ),
+            const SizedBox(height: 12),
+            AuthTextField(
+              key: const Key('signup_confirm_password_field'),
+              label: 'Confirm Password',
+              controller: _confirmPasswordController,
+              enabled: !busy,
+              obscureText: _obscurePassword,
+              autofillHints: const [AutofillHints.newPassword],
+              icon: Icons.lock_outline_rounded,
+              onSubmitted: _handleSubmit,
+            ),
+          ],
+          if (!isSignUp)
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
+              child: AdaptiveButton(
+                type: AdaptiveButtonType.text,
                 onPressed: busy
                     ? null
-                    : () => _showAvailability(
-                        'Password reset is unavailable in this build.',
-                      ),
+                    : () => _openAddressFlow(AuthAddressPurpose.recovery),
                 child: const Text('Forgot password?'),
               ),
             ),
-
+          if (_notice != null)
+            Semantics(liveRegion: true, child: Text(_notice!)),
           if (_errorMessage != null) ...[
             const SizedBox(height: 12),
-            Text(
-              _errorMessage!,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+            AuthFormError(_errorMessage!),
           ],
-
           const SizedBox(height: 20),
           AdaptiveButton(
-            onPressed: _handleSubmit,
+            onPressed: busy ? null : _handleSubmit,
             isFullWidth: true,
             height: 52,
             isLoading: busy,
@@ -640,25 +604,30 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                     children: [
                       const _GoogleGLogo(size: 18),
                       const SizedBox(width: 12),
-                      const Text(
-                        'Continue with Google',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                      const Flexible(
+                        child: Text(
+                          'Continue with Google',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
                   ),
           ),
+          if (!isSignUp)
+            AdaptiveButton(
+              type: AdaptiveButtonType.text,
+              onPressed: busy
+                  ? null
+                  : () => _openAddressFlow(AuthAddressPurpose.phoneSignIn),
+              child: const Text('Sign in with phone'),
+            ),
         ],
       ),
     );
-  }
-
-  void _showAvailability(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -670,6 +639,21 @@ class _AuthModeGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AdaptiveThemeHelper.isIos(context)) {
+      return CupertinoSlidingSegmentedControl<AuthMode>(
+        groupValue: mode,
+        onValueChanged: (value) {
+          if (value != null && value != mode) onChanged?.call(value);
+        },
+        disabledChildren: onChanged == null
+            ? AuthMode.values.toSet()
+            : const {},
+        children: const {
+          AuthMode.signUp: Text('Sign Up'),
+          AuthMode.login: Text('Sign In'),
+        },
+      );
+    }
     return SetupModeSwitcher(
       selected: mode,
       onChanged: onChanged,
@@ -813,7 +797,8 @@ class _LegalNoticeTextState extends State<_LegalNoticeText> {
     final privacy = AppLinks.privacyPolicyUri;
     if (privacy != null) {
       _privacyRecognizer = TapGestureRecognizer()
-        ..onTap = () => launchUrl(privacy, mode: LaunchMode.externalApplication);
+        ..onTap = () =>
+            launchUrl(privacy, mode: LaunchMode.externalApplication);
     }
   }
 

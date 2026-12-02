@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/widgets/adaptive_chip.dart';
 import 'package:paypr/core/network/sync_engine.dart';
 import 'package:paypr/core/utils/currency_formatter.dart';
+import 'package:paypr/core/widgets/adaptive_list_row.dart';
 import 'package:paypr/data/accounting/voucher_posting_engine.dart';
 import 'package:paypr/data/local/audit_service.dart';
 import 'package:paypr/data/local/database.dart';
@@ -20,6 +21,7 @@ import 'package:paypr/presentation/expense/expense_home_screen.dart';
 import 'package:paypr/presentation/expense/expense_reports_screen.dart';
 import 'package:paypr/presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:paypr/presentation/expense/transactions_screen.dart';
+import 'package:paypr/presentation/expense/widgets/wallet_overview.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
 import 'package:paypr/presentation/providers/expense_providers.dart';
@@ -360,10 +362,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('View Profit & Loss Statement'), findsNothing);
+      expect(find.text(CurrencyFormatter.format(90000)), findsNothing);
       await tester.tap(walletRow);
       await tester.pumpAndSettle();
 
       expect(find.text('Remaining balance'), findsOneWidget);
+      expect(find.text(CurrencyFormatter.format(90000)), findsNothing);
+      await tester.tap(find.byTooltip('Show wallet amounts'));
+      await tester.pumpAndSettle();
       expect(find.text(CurrencyFormatter.format(90000)), findsOneWidget);
       expect(find.text('No wallet transactions'), findsOneWidget);
 
@@ -376,7 +382,7 @@ void main() {
       final cashId = '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}';
       final bankId = '${expenseCompanyId}_${ExpenseTrackerDefaults.walletBankId}';
       final foodId = '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}';
-      await expenseRepo.addExpense(
+      final purchase = await expenseRepo.addExpense(
         categoryAccountId: foodId,
         walletAccountId: cashId,
         amountInCents: 2400,
@@ -406,15 +412,55 @@ void main() {
         child: const ExpenseAccountsScreen(initialTab: 1),
       ));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Show balances'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(Key('wallet_card_$cashId')));
+      final wallet = find.byKey(Key('wallet_card_$cashId'));
+      final purchaseRow = find.byKey(Key('wallet_transaction_${purchase.id}'));
+      final balance = find.text(CurrencyFormatter.format(38100));
+      final totalSpent = find.text(CurrencyFormatter.format(2400));
+      await tester.tap(wallet);
       await tester.pumpAndSettle();
 
       expect(find.text('Remaining balance'), findsOneWidget);
-      expect(find.text(CurrencyFormatter.format(38100)), findsOneWidget);
       expect(find.text('Total spent'), findsOneWidget);
-      expect(find.text(CurrencyFormatter.format(2400)), findsOneWidget);
+      expect(balance, findsNothing);
+      expect(totalSpent, findsNothing);
+      expect(tester.widget<AdaptiveListRow>(purchaseRow).onTap, isNull);
+      final walletAmounts = find.byType(WalletAmountTransition).first;
+      final hiddenHeight = tester.getSize(walletAmounts).height;
+      await tester.tap(find.byTooltip('Show wallet amounts'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      final expandingHeight = tester.getSize(walletAmounts).height;
+      expect(expandingHeight, greaterThan(hiddenHeight));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(walletAmounts).height, greaterThan(expandingHeight));
+      expect(balance, findsOneWidget);
+      expect(totalSpent, findsOneWidget);
+      expect(tester.widget<AdaptiveListRow>(purchaseRow).onTap, isNotNull);
+      await tester.tap(find.byTooltip('Hide wallet amounts'));
+      await tester.pump();
+      expect(balance, findsNothing);
+      expect(totalSpent, findsNothing);
+      await tester.pumpAndSettle();
+      expect(balance, findsNothing);
+      await tester.tap(find.byTooltip('Show wallet amounts'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Show balances'), findsOneWidget);
+      expect(find.byKey(const Key('wallets_total_balance')), findsNothing);
+      await tester.tap(wallet);
+      await tester.pumpAndSettle();
+      expect(balance, findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Show balances'));
+      await tester.pumpAndSettle();
+      await tester.tap(wallet);
+      await tester.pumpAndSettle();
+      expect(balance, findsOneWidget);
+      expect(totalSpent, findsOneWidget);
       expect(find.text('Cash purchase'), findsOneWidget);
       expect(find.text('Bank purchase'), findsNothing);
       expect(find.textContaining('From Bank Account'), findsOneWidget);

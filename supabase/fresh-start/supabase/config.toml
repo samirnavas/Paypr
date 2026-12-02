@@ -26,3 +26,29 @@ port = 55434
 enabled = true
 site_url = "http://127.0.0.1:55431"
 enable_anonymous_sign_ins = false
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+secure_password_change = true
+max_frequency = "60s"
+otp_length = 6
+otp_expiry = 300
+
+[auth.email.template.confirmation]
+subject = "Verify your Paypr email address"
+content_path = "./supabase/templates/auth_code.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Paypr password"
+content_path = "./supabase/templates/auth_code.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your Paypr email change"
+content_path = "./supabase/templates/auth_code.html"
+
+[auth.email.template.reauthentication]
+subject = "Confirm your Paypr password change"
+content_path = "./supabase/templates/auth_code.html"

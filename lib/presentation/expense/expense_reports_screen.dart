@@ -422,6 +422,7 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
                 _WalletDistributionCard(
                   report: walletReport,
                   currencyCode: currencyCode,
+                  hideBalances: ref.watch(hideWalletBalancesProvider),
                   creditWalletIds: {
                     for (final wallet in wallets)
                       if (wallet.type == AccountType.liability) wallet.id,
@@ -921,12 +922,14 @@ class _WalletDistributionCard extends StatelessWidget {
   const _WalletDistributionCard({
     required this.report,
     required this.currencyCode,
+    required this.hideBalances,
     required this.creditWalletIds,
     required this.onWalletTap,
   });
 
   final WalletBalanceHistoryReport report;
   final String currencyCode;
+  final bool hideBalances;
   final Set<String> creditWalletIds;
   final ValueChanged<String> onWalletTap;
 
@@ -949,7 +952,10 @@ class _WalletDistributionCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Total: ${amount(report.totalBalanceInCents)}',
+            hideBalances
+                ? 'Total: ••••'
+                : 'Total: ${amount(report.totalBalanceInCents)}',
+            semanticsLabel: hideBalances ? 'Total balance hidden' : null,
             style: AppTypography.amountSmall.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -992,11 +998,17 @@ class _WalletDistributionCard extends StatelessWidget {
                                 child: Align(
                                   alignment: AlignmentDirectional.centerEnd,
                                   child: Text(
-                                    amount(wallet.currentBalanceInCents),
+                                    hideBalances
+                                        ? '••••'
+                                        : amount(wallet.currentBalanceInCents),
+                                    semanticsLabel: hideBalances
+                                        ? 'Balance hidden'
+                                        : null,
                                     textAlign: TextAlign.end,
                                     style: AppTypography.amountMedium.copyWith(
                                       color:
-                                          wallet.currentBalanceInCents < 0 &&
+                                          !hideBalances &&
+                                              wallet.currentBalanceInCents < 0 &&
                                               !creditWalletIds.contains(
                                                 wallet.walletId,
                                               )
@@ -1008,34 +1020,35 @@ class _WalletDistributionCard extends StatelessWidget {
                               ),
                             ],
                           ),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text('In: ${amount(wallet.totalInInCents)}'),
-                              Text('Out: ${amount(wallet.totalOutInCents)}'),
-                              if (creditWalletIds.contains(wallet.walletId) &&
-                                  wallet.currentBalanceInCents < 0)
-                                DecoratedBox(
-                                  decoration: ShapeDecoration(
-                                    color: colors.surfaceContainerHigh,
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
+                          if (!hideBalances)
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text('In: ${amount(wallet.totalInInCents)}'),
+                                Text('Out: ${amount(wallet.totalOutInCents)}'),
+                                if (creditWalletIds.contains(wallet.walletId) &&
+                                    wallet.currentBalanceInCents < 0)
+                                  DecoratedBox(
+                                    decoration: ShapeDecoration(
+                                      color: colors.surfaceContainerHigh,
+                                      shape: const StadiumBorder(),
                                     ),
-                                    child: Text(
-                                      'Credit',
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(color: colors.adjustment),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      child: Text(
+                                        'Credit',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(color: colors.adjustment),
+                                      ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          ),
+                              ],
+                            ),
                         ],
                       ),
                     ),

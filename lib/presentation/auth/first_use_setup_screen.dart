@@ -50,18 +50,6 @@ final _firstExpenseSavedProvider = StreamProvider.autoDispose
       );
     });
 
-const _currencies = {
-  'INR': 'Indian rupee',
-  'USD': 'US dollar',
-  'EUR': 'Euro',
-  'GBP': 'British pound',
-  'JPY': 'Japanese yen',
-  'AED': 'UAE dirham',
-  'CAD': 'Canadian dollar',
-  'AUD': 'Australian dollar',
-  'SGD': 'Singapore dollar',
-};
-
 String suggestedSetupCurrency(Locale locale) => switch (locale.countryCode) {
   'US' => 'USD',
   'GB' => 'GBP',
@@ -439,7 +427,7 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
         label: 'Currency',
         value: _currency,
         choices: {
-          for (final entry in _currencies.entries)
+          for (final entry in CurrencyFormatter.workspaceCurrencies.entries)
             entry.key: '${entry.key} · ${entry.value}',
         },
         onChanged: _busy || currencyLocked

@@ -16,6 +16,7 @@ import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
 import 'transaction_details_screen.dart';
+import 'widgets/wallet_overview.dart';
 
 final _walletBalanceProvider = StreamProvider.autoDispose
     .family<AccountModel?, String>((ref, id) {
@@ -29,18 +30,26 @@ final _walletTransactionsProvider = StreamProvider.autoDispose
           .watchTransactions(walletIds: [id]);
     });
 
-class WalletReportScreen extends ConsumerWidget {
-  const WalletReportScreen({
-    super.key,
-    required this.wallet,
-    this.hideBalances = false,
-  });
+class WalletReportScreen extends ConsumerStatefulWidget {
+  const WalletReportScreen({super.key, required this.wallet});
 
   final AccountModel wallet;
-  final bool hideBalances;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WalletReportScreen> createState() => _WalletReportScreenState();
+}
+
+class _WalletReportScreenState extends ConsumerState<WalletReportScreen> {
+  bool _walletRevealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final wallet = widget.wallet;
+    final hideOverall = ref.watch(hideWalletBalancesProvider);
+    ref.listen(hideWalletBalancesProvider, (_, _) {
+      if (_walletRevealed) setState(() => _walletRevealed = false);
+    });
+    final hideBalances = hideOverall && !_walletRevealed;
     final workspace = ref.watch(activeCompanyProvider);
     if (workspace.id != wallet.companyId) {
       return const AdaptiveScaffold(
@@ -102,6 +111,11 @@ class WalletReportScreen extends ConsumerWidget {
                               spent: spent,
                               currency: currency,
                               hideBalances: hideBalances,
+                              onToggleBalances: hideOverall
+                                  ? () => setState(
+                                      () => _walletRevealed = !_walletRevealed,
+                                    )
+                                  : null,
                             )
                           else if (walletState.hasError)
                             const Text(
@@ -152,19 +166,26 @@ class WalletReportScreen extends ConsumerWidget {
                         if (note.isNotEmpty) typeLabel,
                         DateFormatter.formatFull(item.date),
                       ].join(' · '),
-                      trailing: hideBalances
-                          ? const Text('••••', semanticsLabel: 'Amount hidden')
-                          : AmountText(
-                              amountInCents: incoming
-                                  ? item.totalAmountInCents
-                                  : -item.totalAmountInCents,
-                              currencyCode: currency,
-                              showSign: true,
-                              variant: AmountVariant.small,
-                              overrideColor: Theme.of(
-                                context,
-                              ).colorScheme.onSurface,
-                            ),
+                      trailing: WalletAmountTransition(
+                        hideBalances: hideBalances,
+                        alignment: AlignmentDirectional.topEnd,
+                        child: hideBalances
+                            ? const Text(
+                                '••••',
+                                semanticsLabel: 'Amount hidden',
+                              )
+                            : AmountText(
+                                amountInCents: incoming
+                                    ? item.totalAmountInCents
+                                    : -item.totalAmountInCents,
+                                currencyCode: currency,
+                                showSign: true,
+                                variant: AmountVariant.small,
+                                overrideColor: Theme.of(
+                                  context,
+                                ).colorScheme.onSurface,
+                              ),
+                      ),
                       showDivider: index < items.length,
                       onTap: hideBalances
                           ? null
@@ -188,12 +209,14 @@ class _WalletSummary extends StatelessWidget {
     required this.spent,
     required this.currency,
     required this.hideBalances,
+    required this.onToggleBalances,
   });
 
   final AccountModel wallet;
   final int spent;
   final String currency;
   final bool hideBalances;
+  final VoidCallback? onToggleBalances;
 
   @override
   Widget build(BuildContext context) {
@@ -211,36 +234,65 @@ class _WalletSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            isLiability
-                ? (balance < 0 ? 'Credit balance' : 'Amount owed')
-                : 'Remaining balance',
-            style: theme.textTheme.labelLarge?.copyWith(color: foreground),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isLiability
+                      ? (hideBalances
+                            ? 'Credit card balance'
+                            : (balance < 0 ? 'Credit balance' : 'Amount owed'))
+                      : 'Remaining balance',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ),
+              WalletBalanceVisibilityButton(
+                hideBalances: hideBalances,
+                tooltip: onToggleBalances == null
+                    ? 'Wallet balance visible with overall balances'
+                    : hideBalances
+                    ? 'Show wallet amounts'
+                    : 'Hide wallet amounts',
+                onPressed: onToggleBalances,
+              ),
+            ],
           ),
           const SizedBox(height: 4),
-          if (hideBalances)
-            const Text('••••', semanticsLabel: 'Balance hidden')
-          else
-            AmountText(
-              amountInCents: isLiability ? balance.abs() : balance,
-              currencyCode: currency,
-              variant: AmountVariant.large,
-              overrideColor: foreground,
+          WalletAmountTransition(
+            hideBalances: hideBalances,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hideBalances)
+                  const Text('••••', semanticsLabel: 'Balance hidden')
+                else
+                  AmountText(
+                    amountInCents: isLiability ? balance.abs() : balance,
+                    currencyCode: currency,
+                    variant: AmountVariant.large,
+                    overrideColor: foreground,
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  'Total spent',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                if (hideBalances)
+                  const Text('••••', semanticsLabel: 'Amount hidden')
+                else
+                  AmountText(
+                    amountInCents: spent,
+                    currencyCode: currency,
+                    overrideColor: foreground,
+                  ),
+              ],
             ),
-          const SizedBox(height: 16),
-          Text(
-            'Total spent',
-            style: theme.textTheme.labelLarge?.copyWith(color: foreground),
           ),
-          const SizedBox(height: 4),
-          if (hideBalances)
-            const Text('••••', semanticsLabel: 'Amount hidden')
-          else
-            AmountText(
-              amountInCents: spent,
-              currencyCode: currency,
-              overrideColor: foreground,
-            ),
         ],
       ),
     );

@@ -1,6 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/currency_formatter.dart';
+import '../../core/widgets/adaptive_picker.dart';
 import '../../data/models/company_model.dart';
+
+Future<String?> pickWorkspaceCurrency(
+  BuildContext context,
+  String selectedCurrency,
+) => showAdaptivePicker<String>(
+  context: context,
+  title: 'Select Base Currency',
+  selectedValue: selectedCurrency,
+  items: [
+    for (final code in CurrencyFormatter.workspaceCurrencies.keys)
+      AdaptivePickerItem(
+        value: code,
+        label: CurrencyFormatter.workspaceCurrencyLabel(code),
+      ),
+  ],
+);
 
 class WorkspaceDetailsControllers {
   WorkspaceDetailsControllers([Company? company])

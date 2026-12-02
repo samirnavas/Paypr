@@ -13,6 +13,21 @@ import 'profile_provider.dart';
 export '../../data/local/drift_expense_repository.dart'
     show ExpenseMonthSummary, TransactionFilters;
 
+/// Starts hidden for each active user and workspace.
+final hideWalletBalancesProvider =
+    NotifierProvider<WalletBalanceVisibility, bool>(WalletBalanceVisibility.new);
+
+class WalletBalanceVisibility extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(activeUserIdProvider);
+    ref.watch(activeCompanyProvider.select((company) => company.id));
+    return true;
+  }
+
+  void toggle() => state = !state;
+}
+
 /// Scoped instance of [DriftExpenseRepository] for the active company and authenticated user.
 final expenseRepositoryProvider = Provider<DriftExpenseRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);

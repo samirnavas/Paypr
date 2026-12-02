@@ -16,10 +16,9 @@ import 'expense_providers.dart';
 import 'ledger_providers.dart';
 import 'profile_provider.dart';
 
-final widgetKeypadEnabledProvider = FutureProvider<bool>((ref) async {
-  return await HomeWidget.getWidgetData<bool>(WidgetEntryService.enabledKey) ??
-      false;
-});
+final widgetKeypadEnabledProvider = FutureProvider<bool>(
+  (ref) => WidgetEntryService.isEnabled(),
+);
 
 final _widgetTodayExpensesProvider =
     FutureProvider.autoDispose<List<VoucherModel>>((ref) async {

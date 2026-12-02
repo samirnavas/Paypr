@@ -28,9 +28,11 @@ import '../../data/models/account_model.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
 import '../../data/models/user_profile_model.dart';
+import '../auth/email_auth_flow.dart';
 import '../auth/phone_input_screen.dart';
 import '../home/company_switcher_sheet.dart';
-import '../home/sync_settings_sheet.dart';
+import '../home/edit_profile_sheet.dart';
+import '../settings/delete_account_tile.dart';
 import '../providers/auth_providers.dart';
 import '../providers/guest_transfer_provider.dart';
 import '../providers/company_providers.dart';
@@ -47,7 +49,7 @@ import 'wallet_transfer_screen.dart';
 import 'widgets/wallet_overview.dart';
 import 'widgets/category_icons.dart';
 
-/// Screen managing My Account (with Account, Wallet, and Category sections).
+/// Manages the profile, wallets, and categories for Expense mode.
 class ExpenseAccountsScreen extends ConsumerStatefulWidget {
   static Future<void> showAddWalletSheet(BuildContext context, WidgetRef ref) =>
       _ExpenseAccountsScreenState.showAddWalletDialogStatic(
@@ -149,7 +151,6 @@ class ExpenseAccountsScreen extends ConsumerStatefulWidget {
 }
 
 class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
-  bool _hideWalletBalances = true;
   late int _selectedTab; // 0 = Profile, 1 = Wallet, 2 = Category
   late final PageController _pageController;
   Object? _sectionTransition;
@@ -840,7 +841,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                     radius: 32,
                     backgroundColor: primaryColor.withValues(alpha: 0.15),
                     child: Text(
-                      profile.name.isNotEmpty
+                      profile.name.trim().isNotEmpty
                           ? profile.name.trim()[0].toUpperCase()
                           : 'U',
                       style: TextStyle(
@@ -856,7 +857,9 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          profile.name.isNotEmpty ? profile.name : 'My Account',
+                          profile.name.isNotEmpty
+                              ? profile.name
+                              : 'My Accounts',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -902,67 +905,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Edit profile',
                     icon: Icon(Icons.edit_outlined, color: primaryColor),
                     onPressed: () => _openEditProfileSheet(context, profile),
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-
-        // 2. Personal Information Card
-        AdaptiveSurfaceCard(
-          padding: const EdgeInsets.all(16),
-          margin: const EdgeInsets.only(bottom: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AdaptiveSectionHeader(
-                title: 'Personal Information',
-                padding: const EdgeInsets.only(bottom: 12),
-              ),
-              AdaptiveListRow(
-                leading: Icon(
-                  Icons.person_outline_rounded,
-                  color: primaryColor,
-                ),
-                title: 'Full Name',
-                subtitle: profile.name.isNotEmpty
-                    ? profile.name
-                    : 'Tap to set name',
-                onTap: () => _openEditProfileSheet(context, profile),
-              ),
-              const Divider(height: 1),
-              AdaptiveListRow(
-                leading: Icon(Icons.phone_outlined, color: primaryColor),
-                title: 'Phone Number',
-                subtitle: profile.phoneNumber.isNotEmpty
-                    ? profile.phoneNumber
-                    : 'Not provided',
-                onTap: () => _openEditProfileSheet(context, profile),
-              ),
-              const Divider(height: 1),
-              AdaptiveListRow(
-                leading: Icon(Icons.email_outlined, color: primaryColor),
-                title: 'Email Address',
-                subtitle: profile.email.isNotEmpty
-                    ? profile.email
-                    : 'Not provided',
-                onTap: () => _openEditProfileSheet(context, profile),
-              ),
-              if (profile.address.isNotEmpty) ...[
-                const Divider(height: 1),
-                AdaptiveListRow(
-                  leading: Icon(
-                    Icons.location_on_outlined,
-                    color: primaryColor,
-                  ),
-                  title: 'Address',
-                  subtitle: profile.address,
-                  onTap: () => _openEditProfileSheet(context, profile),
-                ),
-              ],
             ],
           ),
         ),
@@ -975,7 +923,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AdaptiveSectionHeader(
-                title: 'Company & Currency',
+                title: 'Workspace',
                 padding: const EdgeInsets.only(bottom: 12),
               ),
               AdaptiveListRow(
@@ -983,8 +931,8 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                   profileIcon ?? Icons.business_rounded,
                   color: primaryColor,
                 ),
-                title: 'Active Company',
-                subtitle: company.name,
+                title: 'Active workspace',
+                subtitle: '${company.name} · Switch or manage workspaces',
                 trailing: const Icon(Icons.chevron_right_rounded, size: 20),
                 onTap: () => CompanySwitcherSheet.show(context),
               ),
@@ -994,11 +942,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                   Icons.currency_exchange_rounded,
                   color: primaryColor,
                 ),
-                title: 'Base Currency',
+                title: 'Base currency',
                 subtitle:
                     '${company.currencyCode} (${CurrencyFormatter.getSymbol(company.currencyCode)})',
                 trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-                onTap: () => _openCurrencyPicker(context, company),
+                onTap: () => showWorkspaceCurrencyPicker(context, ref, company),
               ),
             ],
           ),
@@ -1012,7 +960,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AdaptiveSectionHeader(
-                title: 'App & Data',
+                title: 'Account management',
                 padding: const EdgeInsets.only(bottom: 12),
               ),
               if (isGuest)
@@ -1050,28 +998,82 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                 ),
                 const Divider(height: 1),
               ],
-              if (!isGuest) ...[
-                AdaptiveListRow(
-                  leading: Icon(Icons.cloud_sync_outlined, color: primaryColor),
-                  title: 'Sync & storage',
-                  subtitle: 'Manage cloud sync for this workspace',
-                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-                  onTap: () => SyncSettingsSheet.show(context),
-                ),
-                const Divider(height: 1),
+              if (ref.watch(authControllerProvider).isAuthenticated) ...[
+                _buildEmailAccountActions(context, ref, primaryColor),
                 AdaptiveListRow(
                   leading: Icon(
                     Icons.logout_rounded,
                     color: Theme.of(context).colorScheme.expense,
                   ),
-                  title: 'Sign Out / Switch Phone',
+                  title: 'Sign out',
                   subtitle: 'Log out of current account',
                   onTap: () => _confirmSignOut(context),
                 ),
+                DeleteAccountTile(workspace: company),
               ],
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildEmailAccountActions(
+    BuildContext context,
+    WidgetRef ref,
+    Color color,
+  ) {
+    final repository = ref.read(authRepositoryProvider);
+    final email = repository.currentUserEmail;
+    final hasEmail = email?.isNotEmpty ?? false;
+    final verified = repository.isCurrentEmailVerified;
+    final pending = repository.pendingEmail;
+    final status = switch (verified) {
+      true => 'Verified',
+      false => 'Verification pending',
+      null => 'Verification status unavailable',
+    };
+    return Column(
+      children: [
+        AdaptiveListRow(
+          leading: Icon(Icons.email_outlined, color: color),
+          title: hasEmail ? email! : 'Add email address',
+          subtitle: pending?.isNotEmpty == true
+              ? 'Continue email verification'
+              : hasEmail
+              ? status
+              : 'Add email and password sign-in',
+          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+          onTap: () async {
+            final verified = await Navigator.of(context).push<bool>(
+              createAdaptivePageRoute(
+                builder: (_) => AuthAddressScreen(
+                  purpose: AuthAddressPurpose.emailChange,
+                  initialAddress: pending ?? '',
+                ),
+              ),
+            );
+            if (verified == true && context.mounted) {
+              showAppFeedback(context, 'Email address verified.');
+            }
+          },
+        ),
+        if (hasEmail && verified == true)
+          AdaptiveListRow(
+            leading: Icon(Icons.lock_outline_rounded, color: color),
+            title: 'Change password',
+            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+            onTap: () async {
+              final updated = await Navigator.of(context).push<bool>(
+                createAdaptivePageRoute(
+                  builder: (_) => NewPasswordScreen(email: email!),
+                ),
+              );
+              if (updated == true && context.mounted) {
+                showAppFeedback(context, 'Password updated.');
+              }
+            },
+          ),
       ],
     );
   }
@@ -1116,7 +1118,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
 
     await showAdaptiveFormSheet<void>(
       context: context,
-      title: 'Edit Account',
+      title: 'Personal details',
       doneLabel: 'Save',
       onDone: () {
         final sheetCtx = accountSheetContext;
@@ -1187,37 +1189,6 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     }
   }
 
-  Future<void> _openCurrencyPicker(
-    BuildContext context,
-    Company company,
-  ) async {
-    final picked = await showAdaptivePicker<String>(
-      context: context,
-      title: 'Select Base Currency',
-      selectedValue: company.currencyCode,
-      items: const [
-        AdaptivePickerItem(value: 'INR', label: 'INR - Indian Rupee (₹)'),
-        AdaptivePickerItem(value: 'USD', label: 'USD - US Dollar (\$)'),
-        AdaptivePickerItem(value: 'EUR', label: 'EUR - Euro (€)'),
-        AdaptivePickerItem(value: 'GBP', label: 'GBP - British Pound (£)'),
-        AdaptivePickerItem(value: 'AED', label: 'AED - UAE Dirham (AED)'),
-        AdaptivePickerItem(value: 'SGD', label: 'SGD - Singapore Dollar (S\$)'),
-        AdaptivePickerItem(value: 'CAD', label: 'CAD - Canadian Dollar (\$)'),
-        AdaptivePickerItem(value: 'AUD', label: 'AUD - Australian Dollar (\$)'),
-        AdaptivePickerItem(value: 'JPY', label: 'JPY - Japanese Yen (¥)'),
-      ],
-    );
-    if (picked != null && picked != company.currencyCode && context.mounted) {
-      final updated = company.copyWith(
-        currencyCode: picked,
-        updatedAt: DateTime.now(),
-      );
-      await ref.read(companyControllerProvider.notifier).updateCompany(updated);
-      if (!context.mounted) return;
-      showAppFeedback(context, 'Base currency updated to $picked');
-    }
-  }
-
   Future<void> _archiveWallet(AccountModel wallet) async {
     final confirmed = await showAdaptiveConfirmDialog(
       context: context,
@@ -1256,6 +1227,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     Company company,
     AsyncValue<List<AccountModel>> walletsAsync,
   ) {
+    final hideBalances = ref.watch(hideWalletBalancesProvider);
     final defaultWalletId = ref.watch(defaultWalletIdProvider).asData?.value;
 
     return walletsAsync.when(
@@ -1266,9 +1238,10 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             WalletOverview(
               wallets: wallets,
               currency: company.currencyCode,
-              hideBalances: _hideWalletBalances,
-              onToggleBalances: () =>
-                  setState(() => _hideWalletBalances = !_hideWalletBalances),
+              hideBalances: hideBalances,
+              onToggleBalances: ref
+                  .read(hideWalletBalancesProvider.notifier)
+                  .toggle,
               onAdd: () => showAddWalletDialogStatic(context, ref, company),
               onTransfer: wallets.length < 2
                   ? null
@@ -1293,6 +1266,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                 company,
                 wallet,
                 isDefault: wallet.id == defaultWalletId,
+                hideBalances: hideBalances,
               ),
             const SizedBox(height: 12),
             AdaptiveListRow(
@@ -1324,11 +1298,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     BuildContext context,
     Company company,
   ) async {
+    final hideBalances = ref.read(hideWalletBalancesProvider);
     final saved = await Navigator.of(context).push(
       createAdaptivePageRoute<bool>(
         builder: (_) => WalletTransferScreen(
           workspace: company,
-          hideBalances: _hideWalletBalances,
+          hideBalances: hideBalances,
         ),
       ),
     );
@@ -1338,11 +1313,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
   }
 
   void _openWalletActivity(BuildContext context, Company company) {
+    final hideBalances = ref.read(hideWalletBalancesProvider);
     Navigator.of(context).push(
       createAdaptivePageRoute<void>(
         builder: (_) => WalletActivityScreen(
           workspace: company,
-          hideBalances: _hideWalletBalances,
+          hideBalances: hideBalances,
         ),
       ),
     );
@@ -1353,6 +1329,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     Company company,
     AccountModel wallet, {
     required bool isDefault,
+    required bool hideBalances,
   }) {
     final theme = Theme.of(context);
     final isIos = AdaptiveThemeHelper.isIos(context);
@@ -1363,7 +1340,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     final label = kind == WalletKind.other ? 'Asset Wallet' : kind.label;
     final actions = {
       'default': isDefault ? 'Clear default wallet' : 'Set as default wallet',
-      if (!_hideWalletBalances) 'edit': 'Edit',
+      if (!hideBalances) 'edit': 'Edit',
       'archive': 'Archive',
       'delete': 'Delete',
     };
@@ -1444,10 +1421,7 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         onTap: () => Navigator.of(context).push(
           createAdaptivePageRoute<void>(
-            builder: (_) => WalletReportScreen(
-              wallet: wallet,
-              hideBalances: _hideWalletBalances,
-            ),
+            builder: (_) => WalletReportScreen(wallet: wallet),
           ),
         ),
         leading: Container(
@@ -1465,26 +1439,30 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (_hideWalletBalances)
-                      const Text('••••', semanticsLabel: 'Balance hidden')
-                    else
-                      AmountText(
-                        amountInCents: balance,
-                        currencyCode: company.currencyCode,
-                        overrideColor: liability && balance > 0
-                            ? color
-                            : theme.colorScheme.onSurface,
-                      ),
-                    if (!_hideWalletBalances && liability && balance != 0)
-                      Text(
-                        balance > 0 ? 'Owed' : 'Credit',
-                        style: theme.textTheme.labelSmall,
-                      ),
-                  ],
+                child: WalletAmountTransition(
+                  hideBalances: hideBalances,
+                  alignment: AlignmentDirectional.topEnd,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (hideBalances)
+                        const Text('••••', semanticsLabel: 'Balance hidden')
+                      else
+                        AmountText(
+                          amountInCents: balance,
+                          currencyCode: company.currencyCode,
+                          overrideColor: liability && balance > 0
+                              ? color
+                              : theme.colorScheme.onSurface,
+                        ),
+                      if (!hideBalances && liability && balance != 0)
+                        Text(
+                          balance > 0 ? 'Owed' : 'Credit',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                    ],
+                  ),
                 ),
               ),
               menu,
@@ -1613,22 +1591,15 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                           child: AdaptiveSurfaceCard(
                             margin: EdgeInsets.zero,
                             padding: const EdgeInsets.symmetric(vertical: 4),
+                            clipBehavior: Clip.antiAlias,
                             child: Column(
                               children: [
-                                Dismissible(
+                                AdaptiveDestructiveDismissible(
                                   key: Key('cat_dismiss_${parent.id}'),
-                                  direction: DismissDirection.endToStart,
-                                  confirmDismiss: (dir) async {
+                                  confirmDestructive: () async {
                                     await _deleteCategory(parent);
                                     return false;
                                   },
-                                  background: const SizedBox.shrink(),
-                                  secondaryBackground:
-                                      AdaptiveSwipeBackgrounds.delete(
-                                        context,
-                                        label: 'Delete',
-                                        icon: Icons.delete_outline,
-                                      ),
                                   child: AdaptiveListRow(
                                     leading: Icon(
                                       categoryIcon(parent),
@@ -1689,20 +1660,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                                 // Subcategories if present
                                 if (children.isNotEmpty)
                                   ...children.map((sub) {
-                                    return Dismissible(
+                                    return AdaptiveDestructiveDismissible(
                                       key: Key('cat_dismiss_${sub.id}'),
-                                      direction: DismissDirection.endToStart,
-                                      confirmDismiss: (dir) async {
+                                      confirmDestructive: () async {
                                         await _deleteCategory(sub);
                                         return false;
                                       },
-                                      background: const SizedBox.shrink(),
-                                      secondaryBackground:
-                                          AdaptiveSwipeBackgrounds.delete(
-                                            context,
-                                            label: 'Delete',
-                                            icon: Icons.delete_outline,
-                                          ),
                                       child: AdaptiveListRow(
                                         padding: const EdgeInsets.only(
                                           left: 48,

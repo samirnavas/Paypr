@@ -22,6 +22,9 @@ class WidgetEntryService {
   static const revisionKey = 'widget_entry_revision';
   static const channel = MethodChannel('paypr/widget_entry');
 
+  static Future<bool> isEnabled() async =>
+      await HomeWidget.getWidgetData<bool>(enabledKey) ?? true;
+
   static Future<void> refresh() async {
     await HomeWidget.updateWidget(
       qualifiedAndroidName: 'com.paypr.app.PayprWidgetProvider',
@@ -89,8 +92,7 @@ class WidgetEntryService {
 
   static Future<String?> _save(Map<String, String> request) async {
     final rawContext = await HomeWidget.getWidgetData<String>(contextKey);
-    if (rawContext == null ||
-        await HomeWidget.getWidgetData<bool>(enabledKey) != true) {
+    if (rawContext == null || !await isEnabled()) {
       return 'Keypad is unavailable';
     }
     final context = jsonDecode(rawContext) as Map<String, dynamic>;
@@ -199,7 +201,7 @@ class WidgetEntryService {
           return 'Workspace changed. Start again.';
         }
         if (await HomeWidget.getWidgetData<String>(contextKey) != rawContext ||
-            await HomeWidget.getWidgetData<bool>(enabledKey) != true) {
+            !await isEnabled()) {
           return 'Widget settings changed. Try again.';
         }
         if (isTransfer) {
