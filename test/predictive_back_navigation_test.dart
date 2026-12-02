@@ -120,6 +120,43 @@ void main() {
       }
     }
 
+    testWidgets('legacy Back during a predictive swipe releases input', (
+      tester,
+    ) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final openDetails = find.text('Open details');
+      final details = find.text('Details');
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigatorKey,
+        theme: AndroidTheme.lightTheme,
+        home: Scaffold(
+          body: TextButton(
+            onPressed: () => navigatorKey.currentState!.push(
+              createAdaptivePageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('Details')),
+              ),
+            ),
+            child: const Text('Open details'),
+          ),
+        ),
+      ));
+      await tester.tap(openDetails);
+      await tester.pumpAndSettle();
+      await sendBackGestureStart(touchX: 5, touchY: 300, swipeEdge: 0);
+      await sendBackGestureUpdate(x: 150, y: 300, progress: 0.5, swipeEdge: 0);
+      await tester.pump();
+      expect(navigatorKey.currentState!.userGestureInProgress, isTrue);
+
+      await binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(details, findsNothing);
+      expect(navigatorKey.currentState!.userGestureInProgress, isFalse);
+      await tester.tap(openDetails);
+      await tester.pumpAndSettle();
+      expect(details, findsOneWidget);
+    });
+
     testWidgets('Predictive back - slow back gesture commits pop and reveals previous route', (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(

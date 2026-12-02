@@ -48,6 +48,8 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final _fabExtended = [true, true];
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _drawerOpen = false;
 
   static const _labels = ['Parties', 'Transactions', 'Reports'];
   static const _material = [
@@ -136,9 +138,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
 
     return PopScope(
-      canPop: selected == 0 && !searchingParties,
+      canPop: !_drawerOpen && selected == 0 && !searchingParties,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+          _scaffoldKey.currentState?.closeDrawer();
+          return;
+        }
         if (searchingParties) {
           FocusManager.instance.primaryFocus?.unfocus();
           ref.read(partySearchQueryProvider.notifier).setQuery('');
@@ -148,9 +154,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         }
       },
       child: AdaptiveScaffold(
+        scaffoldKey: _scaffoldKey,
         drawer: DashboardSidebarDrawer(
           onOpenArchivedParties: () => showArchivedLedgerParties(context, ref),
         ),
+        onDrawerChanged: (open) => setState(() => _drawerOpen = open),
         titleWidget: const Material(
           type: MaterialType.transparency,
           child: ActiveProfileIndicatorPill(),

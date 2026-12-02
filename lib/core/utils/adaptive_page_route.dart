@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animations/animations.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -184,6 +186,7 @@ class AdaptivePageRoute<T> extends MaterialPageRoute<T> {
   final SharedAxisTransitionType transitionType;
   final bool useFadeThrough;
   final bool isModal;
+  bool _predictiveBackPending = false;
 
   AdaptivePageRoute({
     required super.builder,
@@ -196,5 +199,42 @@ class AdaptivePageRoute<T> extends MaterialPageRoute<T> {
   });
 
   bool get effectiveIsModal => fullscreenDialog || isModal;
+
+  @override
+  void handleStartBackGesture({double progress = 0.0}) {
+    super.handleStartBackGesture(progress: progress);
+    _predictiveBackPending = true;
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_predictiveBackPending) return;
+    _predictiveBackPending = false;
+    super.handleCancelBackGesture();
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_predictiveBackPending) return;
+    _predictiveBackPending = false;
+    super.handleCommitBackGesture();
+  }
+
+  @override
+  void dispose() {
+    final gestureNavigator = _predictiveBackPending ? navigator : null;
+    _predictiveBackPending = false;
+    super.dispose();
+
+    // Some Android devices start predictive back and then send a legacy Back
+    // key instead of finishing the gesture. Release input after the route exits.
+    if (gestureNavigator != null) {
+      scheduleMicrotask(() {
+        if (gestureNavigator.mounted) {
+          gestureNavigator.didStopUserGesture();
+        }
+      });
+    }
+  }
 }
 

@@ -380,7 +380,7 @@ void main() {
 
         await pumpApp(tester, brightness: brightness);
         expect(find.text('Make it yours.'), findsOneWidget);
-        expect(find.text('GBP · British pound'), findsOneWidget);
+        expect(find.text('GBP · British pound (£)'), findsOneWidget);
         await _capture(tester, '02_workspace_${brightness.name}');
         final create = find.text('Create workspace');
         await tester.tap(create);
@@ -475,6 +475,16 @@ void main() {
     (tester) async {
       viewport(tester);
       await pumpApp(tester);
+      final currency = find.byKey(const Key('first_use_currency_picker'));
+      await tester.ensureVisible(currency);
+      await tester.tap(currency);
+      await tester.pumpAndSettle();
+      expect(find.text('Select Base Currency'), findsOneWidget);
+      final yen = find.widgetWithText(ListTile, 'JPY · Japanese yen (¥)');
+      await tester.ensureVisible(yen);
+      await tester.tap(yen);
+      await tester.pumpAndSettle();
+      expect(find.text('JPY · Japanese yen (¥)'), findsOneWidget);
       repo.failWorkspaceOnce = true;
       await tap(tester, 'Create workspace');
       expect(
@@ -496,6 +506,7 @@ void main() {
       );
       final expenseRepo = container.read(expenseRepositoryProvider);
       final wallet = (await expenseRepo.getWallets()).single;
+      expect((await db.select(db.expenseWallets).getSingle()).currencyCode, 'JPY');
       await expenseRepo.createWallet(
         name: 'Changed request',
         type: AccountType.asset,
@@ -569,7 +580,7 @@ void main() {
         expect(find.text('See all'), findsNothing);
         expect(find.text('Category Breakdown'), findsNothing);
         expect(find.textContaining('Daily average:'), findsNothing);
-        expect(find.byKey(const Key('expense_quick_add_fab')), findsNothing);
+        expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
       }
       if (prefix != null) {
         await _capture(tester, '${prefix}_home_${brightness.name}');
@@ -615,7 +626,7 @@ void main() {
       await pumpApp(tester);
       expect(find.textContaining('Offline'), findsOneWidget);
       expect(find.byKey(const Key('home_first_expense')), findsOneWidget);
-      expect(find.byKey(const Key('expense_quick_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
 
       await tester.tap(
         find.descendant(
@@ -639,7 +650,7 @@ void main() {
 
       expect(find.byKey(const Key('home_first_expense')), findsNothing);
       expect(find.text('Category Breakdown'), findsOneWidget);
-      expect(find.byKey(const Key('expense_quick_add_fab')), findsOneWidget);
+      expect(find.byKey(const Key('expense_primary_fab')), findsOneWidget);
       final row = (await db.select(db.expenseTransactions).get()).single;
       expect(row.amountInCents, 650);
       expect(
@@ -655,7 +666,7 @@ void main() {
       final list = find
           .descendant(of: home, matching: find.byType(Scrollable))
           .first;
-      final fab = find.byKey(const Key('expense_quick_add_fab'));
+      final fab = find.byKey(const Key('expense_primary_fab'));
       await tester.scrollUntilVisible(
         find.text('Create a budget'),
         230,
@@ -774,7 +785,7 @@ void main() {
       expect(find.text('No transactions in this month.'), findsOneWidget);
       expect(find.text('Your first expense'), findsNothing);
       expect(find.text('See all'), findsNothing);
-      expect(find.byKey(const Key('expense_quick_add_fab')), findsOneWidget);
+      expect(find.byKey(const Key('expense_primary_fab')), findsOneWidget);
       final second = await repo.createProfile(
         name: 'New workspace',
         type: ProfileType.expense,
@@ -786,7 +797,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Your first expense'), findsOneWidget);
       expect(find.byKey(const Key('home_get_started')), findsOneWidget);
-      expect(find.byKey(const Key('expense_quick_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
       await container
           .read(profileSessionProvider.notifier)
           .switchProfile(first);
@@ -814,7 +825,7 @@ void main() {
       expect(find.text('Recent Transactions'), findsOneWidget);
       expect(find.text('Your first expense'), findsNothing);
       expect(find.text('No transactions in this month.'), findsNothing);
-      expect(find.byKey(const Key('expense_quick_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
       pending.completeError(StateError('History unavailable'));
       await tester.pumpAndSettle();
       expect(find.text('Could not load workspace activity.'), findsOneWidget);

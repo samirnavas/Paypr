@@ -129,6 +129,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
   }
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _drawerOpen = false;
 
   void _handlePrimaryAction(
     BuildContext context,
@@ -142,49 +143,6 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
     } else if (hasBudgets && tabIndex == _budgetsTab) {
       BudgetsScreen.showAddBudgetSheet(context, ref);
     }
-  }
-
-  Widget? _buildFab(
-    BuildContext context,
-    WidgetRef ref,
-    int tabIndex,
-    bool showBudgetAdd,
-    ColorScheme colorScheme,
-  ) {
-    Widget? fabChild;
-
-    if (tabIndex == 0 || tabIndex == _transactionsTab) {
-      fabChild = SpringMorphingFab(
-        isExtended:
-            _fabExtended && MediaQuery.textScalerOf(context).scale(14) <= 21,
-        key: tabIndex == 0
-            ? const Key('expense_quick_add_fab')
-            : const Key('transactions_quick_add_fab'),
-        icon: Icons.add_rounded,
-        label: 'Add transaction',
-        backgroundColor: colorScheme.primaryContainer,
-        foregroundColor: colorScheme.onPrimaryContainer,
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          QuickAddTransactionSheet.show(context);
-        },
-      );
-    } else if (showBudgetAdd) {
-      fabChild = SpringMorphingFab(
-        isExtended: _fabExtended,
-        key: const Key('budget_add_fab'),
-        icon: Icons.add,
-        label: 'Add budget',
-        backgroundColor: colorScheme.primaryContainer,
-        foregroundColor: colorScheme.onPrimaryContainer,
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          BudgetsScreen.showAddBudgetSheet(context, ref);
-        },
-      );
-    }
-
-    return fabChild;
   }
 
   @override
@@ -209,10 +167,10 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
     final showTransactionsAdd =
         clampedIndex == _transactionsTab &&
         ref.watch(hasListedTransactionsProvider);
+    final isBudgetTab = hasBudgets && clampedIndex == _budgetsTab;
     final showBudgetAdd =
         !isIos &&
-        hasBudgets &&
-        clampedIndex == _budgetsTab &&
+        isBudgetTab &&
         ref.watch(
           budgetsProgressListProvider.select(
             (budgets) => budgets.when(
@@ -222,6 +180,11 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
             ),
           ),
         );
+    final showFab = switch (clampedIndex) {
+      0 => showHomeAdd,
+      _transactionsTab => showTransactionsAdd,
+      _ => showBudgetAdd,
+    };
 
     ref.listen(
       expenseTabControllerProvider.select((state) => state.currentIndex),
@@ -339,7 +302,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       ),
       ExpenseTransactionsScreen(
         key: const PageStorageKey('expense_tab_transactions'),
-        isActive: clampedIndex == _transactionsTab,
+        isActive: clampedIndex == _transactionsTab && !_drawerOpen,
         onBackToHome: () {
           if (ref
                   .read(expenseTabControllerProvider)
@@ -389,16 +352,15 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
     ];
 
     return PopScope(
-      // Scaffold's drawer adds a LocalHistoryEntry, which handles back and
-      // disables the page pop gesture while open. Only tab navigation needs
-      // an explicit veto here; reading isDrawerOpen during build can go stale.
-      canPop: clampedIndex == 0,
+      // Claim Android Back while the drawer is open, including on the root tab.
+      canPop: !_drawerOpen && clampedIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop || clampedIndex == _transactionsTab) return;
+        if (didPop) return;
         if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
           _scaffoldKey.currentState?.closeDrawer();
           return;
         }
+        if (clampedIndex == _transactionsTab) return;
         if (clampedIndex != 0) {
           HapticFeedback.lightImpact();
           ref.read(expenseTabControllerProvider.notifier).setTab(0);
@@ -408,17 +370,34 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       child: AdaptiveScaffold(
         scaffoldKey: _scaffoldKey,
         drawer: const ExpenseSidebarDrawer(),
+        onDrawerChanged: (open) => setState(() => _drawerOpen = open),
         titleWidget: const Material(
           type: MaterialType.transparency,
           child: ActiveProfileIndicatorPill(),
         ),
         actions: actions,
-        floatingActionButton:
-            isIos ||
-                (clampedIndex == 0 && !showHomeAdd) ||
-                (clampedIndex == _transactionsTab && !showTransactionsAdd)
+        // Keep the same button mounted even when a tab has no floating action.
+        floatingActionButton: isIos
             ? null
-            : _buildFab(context, ref, clampedIndex, showBudgetAdd, colorScheme),
+            : Offstage(
+                offstage: !showFab,
+                child: SpringMorphingFab(
+                  key: const Key('expense_primary_fab'),
+                  isExtended: _fabExtended &&
+                      (isBudgetTab ||
+                          MediaQuery.textScalerOf(context).scale(14) <= 21),
+                  icon: isBudgetTab ? Icons.add : Icons.add_rounded,
+                  label: isBudgetTab ? 'Add budget' : 'Add transaction',
+                  backgroundColor: colorScheme.primaryContainer,
+                  foregroundColor: colorScheme.onPrimaryContainer,
+                  onPressed: () => _handlePrimaryAction(
+                    context,
+                    ref,
+                    clampedIndex,
+                    hasBudgets,
+                  ),
+                ),
+              ),
         bottomNavigationBar: AdaptiveBottomNav(
           currentIndex: clampedIndex,
           onTap: slideToTab,

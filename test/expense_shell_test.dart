@@ -120,6 +120,7 @@ void main() {
   Widget buildExpenseShellApp({
     TargetPlatform platform = TargetPlatform.android,
     ProviderContainer? container,
+    NotificationListenerCallback<NavigationNotification>? onNavigationNotification,
   }) {
     final overrides = [
       appDatabaseProvider.overrideWithValue(db),
@@ -132,6 +133,7 @@ void main() {
     ];
 
     final app = MaterialApp(
+      onNavigationNotification: onNavigationNotification,
       theme: ThemeData(
         platform: platform,
         useMaterial3: true,
@@ -328,6 +330,50 @@ void main() {
       expect(find.byIcon(CupertinoIcons.add), findsOneWidget);
     });
 
+    testWidgets('expense tabs update one mounted FAB', (
+      tester,
+    ) async {
+      await expenseRepo.addExpense(
+        categoryAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+        walletAccountId:
+            '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+        amountInCents: 4500,
+      );
+      await tester.pumpWidget(buildExpenseShellApp());
+      await tester.pumpAndSettle();
+
+      final fab = find.byType(SpringMorphingFab);
+      final fabState = tester.state(fab);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ExpenseHomeScreen)),
+      );
+      await container.read(budgetRepositoryProvider).createBudget(
+        categoryId: 'all',
+        allocatedInCents: 10000,
+      );
+      await tester.tap(find.text('Budgets'));
+      await tester.pumpAndSettle();
+
+      expect(tester.state(fab), same(fabState));
+      expect(tester.widget<SpringMorphingFab>(fab).label, 'Add budget');
+      for (final tab in ['Home', 'Transactions']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(tester.state(fab), same(fabState));
+        expect(tester.widget<SpringMorphingFab>(fab).label, 'Add transaction');
+
+        await tester.tap(find.text('Budgets'));
+        await tester.pump();
+        expect(fab, findsOneWidget);
+        expect(tester.state(fab), same(fabState));
+        expect(tester.widget<SpringMorphingFab>(fab).label, 'Add budget');
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(fab, findsOneWidget);
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('per-tab FAB follows profile, wallet and category sections', (tester) async {
       final container = ProviderContainer(
         overrides: [
@@ -353,7 +399,7 @@ void main() {
       container.read(expenseTabControllerProvider.notifier).setTab(2);
       await tester.pumpAndSettle();
       expect(find.text('Create first budget'), findsOneWidget);
-      expect(find.byKey(const Key('budget_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
 
       final budgetRepo = container.read(budgetRepositoryProvider);
       final budget = await budgetRepo.createBudget(
@@ -367,7 +413,7 @@ void main() {
       await budgetRepo.deleteBudget(budget.id);
       await tester.pumpAndSettle();
       expect(find.text('Create first budget'), findsOneWidget);
-      expect(find.byKey(const Key('budget_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
 
       // Tab 3 (Reports): FAB hidden
       container.read(expenseTabControllerProvider.notifier).setTab(3);
@@ -382,7 +428,7 @@ void main() {
         find.widgetWithText(FilledButton, 'Add transaction'),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('transactions_quick_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
       expect(find.byTooltip('Sync & Backup'), findsNothing);
 
       // The header opens My Account above the current tab.
@@ -454,34 +500,32 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      final backOwnership = <bool>[];
       await tester.pumpWidget(buildExpenseShellApp(
         platform: TargetPlatform.android,
         container: container,
+        onNavigationNotification: (notification) {
+          backOwnership.add(notification.canHandlePop);
+          return true;
+        },
       ));
       await tester.pumpAndSettle();
 
-      // Open drawer
       final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
-      scaffoldState.openDrawer();
-      await tester.pumpAndSettle();
+      for (final tab in [0, 1, 3]) {
+        container.read(expenseTabControllerProvider.notifier).setTab(tab);
+        await tester.pumpAndSettle();
+        scaffoldState.openDrawer();
+        await tester.pumpAndSettle();
+        expect(scaffoldState.isDrawerOpen, isTrue);
+        expect(backOwnership.last, isTrue);
 
-      expect(scaffoldState.isDrawerOpen, isTrue);
-
-      // Rebuild the shell while the drawer is open. Closing it must not leave
-      // a stale PopScope veto that disables future native back gestures.
-      container.read(expenseTabControllerProvider.notifier).setTab(0);
-      await tester.pumpAndSettle();
-
-      // Simulate back
-      final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
-      await widgetsAppState.didPopRoute();
-      await tester.pumpAndSettle();
-
-      // Verify drawer closed
-      expect(scaffoldState.isDrawerOpen, isFalse);
-      expect(tester.widget<PopScope>(
-        find.byWidgetPredicate((widget) => widget is PopScope).first,
-      ).canPop, isTrue);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(scaffoldState.isDrawerOpen, isFalse);
+        expect(container.read(expenseTabControllerProvider).currentIndex, tab);
+        expect(backOwnership.last, tab != 0);
+      }
     });
 
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
@@ -659,7 +703,7 @@ void main() {
       expect(find.text('Recent Transactions'), findsOneWidget);
       expect(find.text('Lunch at Cafe'), findsOneWidget);
 
-      final homeFab = find.byKey(const Key('expense_quick_add_fab'));
+      final homeFab = find.byKey(const Key('expense_primary_fab'));
       expect(
         find.descendant(of: homeFab, matching: find.byIcon(Icons.add_rounded)),
         findsOneWidget,
@@ -751,7 +795,7 @@ void main() {
       expect(find.byType(CategoryBreakdownCard), findsNothing);
       expect(find.text('Recent Transactions'), findsNothing);
       expect(find.byKey(const Key('home_first_expense_action')), findsOneWidget);
-      expect(find.byKey(const Key('expense_quick_add_fab')), findsNothing);
+      expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
       expect(find.text('See all'), findsNothing);
     });
 

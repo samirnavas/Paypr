@@ -14,6 +14,7 @@ class AdaptiveScaffold extends StatelessWidget {
   final PreferredSizeWidget? bottomAppBar;
   final Widget? leading;
   final Widget? drawer;
+  final DrawerCallback? onDrawerChanged;
   final GlobalKey<ScaffoldState>? scaffoldKey;
 
   const AdaptiveScaffold({
@@ -28,6 +29,7 @@ class AdaptiveScaffold extends StatelessWidget {
     this.bottomAppBar,
     this.leading,
     this.drawer,
+    this.onDrawerChanged,
     this.scaffoldKey,
   });
 
@@ -73,6 +75,7 @@ class AdaptiveScaffold extends StatelessWidget {
         return Scaffold(
           key: scaffoldKey,
           drawer: drawer,
+          onDrawerChanged: onDrawerChanged,
           backgroundColor: Colors.transparent,
           body: cupertinoScaffold,
         );
@@ -112,6 +115,7 @@ class AdaptiveScaffold extends StatelessWidget {
             ),
           ),
           drawer: drawer,
+          onDrawerChanged: onDrawerChanged,
           body: body,
           floatingActionButton: floatingActionButton,
           floatingActionButtonAnimator:

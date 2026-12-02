@@ -152,6 +152,20 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
+        final ledgerScaffold = tester.state<ScaffoldState>(
+          find.byWidgetPredicate(
+            (widget) => widget is Scaffold && widget.drawer is DashboardSidebarDrawer,
+          ),
+        );
+        ledgerScaffold.openDrawer();
+        await tester.pumpAndSettle();
+        final route = ModalRoute.of(tester.element(find.byType(DashboardScreen)));
+        expect(route?.popDisposition, RoutePopDisposition.doNotPop);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(ledgerScaffold.isDrawerOpen, isFalse);
+        expect(container.read(dashboardTabProvider), 0);
+
         final fab = find.byKey(const Key('ledger_add_party_fab'));
         final partyList = find.descendant(
           of: find.byType(PartyListTab),

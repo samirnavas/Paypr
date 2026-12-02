@@ -20,6 +20,7 @@ import '../providers/database_providers.dart';
 import '../providers/expense_providers.dart';
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
+import '../widgets/workspace_details_fields.dart';
 import 'phone_input_screen.dart';
 import 'profile_onboarding_screen.dart';
 import 'welcome_feature_carousel.dart';
@@ -423,16 +424,39 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
         controller: _workspaceName,
         enabled: !_busy,
       ),
-      _SetupChoice<String>(
-        label: 'Currency',
-        value: _currency,
-        choices: {
-          for (final entry in CurrencyFormatter.workspaceCurrencies.entries)
-            entry.key: '${entry.key} · ${entry.value}',
-        },
-        onChanged: _busy || currencyLocked
-            ? null
-            : (value) => setState(() => _currency = value),
+      Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: const Key('first_use_currency_picker'),
+          onTap: _busy || currencyLocked
+              ? null
+              : () async {
+                  FocusScope.of(context).unfocus();
+                  final picked = await pickWorkspaceCurrency(context, _currency);
+                  if (mounted && !_busy && picked != null) {
+                    setState(() => _currency = picked);
+                  }
+                },
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: 'Currency',
+              enabled: !_busy && !currencyLocked,
+              border: const OutlineInputBorder(),
+              suffixIcon: Icon(
+                currencyLocked
+                    ? Icons.lock_outline
+                    : AdaptiveThemeHelper.isIos(context)
+                    ? CupertinoIcons.chevron_down
+                    : Icons.expand_more_rounded,
+              ),
+            ),
+            child: Text(
+              CurrencyFormatter.workspaceCurrencyLabel(_currency),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
       ),
       if (currencyLocked)
         Text(
