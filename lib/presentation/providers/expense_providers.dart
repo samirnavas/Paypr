@@ -112,6 +112,22 @@ final dashboardRecentTransactionsProvider = FutureProvider.autoDispose<List<Vouc
   );
 });
 
+final dashboardSpentTodayProvider = FutureProvider.autoDispose<int>((ref) async {
+  if (!ref.watch(activeCompanyProvider).isExpense) return 0;
+
+  final repo = ref.watch(expenseRepositoryProvider);
+  _watchExpenseTransactionUpdates(ref);
+  final now = DateTime.now();
+  final start = DateTime(now.year, now.month, now.day);
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  final totals = await repo.getTransactionTotals(
+    startDate: start,
+    endDate: tomorrow.subtract(const Duration(milliseconds: 1)),
+    type: VoucherType.expense,
+  );
+  return totals.expense;
+});
+
 void _watchExpenseTransactionUpdates(Ref ref) {
   final db = ref.watch(appDatabaseProvider);
   final changes = db.tableUpdates(TableUpdateQuery.onTable(db.expenseTransactions))

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/constants/colors.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import 'package:flutter/cupertino.dart';
@@ -46,6 +48,7 @@ import 'transaction_details_screen.dart';
 import 'transactions_screen.dart';
 import 'widgets/category_breakdown_card.dart';
 import 'widgets/expense_sidebar_drawer.dart';
+import '../home/widget_onboarding_gate.dart';
 import 'widgets/category_icons.dart';
 
 /// Adaptive Home Shell for Expense Tracker mode mirroring DashboardScreen.
@@ -66,6 +69,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
   static const _homeFabClearance = 56.0 + 16 + 8;
   bool _fabExtended = true;
   late final PageController _pageController;
+  Timer? _spendingRollover;
   ({int index, Object token})? _navTransition;
 
   Future<void> _openReportExport() async {
@@ -110,10 +114,21 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
       initialPage: initialIndex.clamp(0, lastIndex),
       keepPage: false,
     );
+    _scheduleSpendingRollover();
+  }
+
+  void _scheduleSpendingRollover() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _spendingRollover = Timer(tomorrow.difference(now), () {
+      ref.invalidate(dashboardSpentTodayProvider);
+      _scheduleSpendingRollover();
+    });
   }
 
   @override
   void dispose() {
+    _spendingRollover?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -383,7 +398,8 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
                 offstage: !showFab,
                 child: SpringMorphingFab(
                   key: const Key('expense_primary_fab'),
-                  isExtended: _fabExtended &&
+                  isExtended:
+                      _fabExtended &&
                       (isBudgetTab ||
                           MediaQuery.textScalerOf(context).scale(14) <= 21),
                   icon: isBudgetTab ? Icons.add : Icons.add_rounded,
@@ -404,26 +420,30 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
           destinations: androidDestinations,
           iosItems: iosItems,
         ),
-        body: AbsorbPointer(
-          absorbing: _navTransition != null,
-          child: PageView(
-            controller: _pageController,
-            onPageChanged: (index) {
-              if (_navTransition != null) return;
-              final selectedIndex = ref
-                  .read(expenseTabControllerProvider)
-                  .currentIndex
-                  .clamp(0, reportsIndex);
-              if (index != selectedIndex) selectTab(index);
-            },
-            children: [
-              for (final screen in screens)
-                NotificationListener<UserScrollNotification>(
-                  key: screen.key,
-                  onNotification: _handleScroll,
-                  child: screen,
-                ),
-            ],
+        body: WidgetOnboardingGate(
+          dashboardVisible:
+              clampedIndex == 0 && !_drawerOpen && _navTransition == null,
+          child: AbsorbPointer(
+            absorbing: _navTransition != null,
+            child: PageView(
+              controller: _pageController,
+              onPageChanged: (index) {
+                if (_navTransition != null) return;
+                final selectedIndex = ref
+                    .read(expenseTabControllerProvider)
+                    .currentIndex
+                    .clamp(0, reportsIndex);
+                if (index != selectedIndex) selectTab(index);
+              },
+              children: [
+                for (final screen in screens)
+                  NotificationListener<UserScrollNotification>(
+                    key: screen.key,
+                    onNotification: _handleScroll,
+                    child: screen,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -792,13 +812,18 @@ class _ExpenseHomeView extends ConsumerWidget {
                     horizontal: 8,
                     vertical: 6,
                   ),
-                  child: Text(
-                    monthTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  child: _MonthContentSwitcher(
+                    duration: AppMotion.duration(context, AppMotion.fast),
+                    slideOffset: 4,
+                    child: Text(
+                      monthTitle,
+                      key: ValueKey(monthTitle),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ),
@@ -839,12 +864,17 @@ class _ExpenseHomeView extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    child: Text(
-                      monthTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    child: _MonthContentSwitcher(
+                      duration: AppMotion.duration(context, AppMotion.fast),
+                      slideOffset: 4,
+                      child: Text(
+                        monthTitle,
+                        key: ValueKey(monthTitle),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -883,6 +913,93 @@ class _ExpenseHomeView extends ConsumerWidget {
     return DateTime(selectedMonth.year, selectedMonth.month + 1, 0).day;
   }
 
+  Widget _buildSpendingOverview(
+    BuildContext context,
+    String currencyCode,
+    AsyncValue<int> spending,
+    Widget monthly,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isIos = AdaptiveThemeHelper.isIos(context);
+    final amount = spending.value;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(flex: 3, child: monthly),
+          VerticalDivider(
+            width: 24,
+            thickness: 1,
+            color: colors.outlineVariant,
+          ),
+          Expanded(
+            flex: 2,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.10),
+                border: Border.all(
+                  color: colors.primary.withValues(alpha: 0.20),
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Today',
+                          semanticsLabel: 'Spent today',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        isIos ? CupertinoIcons.calendar : Icons.event_rounded,
+                        size: 16,
+                        color: colors.primary,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (amount == null)
+                    Text(
+                      '—',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colors.primary,
+                      ),
+                    )
+                  else
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AmountText(
+                        key: const Key('expense_spent_today_amount'),
+                        amountInCents: amount,
+                        currencyCode: currencyCode,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        overrideColor: colors.primary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -892,6 +1009,7 @@ class _ExpenseHomeView extends ConsumerWidget {
     final modeStrings = ModeStrings.of(company.mode);
     final selectedMonth = ref.watch(selectedMonthProvider);
     final summaryAsync = ref.watch(monthSummaryProvider);
+    final spentToday = ref.watch(dashboardSpentTodayProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final transactionsAsync = ref.watch(dashboardRecentTransactionsProvider);
     final history = ref.watch(dashboardTransactionHistoryProvider);
@@ -914,6 +1032,7 @@ class _ExpenseHomeView extends ConsumerWidget {
       child: AppPullToRefresh(
         onRefresh: () async {
           ref.invalidate(monthSummaryProvider);
+          ref.invalidate(dashboardSpentTodayProvider);
           ref.invalidate(walletsProvider);
           ref.invalidate(categoriesProvider);
           ref.invalidate(transactionsProvider);
@@ -979,34 +1098,40 @@ class _ExpenseHomeView extends ConsumerWidget {
             if (isFirstUse)
               AdaptiveSurfaceCard(
                 color: theme.colorScheme.secondaryContainer,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      modeStrings.spentThisMonth,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSecondaryContainer,
+                child: _buildSpendingOverview(
+                  context,
+                  company.currencyCode,
+                  spentToday,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        modeStrings.spentThisMonth,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    AmountText(
-                      amountInCents: 0,
-                      currencyCode: company.currencyCode,
-                      variant: AmountVariant.large,
-                      overrideColor: theme.colorScheme.onSecondaryContainer,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      DateFormat('MMMM yyyy').format(DateTime.now()),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSecondaryContainer,
+                      const SizedBox(height: 8),
+                      AmountText(
+                        amountInCents: 0,
+                        currencyCode: company.currencyCode,
+                        variant: AmountVariant.large,
+                        overrideColor: theme.colorScheme.onSecondaryContainer,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        DateFormat('MMMM yyyy').format(DateTime.now()),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               )
             else
               summaryAsync.when(
+                skipLoadingOnReload: true,
                 loading: () => const SkeletonListTile(),
                 error: (err, stack) => Container(
                   padding: const EdgeInsets.all(12),
@@ -1071,137 +1196,187 @@ class _ExpenseHomeView extends ConsumerWidget {
                   return AdaptiveSurfaceCard(
                     accentColor: primaryColor,
                     padding: EdgeInsets.all(expense > 0 || hasBudget ? 20 : 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+                    child: AnimatedSize(
+                      duration: motion,
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildSpendingOverview(
+                            context,
+                            company.currencyCode,
+                            spentToday,
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: primaryColor.withValues(alpha: 0.12),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    isIos
-                                        ? CupertinoIcons.arrow_up
-                                        : Icons.arrow_upward_rounded,
-                                    size: 16,
-                                    color: primaryColor,
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 32,
+                                          height: 32,
+                                          decoration: BoxDecoration(
+                                            color: primaryColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            isIos
+                                                ? CupertinoIcons.arrow_up
+                                                : Icons.arrow_upward_rounded,
+                                            size: 16,
+                                            color: primaryColor,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Flexible(
+                                          child: Text(
+                                            modeStrings.spentThisMonth,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (hasBudget)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: progressColor.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          rawRatio >= 1.0
+                                              ? 'Exceeded'
+                                              : (rawRatio >= 0.8
+                                                    ? 'Warning'
+                                                    : 'On Track'),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: progressColor,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                _MonthContentSwitcher(
+                                  duration: motion,
+                                  child: Column(
+                                    key: ValueKey((
+                                      selectedMonth.year,
+                                      selectedMonth.month,
+                                      expense,
+                                    )),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: AmountText(
+                                          amountInCents: expense,
+                                          currencyCode: company.currencyCode,
+                                          variant: AmountVariant.large,
+                                          overrideColor:
+                                              theme.colorScheme.onSurface,
+                                        ),
+                                      ),
+                                      if (expense > 0) ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Daily average: ${CurrencyFormatter.format(dailyAvgInCents, currencyCode: company.currencyCode)} / day (${daysCount}d)',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Flexible(
+                              ],
+                            ),
+                          ),
+                          if (hasBudget) ...[
+                            const SizedBox(height: 16),
+                            Divider(
+                              height: 1,
+                              thickness: 0.5,
+                              color: theme.colorScheme.outlineVariant
+                                  .withValues(alpha: isDark ? 0.25 : 0.4),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
                                   child: Text(
-                                    modeStrings.spentThisMonth,
+                                    'Budget: ${CurrencyFormatter.format(spentCents, currencyCode: company.currencyCode)} of ${CurrencyFormatter.format(budgetCents, currencyCode: company.currencyCode)}',
                                     style: TextStyle(
-                                      fontSize: 14,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                            if (hasBudget)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: progressColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  rawRatio >= 1.0
-                                      ? 'Exceeded'
-                                      : (rawRatio >= 0.8
-                                            ? 'Warning'
-                                            : 'On Track'),
+                                Text(
+                                  '${(rawRatio * 100).round()}%',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: progressColor,
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(end: budgetPercent),
+                                duration: motion,
+                                curve: Curves.easeOutCubic,
+                                builder: (context, value, _) =>
+                                    LinearProgressIndicator(
+                                      value: value,
+                                      minHeight: 8,
+                                      backgroundColor: progressColor.withValues(
+                                        alpha: 0.15,
+                                      ),
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        progressColor,
+                                      ),
+                                    ),
                               ),
+                            ),
                           ],
-                        ),
-                        const SizedBox(height: 12),
-                        AmountText(
-                          amountInCents: expense,
-                          currencyCode: company.currencyCode,
-                          variant: AmountVariant.large,
-                          overrideColor: theme.colorScheme.onSurface,
-                        ),
-                        if (expense > 0) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'Daily average: ${CurrencyFormatter.format(dailyAvgInCents, currencyCode: company.currencyCode)} / day (${daysCount}d)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
                         ],
-                        if (hasBudget) ...[
-                          const SizedBox(height: 16),
-                          Divider(
-                            height: 1,
-                            thickness: 0.5,
-                            color: theme.colorScheme.outlineVariant.withValues(
-                              alpha: isDark ? 0.25 : 0.4,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Budget: ${CurrencyFormatter.format(spentCents, currencyCode: company.currencyCode)} of ${CurrencyFormatter.format(budgetCents, currencyCode: company.currencyCode)}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${(rawRatio * 100).round()}%',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: progressColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: budgetPercent,
-                              minHeight: 8,
-                              backgroundColor: progressColor.withValues(
-                                alpha: 0.15,
-                              ),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                progressColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -1209,13 +1384,24 @@ class _ExpenseHomeView extends ConsumerWidget {
             if (!isFirstUse)
               AnimatedSize(
                 duration: motion,
+                curve: Curves.easeOutCubic,
                 alignment: Alignment.topCenter,
-                child: _buildBreakdown(
-                  context,
-                  ref,
-                  company,
-                  summaryAsync,
-                  categoriesAsync,
+                child: _MonthContentSwitcher(
+                  duration: motion,
+                  child: KeyedSubtree(
+                    key: ValueKey((
+                      'breakdown',
+                      selectedMonth.year,
+                      selectedMonth.month,
+                    )),
+                    child: _buildBreakdown(
+                      context,
+                      ref,
+                      company,
+                      summaryAsync,
+                      categoriesAsync,
+                    ),
+                  ),
                 ),
               ),
             const SizedBox(height: 20),
@@ -1249,8 +1435,17 @@ class _ExpenseHomeView extends ConsumerWidget {
                         else if (history.isLoading)
                           const SkeletonListTile()
                         else
-                          transactionsAsync.when(
-                            data: (txns) {
+                          _MonthContentSwitcher(
+                            duration: motion,
+                            child: KeyedSubtree(
+                              key: ValueKey((
+                                'recent',
+                                selectedMonth.year,
+                                selectedMonth.month,
+                              )),
+                              child: transactionsAsync.when(
+                                skipLoadingOnReload: true,
+                                data: (txns) {
                               if (txns.isEmpty) {
                                 return Text(
                                   'No transactions in this month.',
@@ -1351,6 +1546,8 @@ class _ExpenseHomeView extends ConsumerWidget {
                                 dashboardRecentTransactionsProvider,
                               ),
                             ),
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -1365,6 +1562,40 @@ class _ExpenseHomeView extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MonthContentSwitcher extends StatelessWidget {
+  const _MonthContentSwitcher({
+    required this.duration,
+    required this.child,
+    this.slideOffset = 5,
+  });
+
+  final Duration duration;
+  final Widget child;
+  final double slideOffset;
+
+  @override
+  Widget build(BuildContext context) {
+    if (duration == Duration.zero || MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+
+    return TweenAnimationBuilder<double>(
+      key: child.key,
+      tween: Tween(begin: 0, end: 1),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      builder: (context, progress, child) => Opacity(
+        opacity: 0.35 + 0.65 * progress,
+        child: Transform.translate(
+          offset: Offset(0, slideOffset * (1 - progress)),
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 }

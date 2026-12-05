@@ -26,6 +26,7 @@ import '../../data/reporting/expense_report_engine.dart';
 import '../../data/reporting/report_export_service.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
+import '../settings/delete_account_tile.dart' show exportActiveWorkspaceJson;
 import 'wallet_report_screen.dart';
 import 'widgets/category_breakdown_card.dart';
 import 'widgets/category_icons.dart';
@@ -87,6 +88,20 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
                 Navigator.of(sheetContext).pop();
                 if (!canExport()) return;
                 await _performExportPdf(context, ref, transactions, dateRange);
+              },
+            ),
+            AdaptiveListRow(
+              leading: Icon(
+                AdaptiveThemeHelper.isIos(sheetContext)
+                    ? CupertinoIcons.arrow_down_doc
+                    : Icons.data_object_outlined,
+              ),
+              title: 'Export as JSON',
+              subtitle: 'Save full workspace backup as JSON',
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                if (!canExport()) return;
+                await exportActiveWorkspaceJson(context: context, ref: ref);
               },
             ),
           ],

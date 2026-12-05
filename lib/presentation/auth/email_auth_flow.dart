@@ -9,7 +9,7 @@ import '../../domain/repositories/i_auth_repository.dart';
 import '../providers/auth_providers.dart';
 import 'otp_screen.dart';
 
-enum AuthAddressPurpose { recovery, emailChange, phoneSignIn }
+enum AuthAddressPurpose { recovery, emailChange }
 
 class AuthAddressScreen extends ConsumerStatefulWidget {
   const AuthAddressScreen({
@@ -30,8 +30,6 @@ class _AuthAddressScreenState extends ConsumerState<AuthAddressScreen> {
   bool _busy = false;
   String? _error;
 
-  bool get _isPhone => widget.purpose == AuthAddressPurpose.phoneSignIn;
-
   @override
   void dispose() {
     _address.dispose();
@@ -41,18 +39,11 @@ class _AuthAddressScreenState extends ConsumerState<AuthAddressScreen> {
   Future<void> _submit() async {
     if (_busy) return;
     final address = _address.text.trim();
-    if (_isPhone
-        ? !RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(address)
-        : !isValidAuthEmail(address)) {
-      setState(() {
-        _error = _isPhone
-            ? 'Enter your phone number with its country code.'
-            : 'Enter a valid email address.';
-      });
+    if (!isValidAuthEmail(address)) {
+      setState(() => _error = 'Enter a valid email address.');
       return;
     }
     final repository = ref.read(authRepositoryProvider);
-    final controller = ref.read(authControllerProvider.notifier);
     final navigator = Navigator.of(context);
     final currentEmail = repository.currentUserEmail;
     final hasCurrentEmail = currentEmail?.isNotEmpty ?? false;
@@ -103,23 +94,6 @@ class _AuthAddressScreenState extends ConsumerState<AuthAddressScreen> {
             ),
             resend: () => repository.resendEmailChange(address),
           );
-        case AuthAddressPurpose.phoneSignIn:
-          Future<void> send() async {
-            try {
-              await repository.sendOtp(address);
-            } on AuthException catch (error) {
-              // Use the same response for unknown numbers.
-              if (error.code != 'user_not_found') rethrow;
-            }
-          }
-          await send();
-          screen = OtpScreen(
-            title: 'Verify phone number',
-            destination: address,
-            editLabel: 'Change phone number',
-            verify: (_, code) => controller.verifyPhoneSignIn(address, code),
-            resend: send,
-          );
       }
       if (!mounted) return;
       final verified = await navigator.push<bool>(
@@ -149,8 +123,6 @@ class _AuthAddressScreenState extends ConsumerState<AuthAddressScreen> {
               ),
             );
           }
-        case AuthAddressPurpose.phoneSignIn:
-          break;
       }
       if (mounted) navigator.pop(true);
     } catch (error) {
@@ -168,15 +140,12 @@ class _AuthAddressScreenState extends ConsumerState<AuthAddressScreen> {
     final title = switch (widget.purpose) {
       AuthAddressPurpose.recovery => 'Forgot password',
       AuthAddressPurpose.emailChange => 'Manage email address',
-      AuthAddressPurpose.phoneSignIn => 'Sign in with phone',
     };
     final help = switch (widget.purpose) {
       AuthAddressPurpose.recovery =>
         'Enter the email address you use to sign in.',
       AuthAddressPurpose.emailChange =>
         'Enter the address you want to use to sign in.',
-      AuthAddressPurpose.phoneSignIn =>
-        'Enter the phone number linked to your account.',
     };
     final pending =
         widget.purpose == AuthAddressPurpose.emailChange &&
@@ -189,16 +158,12 @@ class _AuthAddressScreenState extends ConsumerState<AuthAddressScreen> {
         children: [
           Text(help),
           AuthTextField(
-            label: _isPhone ? 'Phone number' : 'Email address',
+            label: 'Email address',
             controller: _address,
             autofocus: true,
             enabled: !_busy,
-            keyboardType: _isPhone
-                ? TextInputType.phone
-                : TextInputType.emailAddress,
-            autofillHints: [
-              _isPhone ? AutofillHints.telephoneNumber : AutofillHints.email,
-            ],
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: _submit,
           ),

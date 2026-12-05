@@ -194,22 +194,16 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
     }
   }
 
-  Future<void> _openAddressFlow(AuthAddressPurpose purpose) async {
+  Future<void> _openPasswordRecovery() async {
     final complete = await Navigator.of(context).push<bool>(
       createAdaptivePageRoute(
         builder: (_) => AuthAddressScreen(
-          purpose: purpose,
-          initialAddress: purpose == AuthAddressPurpose.recovery
-              ? _emailController.text.trim()
-              : '',
+          purpose: AuthAddressPurpose.recovery,
+          initialAddress: _emailController.text.trim(),
         ),
       ),
     );
-    if (!mounted ||
-        complete != true ||
-        purpose != AuthAddressPurpose.recovery) {
-      return;
-    }
+    if (!mounted || complete != true) return;
     _passwordController.clear();
     setState(() {
       _authMode = AuthMode.login;
@@ -542,9 +536,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               alignment: AlignmentDirectional.centerEnd,
               child: AdaptiveButton(
                 type: AdaptiveButtonType.text,
-                onPressed: busy
-                    ? null
-                    : () => _openAddressFlow(AuthAddressPurpose.recovery),
+                onPressed: busy ? null : _openPasswordRecovery,
                 child: const Text('Forgot password?'),
               ),
             ),
@@ -617,14 +609,6 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                     ],
                   ),
           ),
-          if (!isSignUp)
-            AdaptiveButton(
-              type: AdaptiveButtonType.text,
-              onPressed: busy
-                  ? null
-                  : () => _openAddressFlow(AuthAddressPurpose.phoneSignIn),
-              child: const Text('Sign in with phone'),
-            ),
         ],
       ),
     );

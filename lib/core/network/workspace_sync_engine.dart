@@ -5,11 +5,51 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
+import '../../data/local/workspace_erasure.dart';
 
 typedef WorkspaceSyncSession = ({String userId, String generation});
 typedef SyncJson = Map<String, dynamic>;
 
 const pendingGuestWorkspaceTransferKey = 'guest_workspace_transfer_pending';
+const defaultExpenseWalletKey = 'default_expense_wallet';
+const defaultExpenseWalletSyncKey = 'default_expense_wallet_sync';
+
+Future<Map<String, String>> readDefaultWalletPreferences(
+  AppDatabase db,
+  String workspace,
+) async {
+  final rows = await (db.select(db.userPreferences)
+        ..where((row) => row.profileId.equals(workspace) &
+            row.key.isIn([defaultExpenseWalletKey, defaultExpenseWalletSyncKey])))
+      .get();
+  return {for (final row in rows) row.key: row.value};
+}
+
+Future<void> writeDefaultWalletPreference(
+  AppDatabase db,
+  String workspace,
+  String? walletId, {
+  required bool pending,
+}) async {
+  final preferences = db.userPreferences;
+  if (walletId == null) {
+    await (db.delete(preferences)..where((row) =>
+        row.profileId.equals(workspace) & row.key.equals(defaultExpenseWalletKey))).go();
+  } else {
+    await db.into(preferences).insertOnConflictUpdate(
+      UserPreferencesCompanion.insert(
+        key: defaultExpenseWalletKey, profileId: Value(workspace),
+        value: walletId, updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+  await db.into(preferences).insertOnConflictUpdate(
+    UserPreferencesCompanion.insert(
+      key: defaultExpenseWalletSyncKey, profileId: Value(workspace),
+      value: pending ? 'pending' : 'synced', updatedAt: Value(DateTime.now()),
+    ),
+  );
+}
 
 /// Projection methods run inside the supplied Drift database transaction.
 /// Implementations must scope every key lookup and write to workspaceId.
@@ -149,6 +189,38 @@ final class WorkspaceSyncEngine {
 
   Future<void> prepareStorage() => _initialize();
 
+  Future<int> pendingCount(String workspace) async {
+    await _initialize();
+    final row = await db.customSelect(
+      '''SELECT COUNT(*) AS total FROM workspace_command_outbox
+         WHERE workspace_id = ? AND reconciled = 0 AND discarded = 0''',
+      variables: [Variable(workspace)],
+    ).getSingle();
+    final preferences = await readDefaultWalletPreferences(db, workspace);
+    return row.read<int>('total') + (_hasPendingDefaultWallet(preferences) ? 1 : 0);
+  }
+
+  Future<void> queueDefaultWallet(String workspace) => db.transaction(() async {
+    final preferences = await readDefaultWalletPreferences(db, workspace);
+    if (!_hasPendingDefaultWallet(preferences)) return;
+    final walletId = preferences[defaultExpenseWalletKey];
+    if (walletId != null) {
+      final unconverted = await (db.select(db.syncOutbox)..where((row) =>
+          row.targetTable.equals('exp_wallets') & row.recordId.equals(walletId)))
+          .getSingleOrNull();
+      if (unconverted != null) return;
+    }
+    await enqueue(
+      workspace: workspace,
+      operationId: const Uuid().v4(),
+      kind: 'set_default_wallet',
+      data: {'wallet_id': walletId},
+      applyLocal: () => writeDefaultWalletPreference(
+        db, workspace, walletId, pending: false,
+      ),
+    );
+  });
+
   Future<bool> isReconciled(String workspace) async {
     if (await checkpoint(workspace) == null) return false;
     final pending = await db.customSelect(
@@ -216,6 +288,9 @@ final class WorkspaceSyncEngine {
     }
     await _initialize();
     await db.transaction(() async {
+      if (await isWorkspaceErased(db, workspace)) {
+        throw StateError('Workspace was permanently deleted.');
+      }
       final previous = await _operation(workspace, operationId);
       if (previous != null) {
         if (previous.read<String>('kind') != kind ||
@@ -459,6 +534,9 @@ final class WorkspaceSyncEngine {
     try {
       await _initialize();
       ensureScope();
+      if (await isWorkspaceErased(db, workspace)) {
+        return WorkspaceSyncOutcome.deleted;
+      }
       final blocked = await _push(workspace, ensureScope);
       final guestTransfer = await (db.select(db.userPreferences)..where(
         (row) => row.key.equals(pendingGuestWorkspaceTransferKey) &
@@ -547,6 +625,12 @@ final class WorkspaceSyncEngine {
         ensureScope();
         final code = error.code;
         if (_isAuthenticationError(code)) throw const _ScopeChanged();
+        if (kind == 'set_default_wallet' &&
+            code == '22023' &&
+            error.message == 'unsupported command') {
+          // During rollout an older server can still accept the other edits.
+          continue;
+        }
         // The command RPC also uses 40001 for expected revision conflicts.
         // A database serialization failure must leave the command retryable.
         if (code == '40001' && !_revisionConflicts.contains(error.message)) {
@@ -827,6 +911,7 @@ const _commands = {
   'rename_workspace',
   'workspace_state',
   'set_workspace_currency',
+  'set_default_wallet',
   'write_entity',
   'generate_occurrence',
   'issue_document',
@@ -836,6 +921,29 @@ const _commands = {
   'replace_journal',
   'stock_movement',
 };
+
+bool _hasPendingDefaultWallet(Map<String, String> preferences) =>
+    preferences[defaultExpenseWalletSyncKey] == 'pending' ||
+    (!preferences.containsKey(defaultExpenseWalletSyncKey) &&
+        preferences.containsKey(defaultExpenseWalletKey));
+
+Future<void> applyDefaultWalletPreference(
+  AppDatabase db,
+  String workspace,
+  String? walletId,
+) async {
+  if (_hasPendingDefaultWallet(await readDefaultWalletPreferences(db, workspace))) {
+    return;
+  }
+  final unaccepted = await db.customSelect(
+    '''SELECT 1 FROM workspace_command_outbox
+       WHERE workspace_id = ? AND kind = 'set_default_wallet'
+         AND accepted_sequence IS NULL AND discarded = 0 LIMIT 1''',
+    variables: [Variable(workspace)],
+  ).getSingleOrNull();
+  if (unaccepted != null) return;
+  await writeDefaultWalletPreference(db, workspace, walletId, pending: false);
+}
 
 const _tables = [
   'workspaces',

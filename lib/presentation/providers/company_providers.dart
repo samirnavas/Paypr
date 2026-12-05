@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/modules/module_catalog.dart';
+import '../../core/services/expense_receipt_store.dart';
+import '../../data/local/workspace_erasure.dart';
 import '../../data/models/company_model.dart';
 import '../../domain/exceptions/ledger_exceptions.dart';
 import '../../domain/models/workspace_profile_header.dart';
@@ -11,6 +13,8 @@ import 'profile_provider.dart';
 import 'profile_session_controller.dart';
 import 'profile_session_state.dart';
 import 'subscription_providers.dart';
+import 'expense_providers.dart' show dashboardSetupPreferenceKey;
+import 'workspace_appearance.dart';
 
 
 /// Provider for current user's active company ID, backing repository scoping without circular dependency.
@@ -251,36 +255,60 @@ class CompanyController extends Notifier<void> {
     }
   }
 
-  Future<bool> deleteCompany(String companyId) async {
+  Future<bool> deleteCompany(String companyId, {String? confirmation}) async {
     if (_deletingCompany) {
       throw StateError('A profile deletion is already in progress.');
     }
     _deletingCompany = true;
     try {
-      return await _deleteCompany(companyId);
+      return await _deleteCompany(companyId, confirmation);
     } finally {
       _deletingCompany = false;
     }
   }
 
-  Future<bool> _deleteCompany(String companyId) async {
+  Future<bool> _deleteCompany(String companyId, String? confirmation) async {
     final companies = ref.read(userCompaniesProvider);
-    if (companies.length <= 1) {
-      return false;
-    }
-
+    final target = companies.where((company) => company.id == companyId).firstOrNull;
+    if (target == null) return false;
+    if (confirmation != null && confirmation != target.name) return false;
     final session = ref.read(profileSessionProvider);
     final userId = ref.read(activeUserIdProvider);
     final workspace = session is ActiveProfileReadySessionState
         ? session.availableProfiles.where((profile) => profile.id == companyId).firstOrNull
         : null;
-    if (workspace != null) {
-      if (workspace.role != ProfileRole.owner) {
-        throw StateError('Only the workspace owner can delete it.');
+    if ((workspace != null && workspace.role != ProfileRole.owner) ||
+        (target.ownerId != null && target.ownerId != userId)) {
+      throw StateError('Only the workspace owner can delete it.');
+    }
+    final guest = ref.read(isGuestSessionProvider);
+    final client = ref.read(supabaseClientProvider);
+    if (guest || client != null || confirmation != null) {
+      final db = ref.read(appDatabaseProvider);
+      final workspaceSync = ref.read(syncEngineProvider).workspaceSync;
+      final prefs = ref.read(sharedPreferencesProvider);
+      if (confirmation == null || db.userId != userId) return false;
+      if (!guest) {
+        if (client?.auth.currentUser?.id != userId) {
+          throw StateError('Sign in again to delete this workspace.');
+        }
+        await eraseCloudData(client!, userId, confirmation, workspaceId: companyId);
       }
-      await ref.read(profileRepositoryProvider).deleteProfile(companyId);
+      if (ref.mounted && ref.read(activeCompanyIdProvider) == companyId) {
+        workspaceSync?.suspend();
+      }
+      await eraseLocalWorkspace(db, companyId);
+      await prefs?.remove(workspaceAppearanceKey(userId, companyId));
+      await prefs?.remove(dashboardSetupPreferenceKey(userId, companyId));
     } else {
-      await ref.read(driftLedgerRepositoryProvider).deleteCompany(companyId);
+      // Legacy repository entry point for apps without a configured cloud session.
+      if (ref.read(authControllerProvider).isAuthenticated) return false;
+      if (companies.length <= 1) return false;
+      if (workspace != null) {
+        await ref.read(profileRepositoryProvider).deleteProfile(companyId);
+      } else {
+        await ref.read(driftLedgerRepositoryProvider).deleteCompany(companyId);
+      }
     }
 
     if (!ref.mounted || ref.read(activeUserIdProvider) != userId) {
@@ -295,12 +323,9 @@ class CompanyController extends Notifier<void> {
     if (newActiveId == companyId) {
       newActiveId = remaining.isNotEmpty ? remaining.first.id : (companies.where((c) => c.id != companyId).firstOrNull?.id ?? '');
     }
-    ref.read(userProfileProvider.notifier).updateProfile(
-      currentProfile.copyWith(
-        companies: remaining,
-        activeCompanyId: newActiveId,
-      ),
-    );
+    ref.read(userProfileProvider.notifier)
+      ..showCompanies(remaining)
+      ..showSelectedWorkspace(newActiveId);
 
     if (session is ActiveProfileReadySessionState) {
       await ref.read(profileSessionProvider.notifier)

@@ -456,7 +456,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     title: const Text('Sign out'),
                     onTap: () => _confirmLogout(context),
                   ),
-                  DeleteAccountTile(workspace: activeCompany),
+                  const DeleteAccountSection(margin: EdgeInsets.only(top: 24)),
                 ],
                 const SizedBox(height: 32),
               ],

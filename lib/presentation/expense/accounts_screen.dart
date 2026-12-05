@@ -1009,11 +1009,11 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
                   subtitle: 'Log out of current account',
                   onTap: () => _confirmSignOut(context),
                 ),
-                DeleteAccountTile(workspace: company),
               ],
             ],
           ),
         ),
+        const DeleteAccountSection(margin: EdgeInsets.only(bottom: 16)),
       ],
     );
   }

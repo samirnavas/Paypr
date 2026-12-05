@@ -14,6 +14,7 @@ import '../providers/ledger_providers.dart';
 import '../integrations/third_party_import_screen.dart';
 import '../ledger/ledger_workspace_views.dart';
 import '../providers/reporting_providers.dart';
+import '../settings/delete_account_tile.dart' show exportActiveWorkspaceJson;
 import 'statement_preview_screen.dart';
 
 class ReportingHubScreen extends ConsumerWidget {
@@ -95,6 +96,16 @@ class ReportingHubScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
+          ListTile(
+            leading: Icon(
+              isIos
+                  ? CupertinoIcons.arrow_down_doc
+                  : Icons.data_object_outlined,
+            ),
+            title: const Text('Export workspace as JSON'),
+            subtitle: const Text('Save full workspace backup as JSON'),
+            onTap: () => exportActiveWorkspaceJson(context: context, ref: ref),
           ),
         ],
       ),

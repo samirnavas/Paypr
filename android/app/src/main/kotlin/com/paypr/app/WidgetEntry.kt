@@ -450,6 +450,11 @@ private object WidgetEntryEngine {
                     engine = flutter
                     val channel = MethodChannel(flutter.dartExecutor.binaryMessenger, CHANNEL)
                     channel.setMethodCallHandler { call, result ->
+                        if (call.method == "retryRefresh") {
+                            WidgetBackground.refreshWidget(context)
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
                         if (call.method != "ready") {
                             result.notImplemented()
                             return@setMethodCallHandler

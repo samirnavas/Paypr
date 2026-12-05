@@ -597,6 +597,12 @@ void main() {
           of: settings,
           matching: find.byType(Scrollable),
         );
+        await tester.scrollUntilVisible(
+          find.text('Home screen widget setup'),
+          120,
+          scrollable: settingsList,
+        );
+        expect(find.text('Home screen widget setup'), findsOneWidget);
         expect(find.text('Personal details, wallets and categories'), findsNothing);
         expect(find.text('Delete Paypr account'), findsNothing);
 
@@ -799,23 +805,46 @@ void main() {
       expect(find.text('See all'), findsNothing);
     });
 
-    testWidgets('month change updates cards and month switcher', (tester) async {
-      tester.view.physicalSize = const Size(800, 1400);
+    testWidgets('changing the overview month leaves today’s spending in place', (tester) async {
+      tester.view.physicalSize = const Size(375, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
 
+      final currentNow = DateTime.now();
+      final yesterday = DateTime(currentNow.year, currentNow.month, currentNow.day - 1, 12);
       await expenseRepo.addExpense(
         categoryAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
         walletAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
         amountInCents: 4500,
+        date: currentNow,
+      );
+      await expenseRepo.addExpense(
+        categoryAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+        walletAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+        amountInCents: 1200,
+        date: yesterday,
+      );
+      await expenseRepo.addIncome(
+        categoryAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.salaryId}',
+        walletAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+        amountInCents: 8000,
+        date: currentNow,
       );
       await tester.pumpWidget(buildExpenseShellApp(platform: TargetPlatform.android));
       await tester.pumpAndSettle();
 
-      final currentNow = DateTime.now();
+      final todayAmount = find.descendant(
+        of: find.byKey(const Key('expense_spent_today_amount')),
+        matching: find.text(CurrencyFormatter.format(4500, currencyCode: 'INR')),
+      );
+      expect(todayAmount, findsOneWidget);
+      expect(
+        tester.getTopRight(find.text('Today')).dx,
+        greaterThan(tester.getTopRight(find.text('Spent this month')).dx),
+      );
       final currentMonthStr = DateFormat('MMMM yyyy').format(currentNow);
       expect(find.text(currentMonthStr), findsOneWidget);
 
@@ -828,6 +857,7 @@ void main() {
       final prevMonthDate = DateTime(currentNow.year, currentNow.month - 1, 1);
       final prevMonthStr = DateFormat('MMMM yyyy').format(prevMonthDate);
       expect(find.text(prevMonthStr), findsOneWidget);
+      expect(todayAmount, findsOneWidget);
     });
 
     testWidgets('pull-to-refresh triggers', (tester) async {

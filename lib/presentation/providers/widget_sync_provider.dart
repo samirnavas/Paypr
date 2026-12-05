@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
@@ -23,9 +24,12 @@ final widgetKeypadEnabledProvider = FutureProvider<bool>(
 final _widgetTodayExpensesProvider =
     FutureProvider.autoDispose<List<VoucherModel>>((ref) async {
       final repo = ref.watch(expenseRepositoryProvider);
-      final subscription = repo.repositoryUpdatesStream.listen((_) {
-        ref.invalidateSelf();
-      });
+      final db = ref.watch(appDatabaseProvider);
+      final subscription = db
+          .tableUpdates(TableUpdateQuery.onTable(db.expenseTransactions))
+          .listen((_) {
+            ref.invalidateSelf();
+          });
       ref.onDispose(subscription.cancel);
 
       final now = DateTime.now();
@@ -34,7 +38,7 @@ final _widgetTodayExpensesProvider =
         endDate: DateTime(
           now.year,
           now.month,
-          now.day + 1,
+          now.day + 2,
         ).subtract(const Duration(seconds: 1)),
         type: VoucherType.expense,
       );
@@ -43,9 +47,12 @@ final _widgetTodayExpensesProvider =
 final _widgetMonthSummaryProvider =
     FutureProvider.autoDispose<ExpenseMonthSummary>((ref) async {
       final repo = ref.watch(expenseRepositoryProvider);
-      final subscription = repo.repositoryUpdatesStream.listen((_) {
-        ref.invalidateSelf();
-      });
+      final db = ref.watch(appDatabaseProvider);
+      final subscription = db
+          .tableUpdates(TableUpdateQuery.onTable(db.expenseTransactions))
+          .listen((_) {
+            ref.invalidateSelf();
+          });
       ref.onDispose(subscription.cancel);
       return repo.getMonthSummary(DateTime.now());
     });
@@ -188,36 +195,13 @@ final syncWidgetDataActionProvider = Provider<Future<void> Function()>((ref) {
       if (company.mode == CompanyMode.expenseTracker) {
         final repo = ref.read(expenseRepositoryProvider);
         final budgetRepo = ref.read(budgetRepositoryProvider);
-        final now = DateTime.now();
-        final summary = await repo.getMonthSummary(now);
-        final categories = await repo.getCategories();
-        final budget = company.isModuleEnabled(AppModule.budgets)
-            ? await budgetRepo.getAllCategoriesBudget(month: now)
-            : null;
-        final startOfMonth = DateTime(now.year, now.month, 1);
-        final endOfMonth = DateTime(
-          now.year,
-          now.month + 1,
-          0,
-          23,
-          59,
-          59,
-          999,
-        );
-        final transactions = await repo.getTransactions(
-          startDate: startOfMonth,
-          endDate: endOfMonth,
-        );
-
-        if (!ref.mounted || ref.read(activeCompanyProvider).id != company.id) {
-          return;
-        }
-        await syncExpenseWidgetData(
+        await refreshExpenseWidgetData(
           company: company,
-          summary: summary,
-          categories: categories,
-          overallBudget: budget,
-          transactions: transactions,
+          expenses: repo,
+          budgets: budgetRepo,
+          now: DateTime.now(),
+          canPublish: () async =>
+              ref.mounted && ref.read(activeCompanyProvider).id == company.id,
         );
         return;
       }

@@ -12,12 +12,23 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.RemoteViews
 import android.view.View
+import java.util.Calendar
 import androidx.core.content.ContextCompat
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
 class PayprWidgetProvider : HomeWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetBackground.reschedule(context)
+        WidgetBackground.refreshWidget(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetBackground.reschedule(context)
+    }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         appWidgetIds.forEach { WidgetEntry.delete(context, it) }
@@ -135,19 +146,43 @@ class PayprWidgetProvider : HomeWidgetProvider() {
             todaySpend = "$currencySymbol$rawValue"
         }
 
-        val spendProgress = widgetData.getString("spend_progress_text", "").orEmpty()
-        val spendPercent = widgetData.getString("spend_percent_text", "").orEmpty()
-        val progressInt = getSafeInt(widgetData, "spend_progress_percent", 0)
-
         val layoutId = if (isMedium) {
             R.layout.widget_expense_tracker_medium
         } else {
             R.layout.widget_expense_tracker_small
         }
 
-        val spendLabel = widgetData.getString("spend_label", null)
+        var spendLabel = widgetData.getString("spend_label", null)
             ?: widgetData.getString("today_label", "Today")
             ?: "Today"
+        val now = Calendar.getInstance()
+        val savedYear = getSafeInt(widgetData, "widget_snapshot_year", 0)
+        val savedMonth = getSafeInt(widgetData, "widget_snapshot_month", 0)
+        val savedDay = getSafeInt(widgetData, "widget_snapshot_day", 0)
+        val sameMonth = savedYear == now.get(Calendar.YEAR) &&
+            savedMonth == now.get(Calendar.MONTH) + 1
+        val sameDay = sameMonth && savedDay == now.get(Calendar.DAY_OF_MONTH)
+        val tomorrowAmount = widgetData.getString("widget_tomorrow_spend", null)
+        if (!sameDay) {
+            val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -1) }
+            val hasDayForecast = savedYear == yesterday.get(Calendar.YEAR) &&
+                savedMonth == yesterday.get(Calendar.MONTH) + 1 &&
+                savedDay == yesterday.get(Calendar.DAY_OF_MONTH) &&
+                tomorrowAmount != null
+            spendLabel = if (hasDayForecast) "Today" else if (sameMonth) "This Month" else "Last recorded"
+            todaySpend = if (hasDayForecast) tomorrowAmount else widgetData.getString("month_spend_amount", "—")
+        }
+        val budgetEnd = widgetData.getString("widget_budget_end", null)?.let { value ->
+            runCatching {
+                java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.parse(value)?.time
+            }.getOrNull()
+        }
+        val showProgress = sameMonth && (budgetEnd == null || now.timeInMillis < budgetEnd)
+        val spendProgress = if (showProgress) widgetData.getString("spend_progress_text", "").orEmpty() else ""
+        val spendPercent = if (showProgress) widgetData.getString("spend_percent_text", "").orEmpty() else ""
+        val progressInt = if (showProgress) getSafeInt(widgetData, "spend_progress_percent", 0) else 0
 
         return RemoteViews(context.packageName, layoutId).apply {
             setTextViewText(R.id.widget_company_name, companyName)
@@ -158,20 +193,16 @@ class PayprWidgetProvider : HomeWidgetProvider() {
             setProgressBar(R.id.widget_expense_progress_bar, 100, progressInt.coerceIn(0, 100), false)
 
             if (isMedium) {
-                val cat1 = widgetData.getString("category_1_name", "Food & Dining") ?: "Food & Dining"
-                val cat2 = widgetData.getString("category_2_name", "Groceries") ?: "Groceries"
-                val cat3 = widgetData.getString("category_3_name", "Travel") ?: "Travel"
-
-                val p1 = getSafeFloat(widgetData, "category_1_percent", 45f)
-                val p2 = getSafeFloat(widgetData, "category_2_percent", 30f)
-                val p3 = getSafeFloat(widgetData, "category_3_percent", 25f)
-
-                setTextViewText(R.id.widget_expense_category_1, if (cat1.startsWith("•")) cat1 else "• $cat1")
-                setTextViewText(R.id.widget_expense_category_2, if (cat2.startsWith("•")) cat2 else "• $cat2")
-                setTextViewText(R.id.widget_expense_category_3, if (cat3.startsWith("•")) cat3 else "• $cat3")
-
-                val donutBitmap = createDonutChartBitmap(context, 72, listOf(p1, p2, p3))
-                setImageViewBitmap(R.id.widget_expense_donut_chart, donutBitmap)
+                val categoryRows = listOf(R.id.widget_expense_category_1, R.id.widget_expense_category_2, R.id.widget_expense_category_3)
+                categoryRows.forEachIndexed { index, viewId ->
+                    val category = index + 1
+                    val name = if (sameMonth) widgetData.getString("category_${category}_name", "").orEmpty() else ""
+                    setTextViewText(viewId, if (name.isEmpty() || name.startsWith("•")) name else "• $name")
+                }
+                val percentages = (1..3).map { index ->
+                    if (sameMonth) getSafeFloat(widgetData, "category_${index}_percent", 0f) else 0f
+                }
+                setImageViewBitmap(R.id.widget_expense_donut_chart, createDonutChartBitmap(context, 72, percentages))
             }
 
             // Route enabled keypad taps through the receiver, which reads the current profile.
@@ -264,13 +295,9 @@ class PayprWidgetProvider : HomeWidgetProvider() {
         val c3 = ContextCompat.getColor(context, R.color.widget_expense_donut_3)
         val colors = listOf(c1, c2, c3)
 
-        var total = categoryPercents.sum()
-        val normalized = if (total <= 0f) {
-            listOf(45f, 30f, 25f)
-        } else {
-            categoryPercents
-        }
-        total = normalized.sum()
+        val normalized = categoryPercents
+        val total = normalized.sum()
+        if (total <= 0f) return bitmap
 
         var startAngle = -90f
         val gapAngle = if (normalized.size > 1) 3f else 0f

@@ -66,13 +66,22 @@ struct PayprTimelineProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PayprEntry>) -> Void) {
-        let currentEntry = loadEntry(isPreview: false)
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date()
-        let timeline = Timeline(entries: [currentEntry], policy: .after(nextUpdate))
-        completion(timeline)
+        let now = Date()
+        let entry = loadEntry(isPreview: false, at: now)
+        let calendar = Calendar.current
+        guard entry.isExpense,
+              let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)),
+              let following = calendar.date(byAdding: .day, value: 1, to: midnight) else {
+            completion(Timeline(entries: [entry], policy: .never))
+            return
+        }
+        completion(Timeline(
+            entries: [entry, loadEntry(isPreview: false, at: midnight)],
+            policy: .after(following)
+        ))
     }
 
-    private func loadEntry(isPreview: Bool) -> PayprEntry {
+    private func loadEntry(isPreview: Bool, at date: Date = Date()) -> PayprEntry {
         let userDefaults = UserDefaults(suiteName: appGroupId)
         let companyName = userDefaults?.string(forKey: "company_name") ?? "Profile Name"
         let companyId = userDefaults?.string(forKey: "company_id") ?? "default"
@@ -97,25 +106,38 @@ struct PayprTimelineProvider: TimelineProvider {
             todaySpend = "\(currencySymbol)\(val)"
         }
 
-        let spendProgress = userDefaults?.string(forKey: "spend_progress_text") ?? ""
-        let spendPercent = userDefaults?.string(forKey: "spend_percent_text") ?? ""
-        let progressInt = Double(userDefaults?.integer(forKey: "spend_progress_percent") ?? 0)
-
-        let cat1 = userDefaults?.string(forKey: "category_1_name") ?? "Food & Dining"
-        let cat2 = userDefaults?.string(forKey: "category_2_name") ?? "Groceries"
-        let cat3 = userDefaults?.string(forKey: "category_3_name") ?? "Travel"
-
-        let p1 = userDefaults?.double(forKey: "category_1_percent") ?? 45.0
-        let p2 = userDefaults?.double(forKey: "category_2_percent") ?? 30.0
-        let p3 = userDefaults?.double(forKey: "category_3_percent") ?? 25.0
-        let spendLabel = userDefaults?.string(forKey: "spend_label")
+        var spendLabel = userDefaults?.string(forKey: "spend_label")
             ?? userDefaults?.string(forKey: "today_label")
             ?? "Today"
+        let calendar = Calendar.current
+        let year = userDefaults?.integer(forKey: "widget_snapshot_year") ?? 0
+        let month = userDefaults?.integer(forKey: "widget_snapshot_month") ?? 0
+        let day = userDefaults?.integer(forKey: "widget_snapshot_day") ?? 0
+        let saved = year > 0
+            ? calendar.date(from: DateComponents(year: year, month: month, day: day))
+            : nil
+        let sameMonth = saved.map { calendar.isDate($0, equalTo: date, toGranularity: .month) } ?? false
+        if let saved, calendar.isDate(saved, inSameDayAs: date) {
+            // The current day uses the last published local snapshot.
+        } else if let saved,
+                  let nextDay = calendar.date(byAdding: .day, value: 1, to: saved),
+                  calendar.isDate(nextDay, inSameDayAs: date),
+                  let amount = userDefaults?.string(forKey: "widget_tomorrow_spend") {
+            spendLabel = "Today"
+            todaySpend = amount
+        } else {
+            spendLabel = sameMonth ? "This Month" : "Last recorded"
+            todaySpend = userDefaults?.string(forKey: "month_spend_amount") ?? "—"
+        }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let budgetEnd = userDefaults?.string(forKey: "widget_budget_end").flatMap { iso.date(from: $0) }
+        let showProgress = sameMonth && (budgetEnd.map { date < $0 } ?? true)
 
         let timestamp = userDefaults?.string(forKey: "last_sync_timestamp") ?? ISO8601DateFormatter().string(from: Date())
 
         return PayprEntry(
-            date: Date(),
+            date: date,
             companyName: companyName,
             companyId: companyId,
             currencySymbol: currencySymbol,
@@ -124,15 +146,15 @@ struct PayprTimelineProvider: TimelineProvider {
             cashInAmount: cashIn ?? "2000",
             cashOutAmount: cashOut ?? "1000",
             todaySpendAmount: todaySpend ?? "₹2,000",
-            spendProgressText: spendProgress,
-            spendPercentText: spendPercent,
-            spendProgressPercent: progressInt,
-            category1Name: cat1,
-            category2Name: cat2,
-            category3Name: cat3,
-            category1Percent: p1 > 0 ? p1 : 45.0,
-            category2Percent: p2 > 0 ? p2 : 30.0,
-            category3Percent: p3 > 0 ? p3 : 25.0,
+            spendProgressText: showProgress ? userDefaults?.string(forKey: "spend_progress_text") ?? "" : "",
+            spendPercentText: showProgress ? userDefaults?.string(forKey: "spend_percent_text") ?? "" : "",
+            spendProgressPercent: showProgress ? Double(userDefaults?.integer(forKey: "spend_progress_percent") ?? 0) : 0,
+            category1Name: sameMonth ? userDefaults?.string(forKey: "category_1_name") ?? "" : "",
+            category2Name: sameMonth ? userDefaults?.string(forKey: "category_2_name") ?? "" : "",
+            category3Name: sameMonth ? userDefaults?.string(forKey: "category_3_name") ?? "" : "",
+            category1Percent: sameMonth ? userDefaults?.double(forKey: "category_1_percent") ?? 0 : 0,
+            category2Percent: sameMonth ? userDefaults?.double(forKey: "category_2_percent") ?? 0 : 0,
+            category3Percent: sameMonth ? userDefaults?.double(forKey: "category_3_percent") ?? 0 : 0,
             lastSyncTimestamp: timestamp,
             isPreview: isPreview
         )
@@ -416,20 +438,15 @@ struct MediumExpenseWidgetView: View {
 
                     // Legend
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("• \(entry.category1Name)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(textColor)
-                            .lineLimit(1)
-
-                        Text("• \(entry.category2Name)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(textColor)
-                            .lineLimit(1)
-
-                        Text("• \(entry.category3Name)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(textColor)
-                            .lineLimit(1)
+                        let categories = [entry.category1Name, entry.category2Name, entry.category3Name]
+                        ForEach(categories.indices, id: \.self) { index in
+                            if !categories[index].isEmpty {
+                                Text("• \(categories[index])")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundColor(textColor)
+                                    .lineLimit(1)
+                            }
+                        }
                     }
                     .padding(.bottom, 12)
                 }
@@ -782,7 +799,12 @@ struct PayprWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: PayprTimelineProvider()) { entry in
-            PayprWidgetEntryView(entry: entry)
+            if #available(iOS 17.0, *) {
+                PayprWidgetEntryView(entry: entry)
+                    .containerBackground(for: .widget) { Color.clear }
+            } else {
+                PayprWidgetEntryView(entry: entry)
+            }
         }
         .configurationDisplayName("Paypr")
         .description("Real-time metrics and expense tracking for your active company.")

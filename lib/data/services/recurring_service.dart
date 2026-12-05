@@ -170,17 +170,54 @@ class RecurringService {
   // GENERATE DUE TRANSACTIONS
   // ==========================================
 
+  Stream<DateTime?> watchNextRun() => _nextRunQuery()
+      .watchSingleOrNull()
+      .map((rule) => rule?.nextRunDate)
+      .distinct();
+
+  Future<DateTime?> nextRun() async =>
+      (await _nextRunQuery().getSingleOrNull())?.nextRunDate;
+
+  SimpleSelectStatement<
+    $ExpenseRecurringRulesTable,
+    ExpenseRecurringRuleTableData
+  >
+  _nextRunQuery() {
+    final rules = _db.expenseRecurringRules;
+    return _db.select(rules)
+      ..where(
+        (row) =>
+            row.profileId.equals(_currentCompanyId) &
+            row.isActive.equals(true) &
+            row.isDeleted.equals(false),
+      )
+      ..orderBy([(row) => OrderingTerm.asc(row.nextRunDate)])
+      ..limit(1);
+  }
+
   /// Evaluates all active recurring rules for the company that have `nextRunDate <= now`.
   /// Posts transactions through [DriftExpenseRepository] with a deterministic transaction ID
   /// (e.g. `rec_<ruleId>_<yyyyMMdd>`), advances `nextRunDate`, and deactivates rules whose
   /// end date has elapsed.
-  Future<int> generateDue(DateTime now, {int maxIterations = 366}) async {
+  Future<int> generateDue(
+    DateTime now, {
+    int maxIterations = 366,
+    Future<bool> Function()? canContinue,
+  }) async {
     final inFlight = _generationInFlight;
     if (inFlight != null) {
       await inFlight;
-      return generateDue(now, maxIterations: maxIterations);
+      return generateDue(
+        now,
+        maxIterations: maxIterations,
+        canContinue: canContinue,
+      );
     }
-    final run = _generateDue(now, maxIterations: maxIterations);
+    final run = _generateDue(
+      now,
+      maxIterations: maxIterations,
+      canContinue: canContinue,
+    );
     _generationInFlight = run;
     try {
       return await run;
@@ -189,7 +226,11 @@ class RecurringService {
     }
   }
 
-  Future<int> _generateDue(DateTime now, {required int maxIterations}) async {
+  Future<int> _generateDue(
+    DateTime now, {
+    required int maxIterations,
+    required Future<bool> Function()? canContinue,
+  }) async {
     final enabled = await isRecurringEnabled();
     if (!enabled) return 0;
 
@@ -206,132 +247,162 @@ class RecurringService {
     int generatedCount = 0;
     final failedRules = <String>[];
 
-    for (final ruleRow in dueRules) {
-      final rule = _ruleFromRow(ruleRow);
-      DateTime currentRun = rule.nextRunDate;
-      int iterations = 0;
-      bool ruleActive = rule.isActive;
+    for (final candidate in dueRules) {
+      if (canContinue != null && !await canContinue()) break;
+      await _db.transaction(() async {
+        final ruleRow =
+            await (_db.select(_db.expenseRecurringRules)..where(
+                  (row) =>
+                      row.id.equals(candidate.id) &
+                      row.profileId.equals(_currentCompanyId) &
+                      row.isActive.equals(true) &
+                      row.isDeleted.equals(false) &
+                      row.nextRunDate.isSmallerOrEqualValue(now),
+                ))
+                .getSingleOrNull();
+        if (ruleRow == null) return;
+        final rule = _ruleFromRow(ruleRow);
+        DateTime currentRun = rule.nextRunDate;
+        int iterations = 0;
+        bool ruleActive = rule.isActive;
 
-      while ((currentRun.isBefore(now) || currentRun.isAtSameMomentAs(now)) &&
-          iterations < maxIterations) {
+        while ((currentRun.isBefore(now) || currentRun.isAtSameMomentAs(now)) &&
+            iterations < maxIterations) {
+          if (rule.endDate != null && currentRun.isAfter(rule.endDate!)) {
+            ruleActive = false;
+            break;
+          }
+
+          final dateStr = DateFormat('yyyyMMdd').format(currentRun);
+          final deterministicId = _uuid.v5(
+            Namespace.url.value,
+            'ledgerpulse:${rule.companyId}:occurrence:${rule.id}:$dateStr',
+          );
+          final legacyId = 'rec_${rule.id}_$dateStr';
+
+          // Check if transaction already exists for this execution in exp_transactions
+          final existingTxn =
+              await (_db.select(_db.expenseTransactions)..where(
+                    (t) =>
+                        t.profileId.equals(rule.companyId) &
+                        t.id.isIn([deterministicId, legacyId]),
+                  ))
+                  .get();
+
+          if (existingTxn.isEmpty) {
+            try {
+              final t = rule.template;
+              _validateTemplate(t);
+              switch (t.type) {
+                case VoucherType.expense:
+                  if (t.categoryAccountId != null &&
+                      t.walletAccountId != null) {
+                    await _expenseRepo.addExpense(
+                      categoryAccountId: t.categoryAccountId!,
+                      walletAccountId: t.walletAccountId!,
+                      amountInCents: t.amountInCents,
+                      date: currentRun,
+                      narration: t.narration,
+                      referenceNumber: t.referenceNumber,
+                      receiptPhotoUrl: t.receiptPhotoUrl,
+                      customId: deterministicId,
+                    );
+                    generatedCount++;
+                  }
+                  break;
+
+                case VoucherType.income:
+                  if (t.categoryAccountId != null &&
+                      t.walletAccountId != null) {
+                    await _expenseRepo.addIncome(
+                      categoryAccountId: t.categoryAccountId!,
+                      walletAccountId: t.walletAccountId!,
+                      amountInCents: t.amountInCents,
+                      date: currentRun,
+                      narration: t.narration,
+                      referenceNumber: t.referenceNumber,
+                      receiptPhotoUrl: t.receiptPhotoUrl,
+                      customId: deterministicId,
+                    );
+                    generatedCount++;
+                  }
+                  break;
+
+                case VoucherType.transfer:
+                  if (t.walletAccountId != null &&
+                      t.toWalletAccountId != null) {
+                    await _expenseRepo.addTransfer(
+                      walletAccountId: t.walletAccountId!,
+                      toWalletAccountId: t.toWalletAccountId!,
+                      amountInCents: t.amountInCents,
+                      date: currentRun,
+                      narration: t.narration,
+                      referenceNumber: t.referenceNumber,
+                      customId: deterministicId,
+                    );
+                    generatedCount++;
+                  }
+                  break;
+
+                default:
+                  break;
+              }
+            } catch (e) {
+              debugPrint(
+                'Failed to post recurring transaction for rule ${rule.id}: $e',
+              );
+              failedRules.add(rule.id);
+              break; // Leave the failed occurrence due for retry.
+            }
+          }
+
+          currentRun = advanceDate(
+            currentRun,
+            rule.intervalType,
+            rule.intervalCount,
+          );
+          iterations++;
+        }
+
         if (rule.endDate != null && currentRun.isAfter(rule.endDate!)) {
           ruleActive = false;
-          break;
         }
-
-        final dateStr = DateFormat('yyyyMMdd').format(currentRun);
-        final deterministicId = _uuid.v5(
-          Namespace.url.value,
-          'ledgerpulse:${rule.companyId}:occurrence:${rule.id}:$dateStr',
+        final updatedRule = rule.copyWith(
+          nextRunDate: currentRun,
+          isActive: ruleActive,
+          updatedAt: now,
         );
-        final legacyId = 'rec_${rule.id}_$dateStr';
 
-        // Check if transaction already exists for this execution in exp_transactions
-        final existingTxn = await (_db.select(
-          _db.expenseTransactions,
-        )..where((t) => t.profileId.equals(rule.companyId) &
-            t.id.isIn([deterministicId, legacyId]))).get();
-
-        if (existingTxn.isEmpty) {
-          try {
-            final t = rule.template;
-            _validateTemplate(t);
-            switch (t.type) {
-              case VoucherType.expense:
-                if (t.categoryAccountId != null && t.walletAccountId != null) {
-                  await _expenseRepo.addExpense(
-                    categoryAccountId: t.categoryAccountId!,
-                    walletAccountId: t.walletAccountId!,
-                    amountInCents: t.amountInCents,
-                    date: currentRun,
-                    narration: t.narration,
-                    referenceNumber: t.referenceNumber,
-                    receiptPhotoUrl: t.receiptPhotoUrl,
-                    customId: deterministicId,
-                  );
-                  generatedCount++;
-                }
-                break;
-
-              case VoucherType.income:
-                if (t.categoryAccountId != null && t.walletAccountId != null) {
-                  await _expenseRepo.addIncome(
-                    categoryAccountId: t.categoryAccountId!,
-                    walletAccountId: t.walletAccountId!,
-                    amountInCents: t.amountInCents,
-                    date: currentRun,
-                    narration: t.narration,
-                    referenceNumber: t.referenceNumber,
-                    receiptPhotoUrl: t.receiptPhotoUrl,
-                    customId: deterministicId,
-                  );
-                  generatedCount++;
-                }
-                break;
-
-              case VoucherType.transfer:
-                if (t.walletAccountId != null && t.toWalletAccountId != null) {
-                  await _expenseRepo.addTransfer(
-                    walletAccountId: t.walletAccountId!,
-                    toWalletAccountId: t.toWalletAccountId!,
-                    amountInCents: t.amountInCents,
-                    date: currentRun,
-                    narration: t.narration,
-                    referenceNumber: t.referenceNumber,
-                    customId: deterministicId,
-                  );
-                  generatedCount++;
-                }
-                break;
-
-              default:
-                break;
-            }
-          } catch (e) {
-            debugPrint(
-              'Failed to post recurring transaction for rule ${rule.id}: $e',
-            );
-            failedRules.add(rule.id);
-            break; // Leave the failed occurrence due for retry.
-          }
+        if (currentRun == rule.nextRunDate && ruleActive == rule.isActive) {
+          return;
         }
-
-        currentRun = advanceDate(
-          currentRun,
-          rule.intervalType,
-          rule.intervalCount,
+        final updated =
+            await (_db.update(_db.expenseRecurringRules)..where(
+                  (t) =>
+                      t.id.equals(rule.id) &
+                      t.profileId.equals(_currentCompanyId) &
+                      t.isActive.equals(true) &
+                      t.isDeleted.equals(false) &
+                      t.nextRunDate.equals(ruleRow.nextRunDate) &
+                      t.updatedAt.equals(ruleRow.updatedAt),
+                ))
+                .write(
+                  ExpenseRecurringRulesCompanion(
+                    nextRunDate: Value(currentRun),
+                    isActive: Value(ruleActive),
+                    updatedAt: Value(now),
+                    syncStatus: const Value(SyncRecordStatus.pending),
+                  ),
+                );
+        if (updated == 0) return;
+        await enqueueMutation(
+          db: _db,
+          table: 'exp_recurring_rules',
+          recordId: rule.id,
+          type: 'UPDATE',
+          fullRowMap: updatedRule.toMap(),
         );
-        iterations++;
-      }
-
-      if (rule.endDate != null && currentRun.isAfter(rule.endDate!)) {
-        ruleActive = false;
-      }
-      final updatedRule = rule.copyWith(
-        nextRunDate: currentRun,
-        isActive: ruleActive,
-        updatedAt: now,
-      );
-
-      await (_db.update(_db.expenseRecurringRules)..where(
-            (t) => t.id.equals(rule.id) & t.profileId.equals(_currentCompanyId),
-          ))
-          .write(
-            ExpenseRecurringRulesCompanion(
-              nextRunDate: Value(currentRun),
-              isActive: Value(ruleActive),
-              updatedAt: Value(now),
-              syncStatus: const Value(SyncRecordStatus.pending),
-            ),
-          );
-
-      await enqueueMutation(
-        db: _db,
-        table: 'exp_recurring_rules',
-        recordId: rule.id,
-        type: 'UPDATE',
-        fullRowMap: updatedRule.toMap(),
-      );
+      });
     }
 
     if (dueRules.isNotEmpty) _notifyUpdates();

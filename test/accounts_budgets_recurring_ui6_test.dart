@@ -264,9 +264,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(more);
       await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, second.name), findsNothing);
+      expect(find.widgetWithText(ListTile, first.name), findsNothing);
+      final overflow = (await expenseRepo.getCategories(usePriority: true))
+          .where((category) => category.type == AccountType.expense)
+          .skip(4)
+          .take(2)
+          .toList();
       expect(
-        tester.getTopLeft(find.text(second.name).hitTestable()).dy,
-        lessThan(tester.getTopLeft(find.text(first.name).hitTestable()).dy),
+        tester.getTopLeft(find.widgetWithText(ListTile, overflow[0].name)).dy,
+        lessThan(
+          tester.getTopLeft(find.widgetWithText(ListTile, overflow[1].name)).dy,
+        ),
       );
       Navigator.of(tester.element(find.text('Select Category'))).pop();
       await tester.pumpAndSettle();

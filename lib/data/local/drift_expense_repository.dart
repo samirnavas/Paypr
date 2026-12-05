@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/network/sync_codec.dart';
 import '../../core/network/sync_engine.dart';
+import '../../core/network/workspace_sync_engine.dart';
 import '../../domain/exceptions/ledger_exceptions.dart';
 import '../local/audit_service.dart';
 import '../local/database.dart';
@@ -1189,13 +1190,11 @@ class DriftExpenseRepository {
   Future<AccountModel> getWalletById(String id) async =>
       _walletToAccount(await _getWalletRow(id));
 
-  static const _defaultWalletKey = 'default_expense_wallet';
-
   Selectable<UserPreferenceTableData> _defaultWalletPreference() =>
       _db.select(_db.userPreferences)..where(
         (row) =>
             row.profileId.equals(_currentCompanyId) &
-            row.key.equals(_defaultWalletKey),
+            row.key.equals(defaultExpenseWalletKey),
       );
 
   Future<String?> getDefaultWalletId() async =>
@@ -1205,26 +1204,17 @@ class DriftExpenseRepository {
     await _ensureExpenseTrackerMode();
     AccessControlService.verifyPermission(_currentRole, UserAction.createExpense);
     await _db.transaction(() async {
-      if (id == null) {
-        await (_db.delete(_db.userPreferences)..where(
-          (row) => row.profileId.equals(_currentCompanyId) &
-              row.key.equals(_defaultWalletKey),
-        )).go();
-        return;
+      if (id != null) {
+        final wallet = await _getWalletRow(id);
+        if (wallet.isArchived) {
+          throw StateError('Choose an active wallet.');
+        }
       }
-      final wallet = await _getWalletRow(id);
-      if (wallet.isArchived) {
-        throw StateError('Choose an active wallet.');
-      }
-      await _db.into(_db.userPreferences).insertOnConflictUpdate(
-        UserPreferencesCompanion.insert(
-          key: _defaultWalletKey,
-          profileId: Value(_currentCompanyId),
-          value: id,
-          updatedAt: Value(DateTime.now()),
-        ),
+      await writeDefaultWalletPreference(
+        _db, _currentCompanyId, id, pending: true,
       );
     });
+    _notifyUpdates();
   }
 
   Future<int> getWalletOpeningBalance(String id) async =>

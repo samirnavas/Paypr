@@ -1,9 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../settings/delete_account_tile.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/services/widget_setup_service.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -20,6 +22,7 @@ import '../providers/database_providers.dart';
 import '../providers/expense_providers.dart';
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
+import '../providers/widget_onboarding_provider.dart';
 import '../widgets/workspace_details_fields.dart';
 import 'phone_input_screen.dart';
 import 'profile_onboarding_screen.dart';
@@ -367,7 +370,12 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
     _run(() async {
       final userId = widget.userId;
       final prefs = ref.read(sharedPreferencesProvider)!;
-      if (!await prefs.remove(firstUseWorkspacePreferenceKey(userId))) {
+      final setupKey = firstUseWorkspacePreferenceKey(userId);
+      final workspaceId = prefs.getString(setupKey);
+      if (workspaceId != null && WidgetSetupService.isAvailable) {
+        await trackWidgetOnboardingWorkspace(prefs, userId, workspaceId);
+      }
+      if (!await prefs.remove(setupKey)) {
         throw StateError('Setup could not be closed');
       }
       if (mounted) ref.invalidate(pendingFirstUseWorkspaceProvider(userId));
@@ -416,6 +424,7 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
             : () => _saveWorkspace(workspace, currencyLocked: currencyLocked),
         child: Text(workspace == null ? 'Create workspace' : 'Continue'),
       ),
+      if (workspace == null && !_busy) const DeleteAccountTile(),
     ],
     children: [
       _workspaceHeading,

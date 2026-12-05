@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../data/local/database.dart';
+import '../../data/local/workspace_erasure.dart';
 import '../services/expense_receipt_store.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
 import 'sync_engine.dart';
@@ -23,6 +24,7 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     String workspaceId,
     List<WorkspaceChange> changes,
   ) async {
+    if (await isWorkspaceErased(db, workspaceId)) return;
     for (final change in changes) {
       await _apply(workspaceId, change);
     }
@@ -78,6 +80,9 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     await (db.delete(
       db.expenseWallets,
     )..where((row) => row.profileId.equals(workspaceId))).go();
+    await (db.delete(db.userPreferences)..where((row) =>
+        row.profileId.equals(workspaceId) &
+        row.key.isIn([defaultExpenseWalletKey, defaultExpenseWalletSyncKey]))).go();
     await (db.update(db.profiles)..where(
           (row) => row.id.equals(workspaceId) & row.ownerId.equals(db.userId),
         ))
@@ -147,11 +152,9 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     if (row['workspace_id'] != workspace) {
       throw const FormatException('Foreign row in Expense projection');
     }
-    if (change.table == 'workspace_memberships' ||
-        change.table == 'expense_profiles') {
+    if (change.table == 'workspace_memberships') {
       return;
     }
-
     final profile =
         await (db.select(db.profiles)..where(
               (row) => row.id.equals(workspace) & row.ownerId.equals(db.userId),
@@ -163,6 +166,14 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     }
     if (profile == null || profile.isDeleted) {
       throw StateError('Expense workspace is unavailable for projection');
+    }
+    if (change.table == 'expense_profiles') {
+      if (row.containsKey('default_wallet_id')) {
+        await applyDefaultWalletPreference(
+          db, workspace, row['default_wallet_id'] as String?,
+        );
+      }
+      return;
     }
 
     final fields = <String, dynamic>{

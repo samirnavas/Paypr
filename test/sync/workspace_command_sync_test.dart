@@ -35,6 +35,83 @@ const recordId = '30000000-0000-4000-8000-000000000001';
 const uuid = Uuid();
 
 void main() {
+  test('sync retires expense bootstrap entries and shares the default wallet', () async {
+    final server = _Server();
+    final first = AppDatabase(NativeDatabase.memory(), actor);
+    final second = AppDatabase(NativeDatabase.memory(), actor);
+    final firstRemote = _Gateway(server);
+    final secondRemote = _Gateway(server);
+    SyncEngine syncFor(AppDatabase db, _Gateway gateway) {
+      addTearDown(db.close);
+      final sync = SyncEngine(
+        db: db,
+        activeUserId: actor,
+        gateway: FakeGateway(),
+        workspaceSync: WorkspaceSyncEngine(
+          db: db,
+          gateway: gateway,
+          replica: DriftWorkspaceReplica(db),
+        ),
+      );
+      addTearDown(sync.dispose);
+      return sync;
+    }
+
+    final firstSync = syncFor(first, firstRemote);
+    final secondSync = syncFor(second, secondRemote);
+    server.submit(workspace, uuid.v4(), 'create_workspace', {
+      'workspace_type': 'expense', 'name': 'Expense', 'currency_code': 'INR',
+    });
+    expect((await firstSync.syncAll(companyId: workspace)).success, isTrue);
+    await enqueueMutation(
+      db: first, table: 'companies', recordId: workspace, type: 'UPSERT',
+      fullRowMap: {'id': workspace, 'profile_id': workspace},
+    );
+    final membership = uuid.v4();
+    await enqueueMutation(
+      db: first, table: 'shared_memberships', recordId: membership, type: 'UPSERT',
+      fullRowMap: {
+        'id': membership, 'profile_id': workspace, 'account_id': actor, 'role': 'owner',
+      },
+    );
+    final counts = StreamIterator(firstSync.watchPendingCount(companyId: workspace));
+    addTearDown(counts.cancel);
+    expect(await counts.moveNext(), isTrue);
+    expect(counts.current, 2);
+    expect((await firstSync.syncAll(companyId: workspace)).success, isTrue);
+    expect(await counts.moveNext(), isTrue);
+    expect(counts.current, 0);
+    expect(await first.select(first.syncOutbox).get(), isEmpty);
+
+    await first.into(first.expenseWallets).insert(ExpenseWalletsCompanion.insert(
+      id: recordId, profileId: workspace, name: 'Cash',
+    ));
+    await enqueueMutation(
+      db: first, table: 'exp_wallets', recordId: recordId, type: 'UPSERT',
+      fullRowMap: {
+        'id': recordId, 'profile_id': workspace, 'name': 'Cash', 'wallet_type': 'cash',
+        'starting_balance_in_cents': 0,
+        'created_at': '2026-11-22T00:00:00Z',
+        'updated_at': '2026-11-22T00:00:00Z',
+      },
+    );
+    await first.into(first.userPreferences).insert(UserPreferencesCompanion.insert(
+      key: defaultExpenseWalletKey, profileId: const Value(workspace), value: recordId,
+    ));
+    expect(await firstSync.getPendingCount(companyId: workspace), 2);
+    expect((await firstSync.syncAll(companyId: workspace)).success, isTrue);
+    expect(await firstSync.getPendingCount(companyId: workspace), 0);
+    expect((await secondSync.syncAll(companyId: workspace)).success, isTrue);
+    expect((await readDefaultWalletPreferences(second, workspace))[defaultExpenseWalletKey], recordId);
+
+    await second.transaction(() => writeDefaultWalletPreference(
+      second, workspace, null, pending: true,
+    ));
+    expect((await secondSync.syncAll(companyId: workspace)).success, isTrue);
+    expect((await firstSync.syncAll(companyId: workspace)).success, isTrue);
+    expect((await readDefaultWalletPreferences(first, workspace))[defaultExpenseWalletKey], isNull);
+  });
+
   for (final signup in [false, true]) {
     test(
       'guest transfer starts after ${signup ? 'signup verification' : 'sign-in'}',
@@ -1472,6 +1549,10 @@ class _Server {
         'revision': '1',
         'lifecycle_state': 'active',
       };
+    } else if (kind == 'set_default_wallet') {
+      changes.add(_change('expense_profiles', workspace, workspace, {
+        'default_wallet_id': data['wallet_id'],
+      }));
     } else if (kind == 'write_entity') {
       final id = data['id'] as String;
       final old = transactions[(workspace, id)] ?? {};
@@ -1525,6 +1606,11 @@ class _Server {
 SyncJson _change(String table, String id, String workspace, SyncJson fields) =>
     {
       'table': table,
-      'key': {if (table == 'ledger_profiles') 'workspace_id': workspace else 'id': id},
+      'key': {
+        if (table == 'ledger_profiles' || table == 'expense_profiles')
+          'workspace_id': workspace
+        else
+          'id': id,
+      },
       'row': {...fields, 'id': id, 'workspace_id': workspace},
     };

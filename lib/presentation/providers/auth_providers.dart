@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/repositories/supabase_auth_repository.dart';
 import '../../domain/repositories/i_auth_repository.dart';
 import '../../core/services/widget_entry_service.dart';
+import '../../core/services/widget_background_service.dart';
 import 'database_providers.dart';
 
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) {
@@ -266,17 +267,6 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> verifyPhoneSignIn(String phone, String code) async {
-    if (!await _repository.verifyOtp(phone, code)) {
-      throw const AuthException(
-        'Invalid verification code.',
-        code: 'otp_expired',
-      );
-    }
-    _acceptSession();
-    return true;
-  }
-
   Future<void> verifySignupCode(String email, String code) async {
     await _repository.verifySignupCode(email, code);
     _acceptSession();
@@ -385,6 +375,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> logout() async {
     state = state.copyWith(isLoading: true);
+    await WidgetBackgroundService.clear();
     if (!kIsWeb && Platform.isAndroid) {
       try {
         await WidgetEntryService.clear();

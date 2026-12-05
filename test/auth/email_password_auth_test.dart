@@ -550,6 +550,8 @@ void main() {
             ),
           ),
         );
+        expect(find.text('Sign in with phone'), findsNothing);
+        expect(find.text('Continue with Google'), findsOneWidget);
         await tester.enterText(
           find.byKey(const Key('auth_email_field')),
           _email,

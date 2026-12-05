@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 const _bucket = 'ledgerpulse-private';
 const cloudExpenseReceiptPrefix = 'paypr-receipt:';
+final _erasedReceiptScopes = <String>{};
 
 Future<String> persistExpenseReceipt(XFile photo) async {
   if (kIsWeb) {
@@ -23,7 +24,11 @@ Future<String> persistExpenseReceipt(XFile photo) async {
 
 Future<Uint8List> readLocalExpenseReceipt(String source) {
   final uri = Uri.tryParse(source);
-  if (uri?.scheme == 'data') return Future.value(uri!.data!.contentAsBytes());
+  if (uri?.scheme == 'data') {
+    final data = uri?.data;
+    if (data == null) throw const FormatException('Invalid inline receipt.');
+    return Future.value(data.contentAsBytes());
+  }
   if (uri?.scheme == 'file') return File.fromUri(uri!).readAsBytes();
   if (!kIsWeb && (uri?.scheme.isEmpty != false || File(source).isAbsolute)) {
     return File(source).readAsBytes();
@@ -70,6 +75,9 @@ Future<Uint8List> readCloudExpenseReceipt(
   String account,
   String key,
 ) async {
+  if (_receiptScopeErased(account, key)) {
+    throw StateError('This workspace was permanently deleted.');
+  }
   if (!kIsWeb) {
     final file = await _cacheFile(account, key);
     if (await file.exists()) return file.readAsBytes();
@@ -100,42 +108,160 @@ Future<File> _cacheFile(String account, String key) async {
 }
 
 Future<void> _cacheReceipt(String account, String key, Uint8List bytes) async {
+  if (_receiptScopeErased(account, key)) return;
   final file = await _cacheFile(account, key);
   if (await file.exists()) return;
   final temporary = File('${file.path}.${const Uuid().v4()}.tmp');
   await temporary.writeAsBytes(bytes, flush: true);
-  await temporary.rename(file.path);
+  if (_receiptScopeErased(account, key)) {
+    if (await temporary.exists()) await temporary.delete();
+    return;
+  }
+  final cached = await temporary.rename(file.path);
+  if (_receiptScopeErased(account, key)) {
+    try {
+      await cached.delete();
+    } on PathNotFoundException {
+      // A concurrent purge removed the completed cache file.
+    }
+  }
 }
 
-/// Removes all private receipt objects under `workspaces/<workspaceId>/` for
-/// workspaces owned by [account] before account erasure.
-Future<void> purgeOwnedWorkspaceReceipts(
+bool _receiptScopeErased(String account, String key) {
+  final parts = key.split('/');
+  return _erasedReceiptScopes.contains(account) ||
+      (parts.length > 1 &&
+          _erasedReceiptScopes.contains('$account/${parts[1]}'));
+}
+
+/// Freezes the reviewed scope, removes physical objects through Storage, then
+/// asks Postgres to verify cleanup and erase the database records.
+Future<void> eraseCloudData(
   SupabaseClient client,
   String account,
-  Iterable<String> workspaceIds,
-) async {
-  if (client.auth.currentUser?.id != account) {
-    throw StateError('The account changed.');
-  }
+  String confirmation, {
+  String? workspaceId,
+  List<String>? reviewedWorkspaceIds,
+  Future<void> Function()? beforeFinalizing,
+}) async {
   final bucket = client.storage.from(_bucket);
-  for (final workspaceId in workspaceIds) {
-    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(workspaceId)) continue;
-    final prefix = 'workspaces/$workspaceId';
-    while (true) {
+  final allowedPrefixes = [
+    if (workspaceId != null) 'workspaces/$workspaceId/',
+    for (final id in reviewedWorkspaceIds ?? <String>[]) 'workspaces/$id/',
+    if (workspaceId == null) 'users/$account/',
+  ];
+  var finish = false;
+  Set<String> previous = {};
+  while (true) {
+    if (client.auth.currentUser?.id != account) {
+      throw const AuthException('The account changed.');
+    }
+    final response =
+        await client
+                .rpc(
+                  'ledgerpulse_erase',
+                  params: {
+                    'p_account': account,
+                    'p_workspace': workspaceId,
+                    'p_confirmation': confirmation,
+                    'p_expected_workspaces': reviewedWorkspaceIds,
+                    'p_finish': finish,
+                  },
+                )
+                .timeout(const Duration(seconds: 30))
+            as Map;
+    if (response['completed'] == true) return;
+    final paths = (response['objects'] as List).cast<String>();
+    if (paths.any((path) => !allowedPrefixes.any(path.startsWith)) ||
+        (paths.isNotEmpty &&
+            paths.length == previous.length &&
+            paths.every(previous.contains))) {
+      throw StateError('Could not verify attachment cleanup.');
+    }
+    if (paths.isEmpty) {
+      if (finish) throw StateError('Could not confirm deletion.');
+      await beforeFinalizing?.call();
+      finish = true;
+    } else {
       if (client.auth.currentUser?.id != account) {
-        throw StateError('The account changed.');
+        throw const AuthException('The account changed.');
       }
-      final objects = await bucket
-          .list(path: prefix, searchOptions: const SearchOptions(limit: 100))
-          .timeout(const Duration(seconds: 20));
-      if (objects.isEmpty) break;
-      final paths = objects
-          .where((item) => item.name.isNotEmpty)
-          .map((item) => '$prefix/${item.name}')
-          .toList();
-      if (paths.isEmpty) break;
       await bucket.remove(paths).timeout(const Duration(seconds: 20));
-      if (objects.length < 100) break;
+      finish = false;
+    }
+    previous = paths.toSet();
+  }
+}
+
+Future<void> purgeDeviceReceipts(
+  String account, {
+  String? workspaceId,
+  Set<String> sources = const {},
+}) async {
+  _erasedReceiptScopes.add(
+    workspaceId == null ? account : '$account/$workspaceId',
+  );
+  if (kIsWeb) return;
+  final directory = await _receiptDirectory();
+  final prefix = workspaceId == null
+      ? '${account}_workspaces_'
+      : '${account}_workspaces_${workspaceId}_';
+  final managedNames = {
+    for (final source in sources)
+      if (source.startsWith('${directory.path}/'))
+        source.substring(directory.path.length + 1),
+  };
+  await for (final entry in directory.list(followLinks: false)) {
+    if (entry is! File) continue;
+    final name = entry.uri.pathSegments.last;
+    if (name.startsWith(prefix) || managedNames.contains(name)) {
+      try {
+        await entry.delete();
+      } on PathNotFoundException {
+        // Another cleanup already removed this file.
+      }
+    }
+  }
+}
+
+Future<({Map<String, String> files, Set<String> unavailable})>
+exportCloudWorkspaceFiles(
+  SupabaseClient client,
+  String account,
+  String workspaceId,
+) async {
+  final bucket = client.storage.from(_bucket);
+  final prefix = 'workspaces/$workspaceId';
+  final result = <String, String>{};
+  final unavailable = <String>{};
+  const pageSize = 100;
+  for (var offset = 0; ; offset += pageSize) {
+    if (client.auth.currentUser?.id != account) {
+      throw const AuthException('The account changed.');
+    }
+    final page = await bucket
+        .list(
+          path: prefix,
+          searchOptions: SearchOptions(limit: pageSize, offset: offset),
+        )
+        .timeout(const Duration(seconds: 20));
+    for (final file in page) {
+      if (client.auth.currentUser?.id != account) {
+        throw const AuthException('The account changed.');
+      }
+      final key = '$prefix/${file.name}';
+      try {
+        final bytes = await bucket
+            .download(key)
+            .timeout(const Duration(seconds: 20));
+        result[key] = base64Encode(bytes);
+      } on StorageException catch (error) {
+        if (error.statusCode != '404' && error.error != 'not_found') rethrow;
+        unavailable.add(key);
+      }
+    }
+    if (page.length < pageSize) {
+      return (files: result, unavailable: unavailable);
     }
   }
 }

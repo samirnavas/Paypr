@@ -460,7 +460,8 @@ void main() {
         expect(find.text('Export Report'), findsOneWidget);
         expect(find.text('Export as CSV'), findsOneWidget);
         expect(find.text('Export as PDF'), findsOneWidget);
-        expect(find.byType(AdaptiveListRow), findsNWidgets(2));
+        expect(find.text('Export as JSON'), findsOneWidget);
+        expect(find.byType(AdaptiveListRow), findsNWidgets(3));
         expect(find.byType(ListTile), findsNothing);
       },
     );

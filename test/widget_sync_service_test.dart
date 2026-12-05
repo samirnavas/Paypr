@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:paypr/core/utils/currency_formatter.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/budget_model.dart';
+import 'package:paypr/data/models/user_profile_model.dart';
 import 'package:paypr/domain/models/workspace_profile_header.dart';
 import 'package:paypr/presentation/expense/quick_add_transaction_sheet.dart';
 import 'package:paypr/presentation/providers/company_providers.dart';
+import 'package:paypr/presentation/providers/profile_provider.dart';
 import 'package:paypr/presentation/providers/profile_session_controller.dart';
 import 'package:paypr/presentation/providers/profile_session_state.dart';
 import 'package:paypr/presentation/splash/splash_screen.dart';
@@ -147,6 +149,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           userCompaniesProvider.overrideWithValue([]),
+          userProfileProvider.overrideWith(_EmptyUserProfile.new),
           profileSessionProvider.overrideWith(() => _MockExpenseProfileSessionController()),
         ],
       );
@@ -157,6 +160,16 @@ void main() {
       expect(company.name, equals('Personal Expense Workspace'));
     });
   });
+}
+
+class _EmptyUserProfile extends UserProfileNotifier {
+  @override
+  UserProfile build() => UserProfile(
+    id: 'usr_test_123',
+    name: '',
+    phoneNumber: '',
+    email: '',
+  );
 }
 
 class _MockExpenseProfileSessionController extends ProfileSessionController {

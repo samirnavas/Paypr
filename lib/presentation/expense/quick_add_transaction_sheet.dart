@@ -120,7 +120,6 @@ class _QuickAddTransactionSheetState
   late final TextEditingController _amountController;
   late final FocusNode _amountFocusNode;
   late final TextEditingController _noteController;
-  late final TextEditingController _refController;
 
   String? _selectedCategoryId;
   String? _selectedWalletId;
@@ -143,10 +142,8 @@ class _QuickAddTransactionSheetState
           ? (v.totalAmountInCents ~/ 100).toString()
           : (v.totalAmountInCents / 100.0).toStringAsFixed(2);
       final note = v.narration ?? '';
-      final refNum = v.referenceNumber ?? '';
       return _amountString == amt &&
           _noteController.text.trim() == note.trim() &&
-          _refController.text.trim() == refNum.trim() &&
           _selectedType == v.type &&
           _selectedCategoryId == v.categoryAccountId &&
           _selectedWalletId == v.walletAccountId &&
@@ -156,7 +153,6 @@ class _QuickAddTransactionSheetState
     }
     return (_amountString == '0' || _amountString.isEmpty) &&
         _noteController.text.trim().isEmpty &&
-        _refController.text.trim().isEmpty &&
         _selectedType == widget.initialType &&
         _selectedCategoryId == null &&
         _selectedToWalletId == null &&
@@ -179,7 +175,6 @@ class _QuickAddTransactionSheetState
           : amt.toStringAsFixed(2);
       _amountController = TextEditingController(text: _amountString);
       _noteController = TextEditingController(text: v.narration ?? '');
-      _refController = TextEditingController(text: v.referenceNumber ?? '');
       _selectedCategoryId = v.categoryAccountId;
       _selectedWalletId = v.walletAccountId;
       _selectedToWalletId = v.toWalletAccountId;
@@ -191,7 +186,6 @@ class _QuickAddTransactionSheetState
       _amountString = '0';
       _amountController = TextEditingController(text: '0');
       _noteController = TextEditingController();
-      _refController = TextEditingController();
       _selectedDate = DateTime.now();
     }
     _initialDate = _selectedDate;
@@ -205,7 +199,6 @@ class _QuickAddTransactionSheetState
 
     _amountController.addListener(_onAmountControllerChanged);
     _noteController.addListener(_onFieldChanged);
-    _refController.addListener(_onFieldChanged);
   }
 
   void _onAmountControllerChanged() {
@@ -240,11 +233,9 @@ class _QuickAddTransactionSheetState
   void dispose() {
     _amountController.removeListener(_onAmountControllerChanged);
     _noteController.removeListener(_onFieldChanged);
-    _refController.removeListener(_onFieldChanged);
     _amountController.dispose();
     _amountFocusNode.dispose();
     _noteController.dispose();
-    _refController.dispose();
     super.dispose();
   }
 
@@ -401,9 +392,6 @@ class _QuickAddTransactionSheetState
       final note = _noteController.text.trim().isEmpty
           ? null
           : _noteController.text.trim();
-      final refNum = _refController.text.trim().isEmpty
-          ? null
-          : _refController.text.trim();
 
       if (widget.initialVoucher != null) {
         // Edit existing transaction
@@ -419,7 +407,6 @@ class _QuickAddTransactionSheetState
               : null,
           date: _selectedDate,
           narration: note,
-          referenceNumber: refNum,
           receiptPhotoUrl: _receiptPhotoUrl,
           updatedAt: DateTime.now(),
         );
@@ -433,7 +420,6 @@ class _QuickAddTransactionSheetState
             amountInCents: amountCents,
             date: _selectedDate,
             narration: note,
-            referenceNumber: refNum,
             receiptPhotoUrl: _receiptPhotoUrl,
             customId: widget.onboardingTransactionId,
           );
@@ -444,7 +430,6 @@ class _QuickAddTransactionSheetState
             amountInCents: amountCents,
             date: _selectedDate,
             narration: note,
-            referenceNumber: refNum,
             receiptPhotoUrl: _receiptPhotoUrl,
           );
         } else {
@@ -454,7 +439,6 @@ class _QuickAddTransactionSheetState
             amountInCents: amountCents,
             date: _selectedDate,
             narration: note,
-            referenceNumber: refNum,
           );
         }
 
@@ -544,29 +528,31 @@ class _QuickAddTransactionSheetState
       return;
     }
     if (picked == '__add_category__') {
-      final created = await ExpenseAccountsScreen.showAddCategorySheet(
-        context,
-        ref,
-        categoryType: _selectedType == VoucherType.expense
-            ? AccountType.expense
-            : AccountType.income,
-      );
-      if (!mounted || created == null) return;
-      ref.invalidate(categoriesProvider);
-      await ref.read(categoriesProvider.future);
-      if (!mounted) return;
-      setState(() {
-        _selectedCategoryId = created.id;
-        _errorMessage = null;
-      });
-      return;
-    }
-    if (picked != null) {
+      await _addCategory(context);
+    } else if (picked != null) {
       setState(() {
         _selectedCategoryId = picked;
         _errorMessage = null;
       });
     }
+  }
+
+  Future<void> _addCategory(BuildContext context) async {
+    final created = await ExpenseAccountsScreen.showAddCategorySheet(
+      context,
+      ref,
+      categoryType: _selectedType == VoucherType.expense
+          ? AccountType.expense
+          : AccountType.income,
+    );
+    if (!mounted || created == null) return;
+    ref.invalidate(categoriesProvider);
+    await ref.read(categoriesProvider.future);
+    if (!mounted) return;
+    setState(() {
+      _selectedCategoryId = created.id;
+      _errorMessage = null;
+    });
   }
 
   Widget _buildCategorySelector(
@@ -580,23 +566,11 @@ class _QuickAddTransactionSheetState
     final filtered = allCategories.where((c) => c.type == targetType).toList();
 
     const maxDirectChips = 4;
-    final List<AccountModel> displayed = [];
-    final selectedCat = filtered
+    final displayed = filtered.take(maxDirectChips);
+    final overflow = filtered.skip(maxDirectChips).toList();
+    final selectedOverflow = overflow
         .where((c) => c.id == _selectedCategoryId)
         .firstOrNull;
-
-    for (int i = 0; i < filtered.length; i++) {
-      if (i < maxDirectChips) {
-        displayed.add(filtered[i]);
-      }
-    }
-
-    if (selectedCat != null && !displayed.contains(selectedCat)) {
-      if (displayed.isNotEmpty) {
-        displayed.removeLast();
-      }
-      displayed.add(selectedCat);
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -640,11 +614,21 @@ class _QuickAddTransactionSheetState
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: AdaptiveChip(
-                  key: const Key('cat_chip_more'),
-                  label: filtered.isEmpty ? 'Select category' : 'More',
-                  isSelected: false,
-                  icon: const Icon(Icons.more_horiz, size: 16),
-                  onSelected: (_) => _openCategoryPicker(context, filtered),
+                  key: Key(overflow.isEmpty ? 'cat_chip_add' : 'cat_chip_more'),
+                  label: overflow.isEmpty
+                      ? 'Add category'
+                      : selectedOverflow == null
+                      ? 'More'
+                      : 'More · ${selectedOverflow.name}',
+                  isSelected: selectedOverflow != null,
+                  selectedColor: themeColor,
+                  icon: Icon(
+                    overflow.isEmpty ? Icons.add_rounded : Icons.more_horiz,
+                    size: 16,
+                  ),
+                  onSelected: (_) => overflow.isEmpty
+                      ? _addCategory(context)
+                      : _openCategoryPicker(context, overflow),
                 ),
               ),
             ],
@@ -1056,7 +1040,7 @@ class _QuickAddTransactionSheetState
             const SizedBox(height: 12),
           ],
 
-          // Note, Date and Receipt
+          // Date, receipt and note
           if (_isFirstExpense)
             if (isIos)
               CupertinoTextField(
@@ -1082,49 +1066,7 @@ class _QuickAddTransactionSheetState
               labelText: 'Note (Optional)',
               hintText: 'e.g. Dinner with team, Bill, Shopping...',
               noteFieldKey: const Key('quick_add_note_field'),
-            ),
-            const SizedBox(height: 8),
-
-            // Reference Number Input
-            TextFormField(
-              controller: _refController,
-              textCapitalization: TextCapitalization.characters,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(sheetContext).colorScheme.onSurface,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Reference # (Optional)',
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                ),
-                hintText: 'e.g. INV-1002, TXN-5481',
-                prefixIcon: Icon(
-                  Icons.numbers_rounded,
-                  size: 18,
-                  color: themeColor,
-                ),
-                filled: true,
-                fillColor: isDark
-                    ? Theme.of(context).colorScheme.surfaceContainerHigh
-                    : Theme.of(sheetContext).colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.4),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: isDark
-                        ? Theme.of(context).colorScheme.outlineVariant
-                        : Theme.of(sheetContext).colorScheme.outlineVariant,
-                  ),
-                ),
-                isDense: true,
-              ),
+              noteBelowActions: true,
             ),
             const SizedBox(height: 12),
           ],
@@ -1366,7 +1308,15 @@ class _QuickAddTransactionSheetState
           shouldCloseOnMinExtent:
               (isClean || _savedWithoutRepeat) && !_isSubmitting,
           backgroundColor: containerColor,
-          builder: buildForm,
+          builder: (context, scrollController) => Actions(
+            actions: {
+              EditableTextTapUpOutsideIntent:
+                  CallbackAction<EditableTextTapUpOutsideIntent>(
+                    onInvoke: (intent) => intent.focusNode.unfocus(),
+                  ),
+            },
+            child: buildForm(context, scrollController),
+          ),
         ),
       ),
     );

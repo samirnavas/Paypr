@@ -19,6 +19,7 @@ import 'package:paypr/presentation/auth/app_root_gate.dart';
 import 'package:paypr/presentation/auth/first_use_setup_screen.dart';
 import 'package:paypr/presentation/auth/phone_input_screen.dart';
 import 'package:paypr/presentation/home/home_shell.dart';
+import 'package:paypr/presentation/home/widget_onboarding_gate.dart';
 import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/budget_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
@@ -119,12 +120,19 @@ Future<void> _capture(WidgetTester tester, String name) async {
 }
 
 void main() {
+  const widgetSetupChannel = MethodChannel('com.paypr.app/widget_setup');
+  late bool widgetInstalled;
   late AppDatabase db;
   late SharedPreferences prefs;
   late _LocalSync sync;
   late _SetupRepo repo;
 
   setUp(() async {
+    widgetInstalled = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetSetupChannel, (call) async {
+          return call.method == 'isInstalled' ? widgetInstalled : null;
+        });
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     db = AppDatabase(NativeDatabase.memory());
@@ -133,6 +141,8 @@ void main() {
   });
 
   tearDown(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetSetupChannel, null);
     sync.dispose();
     await db.close();
   });
@@ -208,6 +218,7 @@ void main() {
         child: RepaintBoundary(
           key: _captureKey,
           child: MaterialApp(
+            navigatorObservers: [widgetOnboardingRouteObserver],
             theme: theme,
             debugShowCheckedModeBanner: false,
             builder: (context, child) => MediaQuery(
@@ -283,6 +294,7 @@ void main() {
   testWidgets(
     'Guest completes first use and returns to the same wallet after restart',
     (tester) async {
+      widgetInstalled = false;
       viewport(tester);
       await pumpApp(tester, authenticated: false, allowGuest: true);
       await tap(tester, 'Get started');
@@ -315,10 +327,15 @@ void main() {
       await tester.ensureVisible(chip);
       await tester.tap(chip);
       await tester.pumpAndSettle();
+      expect(find.text('Add home screen widget'), findsNothing);
       await tap(tester, 'Save Expense');
+      expect(find.byType(HomeShell), findsOneWidget);
+      expect(find.text('Add home screen widget'), findsOneWidget);
+      await tap(tester, 'Maybe later');
       await pumpApp(tester, authenticated: false, allowGuest: true);
 
       expect(find.byType(HomeShell), findsOneWidget);
+      expect(find.text('Add home screen widget'), findsNothing);
       final restarted = ProviderScope.containerOf(
         tester.element(find.byType(HomeShell)),
       );
@@ -613,6 +630,7 @@ void main() {
   testWidgets(
     'Dashboard records the first expense offline and restores the FAB reactively',
     (tester) async {
+      widgetInstalled = false;
       viewport(tester);
       tester.view.padding = const FakeViewPadding(bottom: 24);
       tester.view.viewPadding = const FakeViewPadding(bottom: 24);
@@ -627,6 +645,7 @@ void main() {
       expect(find.textContaining('Offline'), findsOneWidget);
       expect(find.byKey(const Key('home_first_expense')), findsOneWidget);
       expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
+      expect(find.text('Add home screen widget'), findsNothing);
 
       await tester.tap(
         find.descendant(
@@ -647,6 +666,8 @@ void main() {
       await tester.tap(chip);
       await tester.pumpAndSettle();
       await tap(tester, 'Save Expense');
+      expect(find.text('Add home screen widget'), findsOneWidget);
+      await tap(tester, 'Maybe later');
 
       expect(find.byKey(const Key('home_first_expense')), findsNothing);
       expect(find.text('Category Breakdown'), findsOneWidget);

@@ -28,6 +28,15 @@ class IllustrationColorMapper extends ColorMapper {
     const Color(0xffe9c4b4) => colors.primaryContainer,
     // These marks sit on the solid primary badges in the setup artwork.
     const Color(0xffffffff) when attributeName == 'stroke' => colors.onPrimary,
+    // Workspace deletion artwork.
+    const Color(0xffcce6df) => colors.secondaryContainer,
+    const Color(0xffa9d8ca) => colors.primaryContainer,
+    const Color(0xff29443d) => colors.onSurface,
+    const Color(0xfff7fbf9) => colors.surfaceContainerLowest,
+    const Color(0xfff9dcd7) => colors.errorContainer,
+    const Color(0xffe8b8b0) => colors.error.withValues(alpha: 0.4),
+    const Color(0xffa83c32) => colors.onErrorContainer,
+    const Color(0xff50796e) => colors.onSecondaryContainer,
     _ => color,
   };
 

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../../core/services/widget_entry_service.dart';
+import '../../core/services/widget_setup_service.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
@@ -28,6 +29,7 @@ import '../providers/widget_sync_provider.dart';
 import '../reports/audit_log_screen.dart';
 import 'about_screen.dart';
 import 'help_screen.dart';
+import 'widget_setup_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -85,7 +87,7 @@ class SettingsScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 _buildThemeSelectorCard(context, ref, themeMode, isDark, isIos),
 
-                if (showWidgetSettings) ...[
+                if (WidgetSetupService.isAvailable) ...[
                   const SizedBox(height: 24),
                   _buildSectionHeader(context, 'HOME SCREEN WIDGET'),
                   const SizedBox(height: 8),
@@ -94,34 +96,45 @@ class SettingsScreen extends ConsumerWidget {
                     isDark,
                     isIos,
                     children: [
-                      SwitchListTile(
-                        title: const Text('Add from home screen'),
-                        subtitle: const Text(
-                          'Show a keypad on the Expense widget. Turn off to open Quick Add in the app.',
-                        ),
-                        value: widgetKeypad ?? false,
-                        onChanged: widgetKeypad == null
-                            ? null
-                            : (enabled) async {
-                                try {
-                                  await HomeWidget.saveWidgetData(
-                                    WidgetEntryService.enabledKey,
-                                    enabled,
-                                  );
-                                  ref.invalidate(widgetKeypadEnabledProvider);
-                                  await WidgetEntryService.refresh();
-                                } catch (_) {
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Could not update widget settings',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
+                      _buildInfoLink(
+                        context,
+                        isIos: isIos,
+                        icon: isIos
+                            ? CupertinoIcons.square_grid_2x2
+                            : Icons.widgets_outlined,
+                        title: 'Home screen widget setup',
+                        subtitle: 'Preview the Paypr widget and see how to add it.',
+                        onTap: () => showWidgetSetupDialog(context, activeCompany),
                       ),
+                      if (showWidgetSettings)
+                        SwitchListTile(
+                          title: const Text('Add from home screen'),
+                          subtitle: const Text(
+                            'Show a keypad on the Expense widget. Turn off to open Quick Add in the app.',
+                          ),
+                          value: widgetKeypad ?? false,
+                          onChanged: widgetKeypad == null
+                              ? null
+                              : (enabled) async {
+                                  try {
+                                    await HomeWidget.saveWidgetData(
+                                      WidgetEntryService.enabledKey,
+                                      enabled,
+                                    );
+                                    ref.invalidate(widgetKeypadEnabledProvider);
+                                    await WidgetEntryService.refresh();
+                                  } catch (_) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Could not update widget settings',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                        ),
                     ],
                   ),
                 ],
@@ -158,7 +171,7 @@ class SettingsScreen extends ConsumerWidget {
                           : Icons.ios_share,
                       title: 'Export data',
                       subtitle: isExpense
-                          ? 'Share this month’s transactions as CSV or PDF'
+                          ? 'Export transactions as CSV, PDF, or workspace JSON'
                           : 'Open financial reports and export options',
                       onTap: () {
                         if (isExpense) {

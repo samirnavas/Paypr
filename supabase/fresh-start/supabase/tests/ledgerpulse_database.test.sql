@@ -50,6 +50,36 @@ begin
   perform public.ledgerpulse_command('20000000-0000-4000-8000-000000000003',gen_random_uuid(),
     'write_entity',jsonb_build_object('table','expense_wallets','id',other_wallet,'expected_revision',0,
     'fields',jsonb_build_object('name','Other Cash','wallet_type','cash')));
+  operation := gen_random_uuid();
+  request := jsonb_build_object('wallet_id', wallet);
+  receipt := public.ledgerpulse_command(expense,operation,'set_default_wallet',request);
+  if public.ledgerpulse_snapshot(expense)#>>'{tables,expense_profiles,0,default_wallet_id}'
+      is distinct from wallet::text
+    or public.ledgerpulse_pull(expense,(receipt->>'sequence')::bigint-1)
+       #>>'{batches,0,changes,0,row,default_wallet_id}' is distinct from wallet::text
+    or public.ledgerpulse_command(expense,operation,'set_default_wallet',request)->>'replayed' <> 'true' then
+    raise exception 'default wallet did not round trip through sync';
+  end if;
+  begin
+    perform public.ledgerpulse_command(expense,gen_random_uuid(),'set_default_wallet',
+      jsonb_build_object('wallet_id',other_wallet));
+    raise exception 'cross-workspace default wallet accepted';
+  exception when check_violation then null;
+  end;
+  perform public.ledgerpulse_command(expense,gen_random_uuid(),'set_default_wallet','{"wallet_id":null}');
+  if (select default_wallet_id from public.expense_profiles where workspace_id = expense) is not null then
+    raise exception 'default wallet was not cleared';
+  end if;
+  perform public.ledgerpulse_command('20000000-0000-4000-8000-000000000003',
+    gen_random_uuid(),'set_default_wallet',jsonb_build_object('wallet_id',other_wallet));
+  perform public.ledgerpulse_command('20000000-0000-4000-8000-000000000003',
+    gen_random_uuid(),'write_entity',jsonb_build_object(
+      'table','expense_wallets','id',other_wallet,'expected_revision',1,
+      'fields',jsonb_build_object('archived_at','2026-01-01T00:00:00Z')));
+  if (select default_wallet_id from public.expense_profiles
+      where workspace_id = '20000000-0000-4000-8000-000000000003') is not null then
+    raise exception 'archiving the default wallet did not clear it';
+  end if;
   request := jsonb_build_object('table','expense_transactions','id','40000000-0000-4000-8000-000000000001',
     'expected_revision',0,'fields',jsonb_build_object('transaction_type','expense','wallet_id',wallet,
     'amount_minor','9007199254740993','occurred_at','2026-01-01T00:00:00Z',
@@ -358,22 +388,32 @@ end $$;
 set local role anon;
 do $$
 begin
-  if has_function_privilege(current_user, 'public.ledgerpulse_delete_account(uuid,text)', 'EXECUTE') then
+  if has_function_privilege(current_user, 'public.ledgerpulse_erase(uuid,uuid,text,uuid[],boolean)', 'EXECUTE') then
     raise exception 'anonymous role can delete accounts';
   end if;
 end $$;
 
+reset role;
+insert into auth.sessions (id, user_id) values
+  ('90000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001'),
+  ('90000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002');
 set constraints all deferred;
 set local role authenticated;
+select set_config('request.jwt.claims','{"session_id":"90000000-0000-4000-8000-000000000002"}',true);
 do $$
+declare
+  actor uuid := '10000000-0000-4000-8000-000000000002';
+  foreign_workspace uuid := '20000000-0000-4000-8000-000000000001';
 begin
   begin
-    perform public.ledgerpulse_delete_account('20000000-0000-4000-8000-000000000001', 'Expense');
-    raise exception 'another user confirmed deletion with a foreign workspace';
-  exception when invalid_parameter_value then null;
+    perform public.ledgerpulse_erase(actor, foreign_workspace, 'Expense', null, false);
+    raise exception 'another user could delete a foreign workspace';
+  exception when insufficient_privilege then null;
   end;
   perform public.ledgerpulse_create_workspace('20000000-0000-4000-8000-000000000005',
     gen_random_uuid(), 'expense', 'Keep me', 'INR', 'UTC');
+  insert into storage.objects (bucket_id,name) values ('ledgerpulse-private',
+    'workspaces/20000000-0000-4000-8000-000000000005/60000000-0000-4000-8000-000000000096');
 end $$;
 set constraints all immediate;
 
@@ -381,18 +421,92 @@ reset role;
 insert into public.workspace_memberships (workspace_id,user_id,role,state,activated_at) values
   ('20000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','viewer','active',now());
 set local role authenticated;
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true) is not null as fixture_a_delete \gset
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 do $$
 begin
   begin
-    perform public.ledgerpulse_delete_account('20000000-0000-4000-8000-000000000001', 'expense');
-    raise exception 'wrong confirmation was accepted';
+    perform public.ledgerpulse_erase(auth.uid(), null, 'DELETE MY ACCOUNT', '{}', false);
+    raise exception 'expired or mismatched session was accepted';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+select set_config('request.jwt.claims','{"session_id":"90000000-0000-4000-8000-000000000001"}',true);
+do $$
+declare
+  actor uuid := '10000000-0000-4000-8000-000000000001';
+  expense uuid := '20000000-0000-4000-8000-000000000001';
+  other_workspace uuid := '20000000-0000-4000-8000-000000000005';
+  object_key text := 'workspaces/' || expense || '/60000000-0000-4000-8000-000000000099';
+  owned uuid[];
+  result jsonb;
+begin
+  begin
+    perform public.ledgerpulse_erase(actor, other_workspace, 'Keep me', null, false);
+    raise exception 'viewer deleted another owners workspace';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.ledgerpulse_erase(actor, expense, 'expense', null, false);
+    raise exception 'wrong workspace confirmation was accepted';
   exception when invalid_parameter_value then null;
   end;
-  if not exists (select 1 from public.workspaces where id = '20000000-0000-4000-8000-000000000001') then
-    raise exception 'wrong confirmation changed the workspace';
+  insert into storage.objects (bucket_id,name) values ('ledgerpulse-private',object_key);
+  result := public.ledgerpulse_erase(actor, expense, 'Expense', null, false);
+  if not (result->'objects' ? object_key) or exists (
+    select 1 from jsonb_array_elements_text(result->'objects') path
+    where not starts_with(path, 'workspaces/' || expense || '/')
+  ) then
+    raise exception 'workspace storage scope was wrong: %', result;
   end if;
-  perform public.ledgerpulse_delete_account('20000000-0000-4000-8000-000000000001', 'Expense');
+  result := public.ledgerpulse_erase(actor, expense, 'Expense', null, true);
+  if result->>'completed' <> 'false' then raise exception 'finalized with objects remaining'; end if;
+  begin
+    insert into storage.objects (bucket_id,name) values ('ledgerpulse-private',
+      'workspaces/' || expense || '/60000000-0000-4000-8000-000000000098');
+    raise exception 'upload succeeded during deletion';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.ledgerpulse_command(expense,gen_random_uuid(),'rename_workspace','{"name":"New name","expected_revision":3}');
+    raise exception 'sync write succeeded during deletion';
+  exception when insufficient_privilege then null;
+  end;
+  -- Storage API metadata contract. Production removes physical objects via its API.
+  delete from storage.objects where bucket_id = 'ledgerpulse-private'
+    and starts_with(name, 'workspaces/' || expense || '/');
+  result := public.ledgerpulse_erase(actor, expense, 'Expense', null, true);
+  if result->>'completed' <> 'true' or exists (select 1 from public.workspaces where id = expense)
+    or not (public.ledgerpulse_erased_workspaces() ? expense::text) then
+    raise exception 'workspace erasure did not complete';
+  end if;
+  result := public.ledgerpulse_erase(actor, expense, 'Expense', null, false);
+  if result->>'completed' <> 'true' then raise exception 'erasure replay failed'; end if;
+  begin
+    perform public.ledgerpulse_create_workspace(expense,gen_random_uuid(),'expense','Restore','INR','UTC');
+    raise exception 'stale creation restored a permanently erased workspace';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.ledgerpulse_erase(actor, null, 'DELETE MY ACCOUNT', '{}', false);
+    raise exception 'account deletion accepted an outdated workspace list';
+  exception when serialization_failure then null;
+  end;
+  owned := array(select id from public.workspaces where owner_user_id = actor);
+  begin
+    perform public.ledgerpulse_erase(actor, null, 'delete my account', owned, false);
+    raise exception 'wrong account confirmation was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  object_key := 'users/' || actor || '/60000000-0000-4000-8000-000000000097';
+  insert into storage.objects (bucket_id,name) values ('ledgerpulse-private',object_key);
+  result := public.ledgerpulse_erase(actor, null, 'DELETE MY ACCOUNT', owned, false);
+  if not (result->'objects' ? object_key) then
+    raise exception 'account omitted personal storage';
+  end if;
+  delete from storage.objects where bucket_id = 'ledgerpulse-private'
+    and name in (select jsonb_array_elements_text(result->'objects'));
+  result := public.ledgerpulse_erase(actor, null, 'DELETE MY ACCOUNT', owned, true);
+  if result->>'completed' <> 'true' then raise exception 'account erasure did not complete: %', result; end if;
   begin
     perform public.ledgerpulse_initialize_user();
     raise exception 'deleted user could reinitialize with an old token';
@@ -409,10 +523,29 @@ begin
     or exists (select 1 from public.ledger_journals)
     or exists (select 1 from public.expense_transactions)
     or exists (select 1 from public.workspace_memberships)
+    or (select count(*) from storage.objects where bucket_id = 'ledgerpulse-private') <> 1
     or (select count(*) from private.workspace_commits) <> 1 then
     raise exception 'account deletion left owned records or changed the other user';
   end if;
 end $$;
+
+insert into auth.users (id, email, raw_user_meta_data)
+  values ('10000000-0000-4000-8000-000000000003','ledgerpulse-test-a@example.invalid','{}');
+insert into auth.sessions (id, user_id)
+  values ('90000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000003');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+select set_config('request.jwt.claims','{"session_id":"90000000-0000-4000-8000-000000000003"}',true);
+do $$
+begin
+  if public.ledgerpulse_deletion_workspaces() <> '[]'::jsonb then
+    raise exception 're-registering with the old email recovered deleted data';
+  end if;
+  if public.ledgerpulse_erase(auth.uid(), null, 'DELETE MY ACCOUNT', '{}', true)->>'completed' <> 'true' then
+    raise exception 'account erasure without workspaces failed';
+  end if;
+end $$;
+reset role;
 
 select 'ok 1 - LedgerPulse database contract';
 rollback;

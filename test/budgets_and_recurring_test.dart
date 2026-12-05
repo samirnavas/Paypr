@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/network/sync_engine.dart';
+import 'package:paypr/core/services/widget_background_service.dart';
+import 'package:paypr/core/utils/currency_formatter.dart';
 import 'package:paypr/data/accounting/voucher_posting_engine.dart';
 import 'package:paypr/data/local/audit_service.dart';
 import 'package:paypr/data/local/database.dart';
@@ -694,6 +697,93 @@ void main() {
   });
 
   group('Recurring Transactions - Idempotency & Catch-Up', () {
+    test(
+      'Background rollover posts pending occurrences and publishes local totals only for an installed widget',
+      () async {
+        final user = testProfile.id;
+        await db
+            .into(db.profiles)
+            .insertOnConflictUpdate(
+              ProfilesCompanion.insert(
+                id: testCompanyId,
+                name: enabledCompany.name,
+                ownerId: Value(user),
+              ),
+            );
+        final wallet = await expenseRepo.createWallet(
+          name: 'Background cash',
+          type: AccountType.asset,
+        );
+        final category = await expenseRepo.createCategory(
+          name: 'Background food',
+          type: AccountType.expense,
+        );
+        final first = DateTime(2026, 10, 31, 9);
+        final second = DateTime(2026, 11, 1, 9);
+        await recurringService.createRule(
+          template: RecurringTemplate(
+            type: VoucherType.expense,
+            amountInCents: 500,
+            walletAccountId: wallet.id,
+            categoryAccountId: category.id,
+          ),
+          intervalType: RecurringIntervalType.daily,
+          nextRunDate: first,
+        );
+        final data = <String, Object?>{};
+        const channel = MethodChannel('home_widget');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'saveWidgetData') {
+            final args = call.arguments as Map;
+            data[args['id'] as String] = args['data'];
+          }
+          return call.method == 'getWidgetData' ? null : true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+        Future<DateTime?> run(
+          DateTime now, {
+          required bool installed,
+          bool current = true,
+        }) => WidgetBackgroundService.runExpense(
+          db: db,
+          user: user,
+          workspace: testCompanyId,
+          recurringEnabled: true,
+          budgetsEnabled: true,
+          widgetInstalled: installed,
+          now: now,
+          isCurrent: () async => current,
+        );
+
+        expect(await run(second, installed: true, current: false), isNull);
+        expect(await expenseRepo.getTransactions(), isEmpty);
+        expect(await run(first, installed: false), second);
+        expect(data.containsKey('today_spend_value'), isFalse);
+        expect(await run(first, installed: true), second);
+        expect(data['widget_snapshot_month'], 10);
+        expect(data['today_spend_value'], '5');
+        expect(
+          CurrencyFormatter.parseToCents(
+            data['widget_tomorrow_spend'] as String,
+          ),
+          0,
+        );
+        final following = DateTime(2026, 11, 2, 9);
+        expect(await run(second, installed: true), following);
+        expect(await run(second, installed: true), following);
+        expect(data['widget_snapshot_month'], 11);
+        expect(data['today_spend_value'], '5');
+        expect(
+          CurrencyFormatter.parseToCents(data['month_spend_amount'] as String),
+          500,
+        );
+        expect(await expenseRepo.getTransactions(), hasLength(2));
+      },
+    );
+
     test(
       'Failed occurrences remain due and can be retried after repair',
       () async {

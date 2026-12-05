@@ -11,6 +11,7 @@ import '../../core/network/sync_engine.dart';
 import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/local/audit_service.dart';
 import '../../data/local/database.dart';
+import '../../data/local/workspace_erasure.dart';
 import '../../data/local/outbox_helper.dart';
 import '../../data/models/company_model.dart';
 import '../../domain/models/workspace_profile_header.dart';
@@ -175,17 +176,23 @@ class DriftProfileRepository implements IProfileRepository {
           .eq('id', accountId)
           .maybeSingle()
           .timeout(const Duration(seconds: 8)),
+      _erasedWorkspaceIds(client),
     ]);
     final workspaces = results[0] as List<Map<String, dynamic>>;
     final personal = results[1] as Map<String, dynamic>?;
     final visibleIds = <String>{};
+    final erasedIds = (results[2] as List).cast<String>().toSet();
 
     await db.transaction(() async {
+      for (final id in erasedIds) {
+        await eraseLocalWorkspace(db, id);
+      }
       for (final workspace in workspaces) {
         if (workspace['owner_user_id'] != accountId) {
           throw const FormatException('Foreign workspace in account response.');
         }
         final id = workspace['id'] as String;
+        if (await isWorkspaceErased(db, id)) continue;
         final lifecycle = workspace['lifecycle_state'] as String;
         final revision = (workspace['revision'] as num).toInt();
         final existing = await (db.select(db.profiles)
@@ -271,6 +278,19 @@ class DriftProfileRepository implements IProfileRepository {
       throw StateError('Account changed while loading workspaces.');
     }
     return accessible;
+  }
+
+  Future<List<String>> _erasedWorkspaceIds(SupabaseClient client) async {
+    try {
+      final ids = await client.rpc('ledgerpulse_erased_workspaces')
+          .timeout(const Duration(seconds: 8)) as List;
+      return ids.cast<String>();
+    } on PostgrestException catch (error) {
+      // Older backends cannot accept the new deletion requests. Keep workspace
+      // discovery usable while the migration rolls out.
+      if (error.code == 'PGRST202') return const [];
+      rethrow;
+    }
   }
 
   static SupabaseClient? _getSafeSupabaseClient() {
@@ -1206,7 +1226,18 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
     final remaining =
         current.availableProfiles.where((profile) => profile.id != profileId).toList();
     if (current.activeProfile.id == profileId) {
-      if (remaining.isNotEmpty) await switchProfile(remaining.first);
+      _currentAvailableProfiles = remaining;
+      if (remaining.isNotEmpty) {
+        await switchProfile(remaining.first);
+      } else {
+        _currentActiveProfile = null;
+        state = NoAccessibleWorkspaceSessionState(userId);
+        final prefs = ref.read(sharedPreferencesProvider);
+        if (prefs?.getString(activeWorkspacePreferenceKey(userId)) == profileId) {
+          await prefs?.remove(activeWorkspacePreferenceKey(userId));
+        }
+        await prefs?.remove('last_active_company_id_$userId');
+      }
       return;
     }
 

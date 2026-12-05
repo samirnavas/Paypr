@@ -22,6 +22,7 @@ import '../widgets/account_header_button.dart';
 import 'add_party_dialog.dart';
 import 'create_company_flow.dart';
 import 'dashboard_sidebar_drawer.dart';
+import 'widget_onboarding_gate.dart';
 import 'party_list_tab.dart';
 import 'sync_settings_sheet.dart';
 
@@ -221,38 +222,43 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
           ],
         ),
-        body: Column(
-          children: [
-            if (sync == SyncStatus.error || sync == SyncStatus.partial)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.cloud_off_outlined),
-                title: const Text(
-                  'Sync unavailable. Your changes are saved here.',
-                ),
-                onTap: () => SyncSettingsSheet.show(context),
-              ),
-            Expanded(
-              child: IndexedStack(
-                key: ValueKey(companyId),
-                index: selected,
-                children: [
-                  scrollableTab(
-                    0,
-                    Column(
-                      children: [
-                        const LedgerBalanceCard(),
-                        const LedgerPartyFilters(),
-                        const Expanded(child: PartyListTab(bottomPadding: 88)),
-                      ],
-                    ),
+        body: WidgetOnboardingGate(
+          dashboardVisible: selected == 0 && !_drawerOpen && !searchingParties,
+          child: Column(
+            children: [
+              if (sync == SyncStatus.error || sync == SyncStatus.partial)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  title: const Text(
+                    'Sync unavailable. Your changes are saved here.',
                   ),
-                  scrollableTab(1, const LedgerTransactionsView()),
-                  const ReportingHubScreen(embedded: true),
-                ],
+                  onTap: () => SyncSettingsSheet.show(context),
+                ),
+              Expanded(
+                child: IndexedStack(
+                  key: ValueKey(companyId),
+                  index: selected,
+                  children: [
+                    scrollableTab(
+                      0,
+                      Column(
+                        children: [
+                          const LedgerBalanceCard(),
+                          const LedgerPartyFilters(),
+                          const Expanded(
+                            child: PartyListTab(bottomPadding: 88),
+                          ),
+                        ],
+                      ),
+                    ),
+                    scrollableTab(1, const LedgerTransactionsView()),
+                    const ReportingHubScreen(embedded: true),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -151,7 +151,9 @@ void main() {
     );
   }
 
-  testWidgets('The save button is reachable with a tall keyboard', (tester) async {
+  testWidgets('The save button is reachable with a tall keyboard', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(375, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -184,6 +186,59 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Outside taps dismiss the transaction keyboard ($platform)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          platform: platform,
+          child: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => QuickAddTransactionSheet.show(context),
+                child: const Text('Open editor'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+
+      final amount = find.byKey(const Key('quick_add_amount_field'));
+      final amountFocus = tester.widget<TextField>(amount).focusNode!;
+      expect(amountFocus.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(find.text('Category'));
+      await tester.pumpAndSettle();
+      expect(amountFocus.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      final note = find.byKey(const Key('quick_add_note_field'));
+      await tester.enterText(note, 'Lunch');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      final category = find.byKey(
+        const Key(
+          'cat_chip_${testCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+        ),
+      );
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(tester.widget<AdaptiveChip>(category).isSelected, isTrue);
+      expect(find.text('Lunch'), findsOneWidget);
+
+      Navigator.of(tester.element(amount)).pop();
+      await tester.pumpAndSettle();
+    });
+
     for (final type in [VoucherType.expense, VoucherType.income]) {
       testWidgets(
         'Create and select a category during transaction entry ($platform, $type)',
@@ -211,10 +266,43 @@ void main() {
           await tester.enterText(amount, '123.45');
           tester.testTextInput.hide();
           await tester.pumpAndSettle();
+          final categoryType = type == VoucherType.expense
+              ? AccountType.expense
+              : AccountType.income;
+          final categories = (await expenseRepo.getCategories(
+            usePriority: true,
+          )).where((category) => category.type == categoryType).toList();
           final more = find.byKey(const Key('cat_chip_more'));
-          await tester.ensureVisible(more);
-          await tester.tap(more);
-          await tester.pumpAndSettle();
+          if (categories.length > 4) {
+            await tester.ensureVisible(more);
+            await tester.tap(more);
+            await tester.pumpAndSettle();
+            expect(find.text('Select Category'), findsOneWidget);
+            for (final category in categories.take(4)) {
+              expect(
+                find.widgetWithText(ListTile, category.name),
+                findsNothing,
+              );
+            }
+            final extra = categories[4];
+            await tester.tap(find.widgetWithText(ListTile, extra.name));
+            await tester.pumpAndSettle();
+            expect(
+              tester.widget<AdaptiveChip>(more).label,
+              'More · ${extra.name}',
+            );
+            for (final category in categories.take(4)) {
+              expect(
+                find.byKey(Key('cat_chip_${category.id}')),
+                findsOneWidget,
+              );
+            }
+            await tester.ensureVisible(more);
+            await tester.tap(more);
+            await tester.pumpAndSettle();
+          } else {
+            expect(more, findsNothing);
+          }
           await tester.tap(find.text('Add category'));
           await tester.pumpAndSettle();
           expect(find.byKey(const Key('category_name_input')), findsOneWidget);
@@ -240,25 +328,13 @@ void main() {
             (c) => c.name == 'Inline category',
           );
           expect(created.iconName, 'restaurant');
-          expect(
-            find.descendant(
-              of: find.byKey(Key('cat_chip_${created.id}')),
-              matching: find.byIcon(Icons.restaurant_rounded),
-            ),
-            findsOneWidget,
+          expect(created.type, categoryType);
+          final directChip = find.byKey(Key('cat_chip_${created.id}'));
+          final selectedChip = tester.widget<AdaptiveChip>(
+            directChip.evaluate().isEmpty ? more : directChip,
           );
-          expect(
-            created.type,
-            type == VoucherType.expense
-                ? AccountType.expense
-                : AccountType.income,
-          );
-          expect(
-            tester
-                .widget<AdaptiveChip>(find.byKey(Key('cat_chip_${created.id}')))
-                .isSelected,
-            isTrue,
-          );
+          expect(selectedChip.isSelected, isTrue);
+          expect(selectedChip.label, contains(created.name));
           expect(tester.widget<TextField>(amount).controller!.text, '123.45');
           expect(find.byType(QuickAddTransactionSheet), findsOneWidget);
           await tester.pump(const Duration(seconds: 4));
@@ -462,6 +538,7 @@ void main() {
         amountInCents: 4500,
         date: now,
         narration: 'Team snacks',
+        referenceNumber: 'INV-1002',
       );
 
       await tester.pumpWidget(
@@ -478,6 +555,13 @@ void main() {
       expect(find.text('45'), findsOneWidget);
       expect(find.text('Team snacks'), findsOneWidget);
       expect(find.text('Update Transaction'), findsOneWidget);
+      expect(find.textContaining('Reference'), findsNothing);
+      final note = find.byKey(const Key('quick_add_note_field'));
+      final attachBill = find.widgetWithText(OutlinedButton, 'Attach Bill');
+      expect(
+        tester.getTopLeft(note).dy,
+        greaterThan(tester.getBottomLeft(attachBill).dy),
+      );
 
       // Change amount to 145
       final editAmountField = find.byKey(const Key('quick_add_amount_field'));
@@ -494,6 +578,7 @@ void main() {
       final txns = await expenseRepo.getTransactions(type: VoucherType.expense);
       expect(txns.length, equals(1));
       expect(txns.first.totalAmountInCents, equals(14500));
+      expect(txns.first.referenceNumber, 'INV-1002');
     });
 
     testWidgets('6. Dirty-back confirm: PopScope and discard dialog', (

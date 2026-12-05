@@ -28,6 +28,14 @@ final recurringServiceProvider = Provider<RecurringService>((ref) {
   return service;
 });
 
+final nextRecurringRunProvider = StreamProvider.autoDispose<DateTime?>((ref) {
+  final company = ref.watch(activeCompanyProvider);
+  if (!company.isExpense || !company.isModuleEnabled(AppModule.recurring)) {
+    return Stream.value(null);
+  }
+  return ref.watch(recurringServiceProvider).watchNextRun();
+});
+
 /// Reactive list of recurring rules for the active company.
 final recurringRulesListProvider = FutureProvider<List<RecurringRuleModel>>((
   ref,

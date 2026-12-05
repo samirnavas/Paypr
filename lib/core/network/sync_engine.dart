@@ -579,30 +579,11 @@ class SyncEngine {
   }
 
   Future<int> getPendingCount({String? companyId}) async {
-    final rows = await (db.select(db.syncOutbox)).get();
     final effCompanyId = companyId ?? 'cmp_default';
-    int count = 0;
-    for (final row in rows) {
-      try {
-        final payloadMap = jsonDecode(row.payload) as Map<String, dynamic>;
-        if (_recordBelongsToWorkspace(
-          targetTable: row.targetTable,
-          payloadMap: payloadMap,
-          companyId: effCompanyId,
-          activeUserId: activeUserId,
-        )) {
-          count++;
-        }
-      } catch (_) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  Stream<int> watchPendingCount({String? companyId}) {
-    return db.select(db.syncOutbox).watch().map((rows) {
-      final effCompanyId = companyId ?? 'cmp_default';
+    final normalized = _isValidUuid(effCompanyId) ? workspaceSync : null;
+    await normalized?.prepareStorage();
+    return db.transaction(() async {
+      final rows = await (db.select(db.syncOutbox)).get();
       int count = 0;
       for (final row in rows) {
         try {
@@ -619,8 +600,31 @@ class SyncEngine {
           count++;
         }
       }
+      if (normalized != null) {
+        count += await normalized.pendingCount(effCompanyId);
+      }
       return count;
     });
+  }
+
+  Stream<int> watchPendingCount({String? companyId}) {
+    return Stream<void>.multi((events) {
+      final updates = db
+          .tableUpdates(TableUpdateQuery.onTable(db.syncOutbox))
+          .listen((_) => events.add(null), onError: events.addError);
+      final preferences = workspaceSync == null ? null : db
+          .tableUpdates(TableUpdateQuery.onTable(db.userPreferences))
+          .listen((_) => events.add(null), onError: events.addError);
+      final status = workspaceSync == null
+          ? null
+          : statusStream.listen((_) => events.add(null));
+      events.onCancel = () async {
+        await updates.cancel();
+        await preferences?.cancel();
+        await status?.cancel();
+      };
+      events.add(null);
+    }).asyncMap((_) => getPendingCount(companyId: companyId)).distinct();
   }
 
   Stream<int> watchFailed() {
@@ -4874,8 +4878,35 @@ class SyncEngine {
         'fields': fields,
       });
     }
+    if (!isLedger && !profile.isDeleted) {
+      await normalized.queueDefaultWallet(workspace);
+    }
     return complete;
   }
+
+  Future<void> _retireWorkspaceBootstrapEntries(String workspace) =>
+      db.transaction(() async {
+        final profile = await (db.select(db.profiles)..where((row) =>
+            row.id.equals(workspace) & row.ownerId.equals(db.userId)))
+            .getSingleOrNull();
+        if (profile == null || profile.revision == 0) return;
+        final entries = await (db.select(db.syncOutbox)..where((row) =>
+            row.targetTable.equals('shared_memberships') |
+            (row.targetTable.equals('companies') & row.recordId.equals(workspace))))
+            .get();
+        for (final entry in entries) {
+          final payload = mapToSnakeCase(jsonDecode(entry.payload) as SyncJson);
+          if (entry.mutationType == 'DELETE' ||
+              payload['profile_id'] != workspace ||
+              payload['is_deleted'] == true) {
+            continue;
+          }
+          final redundant = entry.targetTable == 'shared_memberships'
+              ? payload['role'] == 'owner' && payload['account_id'] == db.userId
+              : profile.profileType == 'expense';
+          if (redundant) await _removeConvertedEntry(entry);
+        }
+      });
 
   Future<bool> _queueCategoryCommand(
     WorkspaceSyncEngine normalized,
@@ -4974,6 +5005,7 @@ class SyncEngine {
     if (_isSessionStale(generation)) {
       return SyncResult(status: SyncEngineStatus.idle);
     }
+    await normalized.prepareStorage();
     normalized.selectWorkspace(workspace);
     var allConverted = await _queueWorkspaceCommands(normalized, workspace);
     if (_isSessionStale(generation)) {
@@ -4994,6 +5026,11 @@ class SyncEngine {
         if (!_isSessionStale(generation)) {
           outcome = await normalized.synchronize();
         }
+      }
+      if (outcome == WorkspaceSyncOutcome.current &&
+          !_isSessionStale(generation) &&
+          await normalized.checkpoint(workspace) != null) {
+        await _retireWorkspaceBootstrapEntries(workspace);
       }
       final status = switch (outcome) {
         WorkspaceSyncOutcome.current => allConverted ? SyncEngineStatus.success : SyncEngineStatus.partial,

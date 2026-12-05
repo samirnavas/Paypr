@@ -11,12 +11,14 @@ import 'core/config/supabase_config.dart';
 import 'core/constants/strings.dart';
 import 'core/services/widget_sync_service.dart';
 import 'core/services/widget_entry_service.dart';
+import 'core/services/widget_background_service.dart';
 import 'core/theme/android_theme.dart';
 import 'core/theme/app_color_theme.dart';
 import 'core/theme/ios_theme.dart';
 import 'data/models/company_mode.dart';
 import 'presentation/auth/app_root_gate.dart';
 import 'presentation/expense/quick_add_transaction_sheet.dart';
+import 'presentation/home/widget_onboarding_gate.dart';
 import 'package:home_widget/home_widget.dart';
 import 'presentation/providers/auth_providers.dart';
 import 'presentation/providers/guest_transfer_provider.dart';
@@ -29,11 +31,18 @@ import 'presentation/providers/recurring_providers.dart';
 import 'presentation/providers/sync_providers.dart';
 import 'presentation/providers/theme_provider.dart';
 import 'presentation/providers/widget_sync_provider.dart';
+import 'presentation/providers/widget_background_provider.dart';
 
 @pragma('vm:entry-point')
 Future<void> widgetEntryMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   await WidgetEntryService.start();
+}
+
+@pragma('vm:entry-point')
+Future<void> widgetBackgroundMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await WidgetBackgroundService.start();
 }
 
 void main() async {
@@ -91,11 +100,13 @@ class _PayprAppState extends ConsumerState<PayprApp> {
   String? _widgetEntryRevision;
 
   Future<void> _refreshWidgetEntries() async {
-    if (kIsWeb || !Platform.isAndroid) return;
-    final revision = await HomeWidget.getWidgetData<String>(
-      WidgetEntryService.revisionKey,
-    );
-    if (!mounted || revision == null || revision == _widgetEntryRevision) {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+    final revisions = await Future.wait([
+      HomeWidget.getWidgetData<String>(WidgetEntryService.revisionKey),
+      HomeWidget.getWidgetData<String>(WidgetBackgroundService.revisionKey),
+    ]);
+    final revision = revisions.whereType<String>().join(':');
+    if (!mounted || revision.isEmpty || revision == _widgetEntryRevision) {
       return;
     }
     _widgetEntryRevision = revision;
@@ -106,7 +117,9 @@ class _PayprAppState extends ConsumerState<PayprApp> {
   Future<void> _processRecurringIfDue() async {
     try {
       final company = ref.read(activeCompanyProvider);
-      if (ref.read(guestTransferProvider.notifier).isPendingWorkspace(company.id)) {
+      if (ref
+          .read(guestTransferProvider.notifier)
+          .isPendingWorkspace(company.id)) {
         return;
       }
       if (company.mode == CompanyMode.expenseTracker &&
@@ -122,11 +135,13 @@ class _PayprAppState extends ConsumerState<PayprApp> {
 
   void _startRecurringChecks() {
     _recurringTimer?.cancel();
-    _recurringTimer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => _processRecurringIfDue(),
+    final next = ref.read(nextRecurringRunProvider).asData?.value;
+    if (next == null) return;
+    final delay = next.difference(DateTime.now());
+    _recurringTimer = Timer(
+      delay.isNegative ? Duration.zero : delay,
+      _processRecurringIfDue,
     );
-    _processRecurringIfDue();
   }
 
   void _stopRecurringChecks() {
@@ -247,6 +262,12 @@ class _PayprAppState extends ConsumerState<PayprApp> {
     // Keep native home screen widget synced with active company & business totals
     ref.listen(widgetSyncProvider, (_, _) {});
     ref.listen(widgetEntryContextProvider, (_, _) {});
+    ref.listen(widgetBackgroundPlanProvider, (_, _) {});
+    ref.listen(nextRecurringRunProvider, (_, _) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _startRecurringChecks();
+      }
+    });
     // Keep data synchronized automatically each time the app opens or switches company
     ref.listen(autoSyncProvider, (_, _) {});
 
@@ -261,6 +282,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       final cupertinoTheme = isDark ? IosTheme.darkTheme : IosTheme.lightTheme;
       return CupertinoApp(
         navigatorKey: PayprApp.rootNavigatorKey,
+        navigatorObservers: [widgetOnboardingRouteObserver],
         title: AppStrings.appName,
         debugShowCheckedModeBanner: false,
         theme: cupertinoTheme,
@@ -281,6 +303,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
     final deviceSchemes = ref.watch(effectiveDeviceColorSchemesProvider);
     return MaterialApp(
       navigatorKey: PayprApp.rootNavigatorKey,
+      navigatorObservers: [widgetOnboardingRouteObserver],
       title: AppStrings.appName,
       debugShowCheckedModeBanner: false,
       theme: AndroidTheme.getLight(deviceSchemes?.light),

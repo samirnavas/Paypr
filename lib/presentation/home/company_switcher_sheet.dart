@@ -15,34 +15,8 @@ import '../providers/workspace_appearance.dart';
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
+import '../settings/delete_account_tile.dart';
 import 'edit_profile_sheet.dart';
-
-void _showErrorMessage(BuildContext context, String message) {
-  if (!context.mounted) return;
-  final isIos = AdaptiveThemeHelper.isIos(context);
-  if (isIos) {
-    showCupertinoDialog(
-      context: context,
-      builder: (dialogCtx) => CupertinoAlertDialog(
-        title: const Text('Error'),
-        content: Text(message),
-        actions: [
-          CupertinoDialogAction(
-            child: const Text('OK'),
-            onPressed: () => Navigator.pop(dialogCtx),
-          ),
-        ],
-      ),
-    );
-  } else {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ),
-    );
-  }
-}
 
 class CompanySwitcherSheet extends ConsumerStatefulWidget {
   final ScrollController scrollController;
@@ -120,130 +94,19 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
     showEditProfileSheet(context, company);
   }
 
-  void _confirmDeleteCompany(BuildContext context, Company company) {
-    final companies = ref.read(userCompaniesProvider);
-    final isIos = AdaptiveThemeHelper.isIos(context);
-
-    if (companies.length <= 1) {
-      if (isIos) {
-        showCupertinoDialog(
-          context: context,
-          builder: (ctx) => CupertinoAlertDialog(
-            title: const Text('Cannot Delete Workspace'),
-            content: const Text(
-              'At least one workspace must remain in your account.',
-            ),
-            actions: [
-              CupertinoDialogAction(
-                child: const Text('OK'),
-                onPressed: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        );
-      } else {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Cannot Delete Workspace'),
-            content: const Text(
-              'At least one workspace must remain in your account.',
-            ),
-            actions: [
-              TextButton(
-                child: const Text('OK'),
-                onPressed: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        );
-      }
-      return;
-    }
-
-    if (isIos) {
-      showCupertinoDialog(
-        context: context,
-        builder: (ctx) => CupertinoAlertDialog(
-          title: Text('Delete "${company.name}"?'),
-          content: const Text('This permanently deletes the workspace.'),
-          actions: [
-            CupertinoDialogAction(
-              child: const Text('Cancel'),
-              onPressed: () => Navigator.pop(ctx),
-            ),
-            CupertinoDialogAction(
-              isDestructiveAction: true,
-              child: const Text('Delete'),
-              onPressed: () async {
-                try {
-                  final success = await ref
-                      .read(companyControllerProvider.notifier)
-                      .deleteCompany(company.id);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (!success && context.mounted) {
-                    _showErrorMessage(
-                      context,
-                      'Your account must keep at least one workspace.',
-                    );
-                  }
-                } catch (_) {
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (context.mounted) {
-                    _showErrorMessage(
-                      context,
-                      'Could not delete the workspace. Try again.',
-                    );
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-      );
-    } else {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Delete "${company.name}"?'),
-          content: const Text('This permanently deletes the workspace.'),
-          actions: [
-            TextButton(
-              child: const Text('Cancel'),
-              onPressed: () => Navigator.pop(ctx),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
-              child: const Text('Delete'),
-              onPressed: () async {
-                try {
-                  final success = await ref
-                      .read(companyControllerProvider.notifier)
-                      .deleteCompany(company.id);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (!success && context.mounted) {
-                    _showErrorMessage(
-                      context,
-                      'Your account must keep at least one workspace.',
-                    );
-                  }
-                } catch (_) {
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (context.mounted) {
-                    _showErrorMessage(
-                      context,
-                      'Could not delete the workspace. Try again.',
-                    );
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-      );
+  Future<void> _confirmDeleteCompany(
+    BuildContext context,
+    Company company,
+  ) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final sheet = ModalRoute.of(context);
+    final deleted = await navigator.push(
+      createAdaptivePageRoute<bool>(
+        builder: (_) => DeletionPage(workspace: company),
+      ),
+    );
+    if (deleted == true && sheet?.isActive == true) {
+      sheet!.navigator?.removeRoute(sheet);
     }
   }
 
