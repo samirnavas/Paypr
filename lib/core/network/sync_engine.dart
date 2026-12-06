@@ -1,4 +1,3 @@
-import '../../data/local/ledger_entry_balance.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:drift/drift.dart';
@@ -7,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
+import '../../data/local/ledger_entry_balance.dart';
 import '../../data/local/outbox_helper.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
@@ -14,6 +14,7 @@ import '../../data/models/company_mode.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/transaction_model.dart';
 import '../config/supabase_config.dart';
+import '../services/browser_lock.dart';
 import 'sync_codec.dart';
 import 'workspace_sync_engine.dart';
 
@@ -553,16 +554,18 @@ class SyncEngine {
     final completer = Completer<void>();
     _syncLock = completer;
     try {
-      if (_isDisposed) {
-        if (T == SyncResult) {
-          return SyncResult(
-            status: SyncEngineStatus.idle,
-            tableErrors: {'sync': 'SyncEngine is disposed'},
-          ) as T;
+      return await withBrowserLock('account-sync:${db.userId}', () {
+        if (_isDisposed) {
+          if (T == SyncResult) {
+            return Future.value(SyncResult(
+              status: SyncEngineStatus.idle,
+              tableErrors: {'sync': 'SyncEngine is disposed'},
+            ) as T);
+          }
+          throw StateError('SyncEngine is disposed');
         }
-        throw StateError('SyncEngine is disposed');
-      }
-      return await action();
+        return action();
+      });
     } finally {
       _syncLock = null;
       completer.complete();

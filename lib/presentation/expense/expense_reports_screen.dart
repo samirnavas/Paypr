@@ -1,9 +1,14 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/colors.dart';
 import '../../core/constants/typography.dart';
+import '../../core/services/browser_download.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
@@ -25,6 +30,7 @@ import '../../data/models/voucher_model.dart';
 import '../../data/reporting/expense_report_engine.dart';
 import '../../data/reporting/report_export_service.dart';
 import '../providers/company_providers.dart';
+import '../providers/database_providers.dart';
 import '../providers/expense_providers.dart';
 import '../settings/delete_account_tile.dart' show exportActiveWorkspaceJson;
 import 'wallet_report_screen.dart';
@@ -46,6 +52,42 @@ enum ReportDateFilter {
 class ExpenseReportsScreen extends ConsumerStatefulWidget {
   const ExpenseReportsScreen({super.key});
 
+  static Future<void> showFilteredExportSheet(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final workspace = ref.read(activeCompanyProvider).id;
+    final user = ref.read(activeUserIdProvider);
+    bool isCurrent() =>
+        context.mounted &&
+        ref.read(activeCompanyProvider).id == workspace &&
+        ref.read(activeUserIdProvider) == user;
+    final filters = ref.read(transactionFiltersProvider);
+    final month = ref.read(selectedMonthProvider);
+    final start = filters.startDate ?? DateTime(month.year, month.month);
+    final end = filters.endDate ??
+        DateTime(month.year, month.month + 1)
+            .subtract(const Duration(milliseconds: 1));
+    try {
+      final transactions = await ref.read(transactionsProvider.future);
+      if (!isCurrent() || !context.mounted) return;
+      await showExportSheet(
+        context: context,
+        ref: ref,
+        transactions: transactions,
+        dateRange: (start, end),
+      );
+    } catch (_) {
+      if (isCurrent() && context.mounted) {
+        showAppFeedback(
+          context,
+          'Could not load transactions for export. Try again.',
+          isError: true,
+        );
+      }
+    }
+  }
+
   static Future<void> showExportSheet({
     required BuildContext context,
     required WidgetRef ref,
@@ -53,8 +95,11 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
     (DateTime start, DateTime end)? dateRange,
   }) {
     final workspaceId = ref.read(activeCompanyProvider).id;
+    final user = ref.read(activeUserIdProvider);
     bool canExport() =>
-        context.mounted && ref.read(activeCompanyProvider).id == workspaceId;
+        context.mounted &&
+        ref.read(activeCompanyProvider).id == workspaceId &&
+        ref.read(activeUserIdProvider) == user;
     return showAdaptiveFormSheet<void>(
       context: context,
       title: 'Export Report',
@@ -83,7 +128,9 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
                     : Icons.picture_as_pdf_outlined,
               ),
               title: 'Export as PDF',
-              subtitle: 'Print or share formatted PDF report',
+              subtitle: kIsWeb
+                  ? 'Download formatted PDF report'
+                  : 'Print or share formatted PDF report',
               onTap: () async {
                 Navigator.of(sheetContext).pop();
                 if (!canExport()) return;
@@ -134,6 +181,26 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       final wallets = await repo.getWallets(includeArchived: true);
       final catNames = {for (final c in categories) c.id: c.name};
       final walNames = {for (final w in wallets) w.id: w.name};
+
+      if (kIsWeb) {
+        if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) {
+          return;
+        }
+        final csv = ReportExportService.buildTransactionsCsv(
+          transactions: transactions,
+          company: company,
+          categoryNames: catNames,
+          walletNames: walNames,
+          startDate: startDate,
+          endDate: endDate,
+        );
+        downloadInBrowser(
+          ReportExportService.transactionsCsvFileName(),
+          'text/csv;charset=utf-8',
+          Uint8List.fromList(utf8.encode(csv)),
+        );
+        return;
+      }
 
       final file = await ReportExportService.exportTransactionsCsv(
         transactions: transactions,
@@ -187,6 +254,20 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       final walNames = {for (final w in wallets) w.id: w.name};
 
       if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) {
+        return;
+      }
+      if (kIsWeb) {
+        final bytes = await ReportExportService.generateTransactionsPdf(
+          transactions: transactions,
+          company: company,
+          categoryNames: catNames,
+          walletNames: walNames,
+          startDate: startDate,
+          endDate: endDate,
+        );
+        if (context.mounted && ref.read(activeCompanyProvider).id == company.id) {
+          downloadInBrowser('Paypr-transactions.pdf', 'application/pdf', bytes);
+        }
         return;
       }
       await ReportExportService.printTransactions(

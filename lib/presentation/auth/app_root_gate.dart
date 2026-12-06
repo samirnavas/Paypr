@@ -169,7 +169,7 @@ class AppRootGate extends ConsumerWidget {
         );
       }
       return HomeShell(
-        key: ValueKey('active_profile_${sessionState.activeProfile.id}'),
+        key: ValueKey((sessionState.userId, sessionState.activeProfile.id)),
       );
     }
 

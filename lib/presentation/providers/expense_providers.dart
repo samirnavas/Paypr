@@ -11,7 +11,7 @@ import 'database_providers.dart';
 import 'profile_provider.dart';
 
 export '../../data/local/drift_expense_repository.dart'
-    show ExpenseMonthSummary, TransactionFilters;
+    show ExpenseMonthSummary, ExpenseTransactionSort, TransactionFilters;
 
 /// Starts hidden for each active user and workspace.
 final hideWalletBalancesProvider =
@@ -151,6 +151,16 @@ final transactionsProvider = FutureProvider.autoDispose<List<VoucherModel>>(
 
 const transactionPageSize = 50;
 
+final desktopTransactionPageProvider = FutureProvider.autoDispose
+    .family<List<VoucherModel>, ({int page, ExpenseTransactionSort sort})>(
+      (ref, request) => _loadTransactions(
+        ref,
+        limit: transactionPageSize + 1,
+        offset: request.page * transactionPageSize,
+        sort: request.sort,
+      ),
+    );
+
 final transactionListLimitProvider =
     NotifierProvider.autoDispose<TransactionListLimit, int>(
       TransactionListLimit.new,
@@ -207,6 +217,8 @@ final transactionTotalsProvider = FutureProvider.autoDispose<
 Future<List<VoucherModel>> _loadTransactions(
   Ref ref, {
   int? limit,
+  int offset = 0,
+  ExpenseTransactionSort sort = ExpenseTransactionSort.newest,
 }) async {
   final company = ref.watch(activeCompanyProvider);
   if (company.mode != CompanyMode.expenseTracker) {
@@ -224,6 +236,8 @@ Future<List<VoucherModel>> _loadTransactions(
     textQuery: filters.textQuery,
     type: filters.type,
     limit: limit,
+    offset: offset,
+    sort: sort,
   );
 }
 

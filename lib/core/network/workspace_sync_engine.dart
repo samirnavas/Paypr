@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
 import '../../data/local/workspace_erasure.dart';
+import '../services/browser_lock.dart';
 
 typedef WorkspaceSyncSession = ({String userId, String generation});
 typedef SyncJson = Map<String, dynamic>;
@@ -517,7 +518,10 @@ final class WorkspaceSyncEngine {
       }
     }
 
-    final run = _synchronize(workspace, session.userId, ensureScope);
+    final run = withBrowserLock(
+      'workspace-sync:${session.userId}:$workspace',
+      () => _synchronize(workspace, session.userId, ensureScope),
+    );
     _running = run;
     try {
       return await run;

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../theme/adaptive_theme.dart';
 import 'draggable_modal_sheet.dart';
@@ -42,6 +43,28 @@ Future<T?> showAdaptiveFormSheet<T>({
   bool useRootNavigator = false,
 }) {
   final isIos = AdaptiveThemeHelper.isIos(context);
+  if (kIsWeb && MediaQuery.sizeOf(context).width >= 900) {
+    return showDialog<T>(
+      context: context,
+      useRootNavigator: useRootNavigator,
+      barrierDismissible: isDismissible,
+      builder: (dialogContext) => Dialog(
+        constraints: const BoxConstraints(maxWidth: 560),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 560,
+          child: _AdaptiveFormSheetWrapper(
+            isIos: false,
+            showHandle: false,
+            title: title,
+            doneLabel: doneLabel,
+            onDone: onDone,
+            child: builder(dialogContext),
+          ),
+        ),
+      ),
+    );
+  }
 
   return showModalBottomSheet<T>(
     context: context,
@@ -130,6 +153,7 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
                         )
                       else
                         IconButton(
+                          tooltip: 'Close',
                           icon: const Icon(Icons.close_rounded, size: 20),
                           onPressed: () => Navigator.of(context).pop(),
                         ),

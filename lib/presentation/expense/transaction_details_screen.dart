@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -498,6 +499,9 @@ class _InvoiceImage extends ConsumerWidget {
             ? child
             : const Center(child: CircularProgressIndicator()),
       );
+    }
+    if (kIsWeb) {
+      return unavailable(context, StateError('Receipt is local to another device'), null);
     }
     return Image.file(
       uri?.scheme == 'file' ? File.fromUri(uri!) : File(source),

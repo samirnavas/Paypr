@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +86,23 @@ class QuickAddTransactionSheet extends ConsumerStatefulWidget {
     _isSheetOpen = true;
     HapticFeedback.lightImpact();
     try {
+      if (kIsWeb && MediaQuery.sizeOf(context).width >= 900) {
+        return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => Dialog(
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: 600,
+              height: MediaQuery.sizeOf(dialogContext).height * .85,
+              child: QuickAddTransactionSheet(
+                initialVoucher: initialVoucher,
+                initialType: initialType,
+              ),
+            ),
+          ),
+        );
+      }
       return await showModalBottomSheet<bool>(
         context: context,
         showDragHandle: false,

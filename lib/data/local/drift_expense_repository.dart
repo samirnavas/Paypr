@@ -21,6 +21,8 @@ import '../models/voucher_model.dart';
 import '../security/access_control_service.dart';
 
 /// Month summary data structure for expense tracker mode.
+enum ExpenseTransactionSort { newest, oldest, highestAmount, lowestAmount }
+
 class ExpenseMonthSummary {
   final DateTime month;
   final int totalIncomeInCents;
@@ -903,6 +905,8 @@ class DriftExpenseRepository {
     VoucherType? type,
     bool includeVoided = false,
     int? limit,
+    int offset = 0,
+    ExpenseTransactionSort sort = ExpenseTransactionSort.newest,
   }) async {
     await _ensureExpenseTrackerMode();
     AccessControlService.verifyPermission(_currentRole, UserAction.viewExpenses);
@@ -917,13 +921,20 @@ class DriftExpenseRepository {
         includeVoided: includeVoided,
       ))
       ..orderBy([
-        (t) => OrderingTerm.desc(t.transactionDate),
+        if (sort == ExpenseTransactionSort.highestAmount)
+          (t) => OrderingTerm.desc(t.amountInCents),
+        if (sort == ExpenseTransactionSort.lowestAmount)
+          (t) => OrderingTerm.asc(t.amountInCents),
+        if (sort == ExpenseTransactionSort.oldest)
+          (t) => OrderingTerm.asc(t.transactionDate)
+        else
+          (t) => OrderingTerm.desc(t.transactionDate),
         (t) => OrderingTerm.desc(t.createdAt),
         (t) => OrderingTerm.desc(t.id),
       ]);
 
     final textFilter = textQuery?.trim().toLowerCase() ?? '';
-    if (limit != null && textFilter.isEmpty) query.limit(limit);
+    if (limit != null && textFilter.isEmpty) query.limit(limit, offset: offset);
     final trace = TimelineTask()..start('Paypr transaction query');
     try {
       Iterable<ExpenseTransactionTableData> rows = await query.get();
@@ -934,6 +945,7 @@ class DriftExpenseRepository {
           final reference = (row.referenceNumber ?? row.id).toLowerCase();
           return narration.contains(textFilter) || reference.contains(textFilter);
         });
+        rows = rows.skip(offset);
         if (limit != null) rows = rows.take(limit);
       }
 

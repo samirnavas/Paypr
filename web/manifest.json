@@ -1,12 +1,13 @@
 {
     "name": "Paypr",
     "short_name": "Paypr",
-    "start_url": ".",
+    "id": "/",
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
+    "background_color": "#F7F9F8",
+    "theme_color": "#006B60",
     "description": "Paypr is an offline-first expense tracker and accounting app.",
-    "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
         {

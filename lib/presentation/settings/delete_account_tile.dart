@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -10,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_links.dart';
+import '../../core/services/browser_download.dart';
 import '../../core/services/expense_receipt_store.dart' show eraseCloudData;
 import '../../core/services/workspace_json_export.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -31,13 +33,18 @@ import '../providers/workspace_appearance.dart';
 
 final workspaceExportDownloadProvider =
     Provider<Future<Uri?> Function(String fileName, Uint8List bytes)>(
-      (ref) =>
-          (fileName, bytes) => FilePicker.saveFile(
-            fileName: fileName,
-            bytes: bytes,
-            mimeType: 'application/json',
-            dialogTitle: 'Save Paypr workspace data',
-          ),
+      (ref) => (fileName, bytes) async {
+        if (kIsWeb) {
+          downloadInBrowser(fileName, 'application/json', bytes);
+          return Uri(path: fileName);
+        }
+        return FilePicker.saveFile(
+          fileName: fileName,
+          bytes: bytes,
+          mimeType: 'application/json',
+          dialogTitle: 'Save Paypr workspace data',
+        );
+      },
     );
 
 /// Exports the active workspace as a JSON backup using [workspaceExportDownloadProvider].

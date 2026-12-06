@@ -247,6 +247,22 @@ class _PayprAppState extends ConsumerState<PayprApp> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) {
+      ref.listen(
+        authControllerProvider.select((state) => state.userId),
+        (previous, next) {
+          if (previous == null || previous == next) return;
+          // Discard browser routes that still hold the old account's data.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              PayprApp.rootNavigatorKey.currentState?.popUntil(
+                (route) => route.isFirst,
+              );
+            }
+          });
+        },
+      );
+    }
     // Profiles load after the first frame; check again when the active workspace
     // becomes ready or the user switches companies.
     ref.listen(activeCompanyProvider, (previous, next) {
@@ -260,9 +276,11 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       }
     });
     // Keep native home screen widget synced with active company & business totals
-    ref.listen(widgetSyncProvider, (_, _) {});
-    ref.listen(widgetEntryContextProvider, (_, _) {});
-    ref.listen(widgetBackgroundPlanProvider, (_, _) {});
+    if (!kIsWeb) {
+      ref.listen(widgetSyncProvider, (_, _) {});
+      ref.listen(widgetEntryContextProvider, (_, _) {});
+      ref.listen(widgetBackgroundPlanProvider, (_, _) {});
+    }
     ref.listen(nextRecurringRunProvider, (_, _) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _startRecurringChecks();

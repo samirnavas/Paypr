@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -125,7 +126,7 @@ Future<void> showEntryAttachmentPicker({
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
-              ListTile(
+              if (!kIsWeb) ListTile(
                 leading: Icon(
                   Icons.camera_alt_rounded,
                   color: Theme.of(context).colorScheme.primary,
@@ -145,7 +146,7 @@ Future<void> showEntryAttachmentPicker({
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 title: const Text(
-                  'Choose from Gallery',
+                  kIsWeb ? 'Choose image file' : 'Choose from Gallery',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 onTap: () {

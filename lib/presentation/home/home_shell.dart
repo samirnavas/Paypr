@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +8,7 @@ import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/profile_session_state.dart';
+import '../web/desktop_workspace.dart';
 import 'dashboard_screen.dart';
 
 /// Root shell that dynamically swaps between [DashboardScreen] (for [CompanyMode.ledger])
@@ -57,7 +59,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     switch (mode) {
       case CompanyMode.expenseTracker:
-        return ExpenseHomeScreen(key: screenKey);
+        if (!kIsWeb) return ExpenseHomeScreen(key: screenKey);
+        return LayoutBuilder(
+          key: screenKey,
+          builder: (context, constraints) =>
+              constraints.maxWidth >= 900
+              ? const DesktopWorkspace()
+              : const ExpenseHomeScreen(),
+        );
       case CompanyMode.ledger:
         return DashboardScreen(key: screenKey);
     }

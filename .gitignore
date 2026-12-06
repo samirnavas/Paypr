@@ -47,7 +47,11 @@ app.*.map.json
 /android/app/release
 
 # Security & Temp Rollout Artifacts
-tool/
+/tool/*
+!/tool/build_paypr_web.mjs
+!/tool/paypr-service-worker.js
+!/tool/web_test/
+/.vercel/
 timestamp_repairs_*.csv
 supabase/.temp/
 docs/architecture/cloud_backup_pre_rollout.json

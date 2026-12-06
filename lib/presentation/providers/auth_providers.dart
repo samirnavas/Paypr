@@ -6,10 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/services/browser_lock.dart';
+import '../../core/services/widget_background_service.dart';
+import '../../core/services/widget_entry_service.dart';
 import '../../data/repositories/supabase_auth_repository.dart';
 import '../../domain/repositories/i_auth_repository.dart';
-import '../../core/services/widget_entry_service.dart';
-import '../../core/services/widget_background_service.dart';
 import 'database_providers.dart';
 
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) {
@@ -28,7 +29,22 @@ class GuestSessionController extends Notifier<GuestSession?> {
 
   @override
   GuestSession? build() {
-    final saved = ref.watch(sharedPreferencesProvider)?.getStringList(_key);
+    final prefs = ref.watch(sharedPreferencesProvider);
+    if (kIsWeb && prefs != null) {
+      ref.onDispose(watchBrowserPreference(_key, () async {
+        try {
+          await prefs.reload();
+          if (ref.mounted) state = _read(prefs);
+        } on Exception catch (error) {
+          debugPrint('Guest preferences unavailable: ${error.runtimeType}');
+        }
+      }));
+    }
+    return _read(prefs);
+  }
+
+  GuestSession? _read(SharedPreferences? prefs) {
+    final saved = prefs?.getStringList(_key);
     if (saved == null ||
         saved.isEmpty ||
         !SupabaseAuthRepository.isValidUuid(saved.first)) {
@@ -38,7 +54,19 @@ class GuestSessionController extends Notifier<GuestSession?> {
     return (id: saved.first, accountId: accountId);
   }
 
-  Future<void> start() async {
+  Future<void> _mutate(Future<void> Function() action) =>
+      withBrowserLock('guest-session', () async {
+        if (!ref.mounted) return;
+        if (kIsWeb) {
+          final prefs = ref.read(sharedPreferencesProvider);
+          await prefs?.reload();
+          if (!ref.mounted) return;
+          state = _read(prefs);
+        }
+        await action();
+      });
+
+  Future<void> start() => _mutate(() async {
     if (state?.accountId != null) {
       throw StateError(
         'Sign in to the account you used to transfer your guest data.',
@@ -46,9 +74,9 @@ class GuestSessionController extends Notifier<GuestSession?> {
     }
     if (state != null) return;
     await _save((id: const Uuid().v4(), accountId: null));
-  }
+  });
 
-  Future<void> bind(String guestId, String accountId) async {
+  Future<void> bind(String guestId, String accountId) => _mutate(() async {
     final guest = state;
     if (guest?.id != guestId ||
         (guest!.accountId != null && guest.accountId != accountId)) {
@@ -56,16 +84,16 @@ class GuestSessionController extends Notifier<GuestSession?> {
     }
     if (guest.accountId == accountId) return;
     await _save((id: guest.id, accountId: accountId));
-  }
+  });
 
-  Future<void> finish(String guestId, String accountId) async {
+  Future<void> finish(String guestId, String accountId) => _mutate(() async {
     if (state != (id: guestId, accountId: accountId)) return;
     final prefs = ref.read(sharedPreferencesProvider);
     if (prefs == null || !await prefs.remove(_key)) {
       throw StateError('Could not save the completed transfer.');
     }
     if (ref.mounted) state = null;
-  }
+  });
 
   Future<void> _save(GuestSession guest) async {
     final prefs = ref.read(sharedPreferencesProvider);

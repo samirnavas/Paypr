@@ -21,7 +21,6 @@ import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
-import '../../core/widgets/app_feedback.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
 import '../../core/widgets/spring_morphing_fab.dart';
 import '../../data/models/account_model.dart';
@@ -74,34 +73,7 @@ class _ExpenseHomeScreenState extends ConsumerState<ExpenseHomeScreen> {
 
   Future<void> _openReportExport() async {
     HapticFeedback.lightImpact();
-    final workspaceId = ref.read(activeCompanyProvider).id;
-    final filters = ref.read(transactionFiltersProvider);
-    final month = ref.read(selectedMonthProvider);
-    final start = filters.startDate ?? DateTime(month.year, month.month);
-    final end =
-        filters.endDate ??
-        DateTime(
-          month.year,
-          month.month + 1,
-        ).subtract(const Duration(milliseconds: 1));
-    try {
-      final transactions = await ref.read(transactionsProvider.future);
-      if (!mounted || workspaceId != ref.read(activeCompanyProvider).id) return;
-      await ExpenseReportsScreen.showExportSheet(
-        context: context,
-        ref: ref,
-        transactions: transactions,
-        dateRange: (start, end),
-      );
-    } catch (_) {
-      if (mounted && workspaceId == ref.read(activeCompanyProvider).id) {
-        showAppFeedback(
-          context,
-          'Could not load transactions for export. Try again.',
-          isError: true,
-        );
-      }
-    }
+    await ExpenseReportsScreen.showFilteredExportSheet(context, ref);
   }
 
   @override

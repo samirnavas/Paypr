@@ -1,0 +1,90 @@
+name: Paypr web
+
+on:
+  pull_request:
+  push:
+    branches: [main, feature/web-desktop]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        type: choice
+        default: validate
+        options: [validate, preview, production]
+        description: Deployment target
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: >-
+          flutter test --no-pub
+          test/web_desktop_transactions_test.dart
+          test/auth/email_password_auth_test.dart
+          test/database_migration_test.dart
+          test/budgets_and_recurring_test.dart
+          test/sync/profile_sync_regression_test.dart
+          test/sync/sync_engine_hardening_test.dart
+      - run: node tool/build_paypr_web.mjs --guest-smoke
+      - run: npm ci
+        working-directory: tool/web_test
+      - run: npx playwright install --with-deps chrome firefox webkit msedge
+        working-directory: tool/web_test
+      - run: npx playwright test
+        working-directory: tool/web_test
+
+  deploy:
+    needs: validate
+    if: >-
+      (github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/web-desktop' &&
+      vars.PAYPR_ENABLE_WEB_PREVIEW == 'true') ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.deploy == 'preview' ||
+      (inputs.deploy == 'production' && github.ref == 'refs/heads/main')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: ${{ inputs.deploy || 'preview' }}
+    concurrency:
+      group: paypr-web-${{ inputs.deploy || 'preview' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+      - name: Build and deploy through Vercel
+        env:
+          DEPLOY_TARGET: ${{ inputs.deploy || 'preview' }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          : "${VERCEL_TOKEN:?Set the environment's VERCEL_TOKEN secret}"
+          : "${VERCEL_ORG_ID:?Set the environment's VERCEL_ORG_ID variable}"
+          : "${VERCEL_PROJECT_ID:?Set the environment's VERCEL_PROJECT_ID variable}"
+          vercel=(npx --yes vercel@50.38.2)
+          flags=()
+          branch=()
+          if [[ "$DEPLOY_TARGET" == production ]]; then
+            flags+=(--prod)
+          else
+            branch+=(--git-branch="$GITHUB_REF_NAME")
+          fi
+          "${vercel[@]}" pull --yes --environment="$DEPLOY_TARGET" "${branch[@]}" --token="$VERCEL_TOKEN"
+          "${vercel[@]}" build "${flags[@]}" --token="$VERCEL_TOKEN"
+          "${vercel[@]}" deploy --prebuilt "${flags[@]}" --token="$VERCEL_TOKEN"

@@ -58,6 +58,7 @@ class SupabaseAuthRepository implements IAuthRepository {
   }
 
   void _loadFromPrefsSync() {
+    if (kIsWeb) return;
     if (_prefs != null) {
       final uid = _prefs.getString(_keyUserId);
       final token = _prefs.getString(_keySessionToken);
@@ -100,16 +101,21 @@ class SupabaseAuthRepository implements IAuthRepository {
   Future<void> _init() async {
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
-      final uid = prefs.getString(_keyUserId);
-      final token = prefs.getString(_keySessionToken);
-      if (isValidUuid(uid) && isValidJwt(token)) {
-        _cachedUserId ??= uid;
-        _cachedSessionToken ??= token;
-        _cachedPhoneNumber ??= prefs.getString(_keyPhoneNumber);
-        _cachedEmail ??= prefs.getString(_keyEmail);
-        _cachedUserName ??= prefs.getString(_keyUserName);
-      } else if (uid != null || token != null) {
+      if (kIsWeb) {
+        // Supabase owns persistent sessions on web, including tab broadcasts.
         await _clearAuthData();
+      } else {
+        final uid = prefs.getString(_keyUserId);
+        final token = prefs.getString(_keySessionToken);
+        if (isValidUuid(uid) && isValidJwt(token)) {
+          _cachedUserId ??= uid;
+          _cachedSessionToken ??= token;
+          _cachedPhoneNumber ??= prefs.getString(_keyPhoneNumber);
+          _cachedEmail ??= prefs.getString(_keyEmail);
+          _cachedUserName ??= prefs.getString(_keyUserName);
+        } else if (uid != null || token != null) {
+          await _clearAuthData();
+        }
       }
     } catch (e) {
       if (kDebugMode) {
@@ -203,6 +209,7 @@ class SupabaseAuthRepository implements IAuthRepository {
     String? email,
     String? userName,
   ]) async {
+    if (kIsWeb) return;
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
       if (userId != null) await prefs.setString(_keyUserId, userId);
@@ -652,7 +659,9 @@ class SupabaseAuthRepository implements IAuthRepository {
 
       return await client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? null : SupabaseConfig.authCallbackUrl,
+        redirectTo: kIsWeb
+            ? Uri.base.resolve('/auth/callback').toString()
+            : SupabaseConfig.authCallbackUrl,
         authScreenLaunchMode: kIsWeb
             ? LaunchMode.platformDefault
             : LaunchMode.externalApplication,

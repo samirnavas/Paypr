@@ -17,7 +17,8 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#006B60">
   <meta name="description" content="Paypr is an offline-first expense tracker and accounting app.">
 
   <!-- iOS meta tags & icons -->
@@ -31,7 +32,7 @@
 
   <title>Paypr</title>
   <link rel="manifest" href="manifest.json">
-  <script src="sql-wasm.js"></script>
+  <link rel="stylesheet" href="paypr-shell.css">
 </head>
 <body>
   <!--
@@ -42,6 +43,11 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <p id="paypr-launch-status" role="status">Opening Paypr…</p>
+  <div id="paypr-update" role="status" hidden>
+    A Paypr update is ready. Close all Paypr tabs to apply it.
+  </div>
+  <script src="paypr-shell.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -232,6 +232,40 @@ class ReportExportService {
     DateTime? endDate,
     Directory? outputDirectory,
   }) async {
+    final csv = buildTransactionsCsv(
+      transactions: transactions,
+      company: company,
+      categoryNames: categoryNames,
+      walletNames: walletNames,
+      startDate: startDate,
+      endDate: endDate,
+    );
+    Directory tempDir;
+    if (outputDirectory != null) {
+      tempDir = outputDirectory;
+    } else {
+      try {
+        tempDir = await getTemporaryDirectory();
+      } catch (_) {
+        tempDir = Directory.systemTemp;
+      }
+    }
+    final file = File('${tempDir.path}/${transactionsCsvFileName()}');
+    await file.writeAsString(csv);
+    return file;
+  }
+
+  static String transactionsCsvFileName() =>
+      'Transactions_${DateTime.now().millisecondsSinceEpoch}.csv';
+
+  static String buildTransactionsCsv({
+    required List<VoucherModel> transactions,
+    required Company company,
+    Map<String, String> categoryNames = const {},
+    Map<String, String> walletNames = const {},
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
     final buffer = StringBuffer();
     // UTF-8 BOM
     buffer.write('\uFEFF');
@@ -278,20 +312,7 @@ class ReportExportService {
     buffer.writeln('"Total Expense","${(totalExpense / 100.0).toStringAsFixed(2)}"');
     buffer.writeln('"Net Savings","${((totalIncome - totalExpense) / 100.0).toStringAsFixed(2)}"');
 
-    Directory tempDir;
-    if (outputDirectory != null) {
-      tempDir = outputDirectory;
-    } else {
-      try {
-        tempDir = await getTemporaryDirectory();
-      } catch (_) {
-        tempDir = Directory.systemTemp;
-      }
-    }
-    final fileName = 'Transactions_${DateTime.now().millisecondsSinceEpoch}.csv';
-    final file = File('${tempDir.path}/$fileName');
-    await file.writeAsString(buffer.toString());
-    return file;
+    return buffer.toString();
   }
 
   /// Generates a formatted multi-page PDF document representing transactions.

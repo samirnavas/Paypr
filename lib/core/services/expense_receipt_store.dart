@@ -14,7 +14,24 @@ final _erasedReceiptScopes = <String>{};
 
 Future<String> persistExpenseReceipt(XFile photo) async {
   if (kIsWeb) {
-    return 'data:image/jpeg;base64,${base64Encode(await photo.readAsBytes())}';
+    const permittedTypes = {'image/jpeg', 'image/png', 'image/webp'};
+    final mimeType =
+        photo.mimeType ??
+        switch (photo.name.split('.').last.toLowerCase()) {
+          'png' => 'image/png',
+          'webp' => 'image/webp',
+          _ => 'image/jpeg',
+        };
+    if (!permittedTypes.contains(mimeType)) {
+      throw const FormatException('Choose a JPEG, PNG or WebP image.');
+    }
+    if (await photo.length() > 5 * 1024 * 1024) {
+      throw const FormatException('Choose an image under 5 MB.');
+    }
+    return Uri.dataFromBytes(
+      await photo.readAsBytes(),
+      mimeType: mimeType,
+    ).toString();
   }
   final folder = await _receiptDirectory();
   final path = '${folder.path}/${const Uuid().v4()}.jpg';
@@ -29,9 +46,11 @@ Future<Uint8List> readLocalExpenseReceipt(String source) {
     if (data == null) throw const FormatException('Invalid inline receipt.');
     return Future.value(data.contentAsBytes());
   }
-  if (uri?.scheme == 'file') return File.fromUri(uri!).readAsBytes();
-  if (!kIsWeb && (uri?.scheme.isEmpty != false || File(source).isAbsolute)) {
-    return File(source).readAsBytes();
+  if (!kIsWeb) {
+    if (uri?.scheme == 'file') return File.fromUri(uri!).readAsBytes();
+    if (uri?.scheme.isEmpty != false || File(source).isAbsolute) {
+      return File(source).readAsBytes();
+    }
   }
   throw StateError('The original receipt is unavailable on this device.');
 }
@@ -46,6 +65,10 @@ Future<void> uploadExpenseReceipt(
     throw StateError('Receipt upload account changed.');
   }
   final bytes = await readLocalExpenseReceipt(localSource);
+  final source = Uri.tryParse(localSource);
+  final mimeType = source?.scheme == 'data'
+      ? source?.data?.mimeType ?? 'image/jpeg'
+      : 'image/jpeg';
   if (client.auth.currentUser?.id != account) {
     throw StateError('Receipt upload account changed.');
   }
@@ -55,7 +78,7 @@ Future<void> uploadExpenseReceipt(
         .uploadBinary(
           key,
           bytes,
-          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+          fileOptions: FileOptions(contentType: mimeType),
         )
         .timeout(const Duration(seconds: 20));
   } on StorageException catch (error) {
