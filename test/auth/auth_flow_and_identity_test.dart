@@ -49,7 +49,9 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [authRepositoryProvider.overrideWithValue(mockAuth)],
-            child: const MaterialApp(home: PhoneInputScreen()),
+            child: const MaterialApp(
+              home: PhoneInputScreen(initialMode: AuthMode.signUp),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -158,7 +160,9 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [authRepositoryProvider.overrideWithValue(mockAuth)],
-            child: const MaterialApp(home: PhoneInputScreen()),
+            child: const MaterialApp(
+              home: PhoneInputScreen(initialMode: AuthMode.signUp),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -253,11 +257,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Initially in Sign Up mode
+        // Initially in Sign In mode
+        expect(find.widgetWithText(AdaptiveButton, 'Sign In'), findsOneWidget);
+        expect(find.byKey(const Key('signup_name_field')), findsNothing);
+
+        // Switch to Sign Up tab via segmented control
+        await tester.tap(find.text('Sign Up').first);
+        await tester.pumpAndSettle();
+
+        // In Sign Up mode: Full Name field and Create Account button present
         expect(find.text('Create Account'), findsOneWidget);
         expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
 
-        // Switch to Login tab via segmented control
+        // Switch back to Login tab via segmented control
         await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
         await tester.pumpAndSettle();
 
@@ -277,7 +289,10 @@ void main() {
         );
         expect(forgotPassword, findsOneWidget);
         expect(find.byIcon(Icons.login_rounded), findsOneWidget);
-        expect(find.text('Continue as guest for offline access'), findsNothing);
+        expect(
+          find.text('Continue as guest for offline access'),
+          findsOneWidget,
+        );
         final password = find.byKey(const Key('auth_password_field'));
         expect(
           tester.getTopRight(forgotPassword).dx,

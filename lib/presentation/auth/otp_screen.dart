@@ -150,19 +150,13 @@ class _OtpScreenState extends State<OtpScreen> {
           Text(_destination, style: Theme.of(context).textTheme.titleMedium),
           AutofillGroup(
             onDisposeAction: AutofillContextAction.cancel,
-            child: AuthTextField(
+            child: _OtpCodeField(
               key: const Key('verification_code_field'),
-              label: 'Verification code',
               controller: _code,
               focusNode: _focus,
               enabled: !_busy,
               autofocus: true,
-              keyboardType: TextInputType.number,
-              autofillHints: const [AutofillHints.oneTimeCode],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
+              hasError: _error != null,
               onSubmitted: () => _run(resend: false),
             ),
           ),
@@ -191,6 +185,152 @@ class _OtpScreenState extends State<OtpScreen> {
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
             child: Text(widget.editLabel),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OtpCodeField extends StatelessWidget {
+  const _OtpCodeField({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    this.enabled = true,
+    this.autofocus = false,
+    this.hasError = false,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final bool autofocus;
+  final bool hasError;
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final isIos = AdaptiveThemeHelper.isIos(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final primary = isIos ? CupertinoTheme.of(context).primaryColor : colors.primary;
+    final formatters = <TextInputFormatter>[
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(6),
+    ];
+
+    final hiddenStyle = const TextStyle(
+      color: Colors.transparent,
+      fontSize: 1,
+    );
+
+    final inputWidget = isIos
+        ? CupertinoTextField(
+            controller: controller,
+            focusNode: focusNode,
+            enabled: enabled,
+            autofocus: autofocus,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: formatters,
+            style: hiddenStyle,
+            cursorColor: Colors.transparent,
+            showCursor: false,
+            enableInteractiveSelection: false,
+            decoration: const BoxDecoration(color: Colors.transparent),
+            onSubmitted: (_) => onSubmitted?.call(),
+          )
+        : TextField(
+            controller: controller,
+            focusNode: focusNode,
+            enabled: enabled,
+            autofocus: autofocus,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: formatters,
+            style: hiddenStyle,
+            cursorColor: Colors.transparent,
+            showCursor: false,
+            enableInteractiveSelection: false,
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+              fillColor: Colors.transparent,
+              filled: false,
+            ),
+            onSubmitted: (_) => onSubmitted?.call(),
+          );
+
+    return Semantics(
+      label: 'Verification code',
+      textField: true,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          IgnorePointer(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([controller, focusNode]),
+              builder: (context, _) {
+                final text = controller.text;
+                final focused = focusNode.hasFocus;
+                final activeIndex = text.length.clamp(0, 5);
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 8,
+                  children: List.generate(6, (index) {
+                    final digit = index < text.length ? text[index] : '';
+                    final isActive = focused && index == activeIndex;
+                    final isFilled = digit.isNotEmpty;
+                    final borderColor = hasError
+                        ? colors.error
+                        : isActive
+                        ? primary
+                        : isFilled
+                        ? primary.withValues(alpha: 0.5)
+                        : colors.outlineVariant;
+                    final fillColor = isActive
+                        ? primary.withValues(alpha: 0.08)
+                        : isFilled
+                        ? colors.surfaceContainerHighest.withValues(alpha: 0.5)
+                        : colors.surfaceContainerLow;
+                    return Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: AnimatedContainer(
+                          duration: AppMotion.fast,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: fillColor,
+                            borderRadius: BorderRadius.circular(isIos ? 10 : 12),
+                            border: Border.all(
+                              color: borderColor,
+                              width: isActive ? 2 : 1.2,
+                            ),
+                          ),
+                          child: Text(
+                            digit,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+          ),
+          Positioned.fill(child: inputWidget),
         ],
       ),
     );

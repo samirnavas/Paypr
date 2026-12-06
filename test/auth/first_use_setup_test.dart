@@ -385,11 +385,12 @@ void main() {
             tester
                 .widget<PhoneInputScreen>(find.byType(PhoneInputScreen))
                 .initialMode,
-            AuthMode.signUp,
+            AuthMode.login,
           );
-          await tap(tester, 'Sign In');
           expect(find.byKey(const Key('signup_name_field')), findsNothing);
           expect(find.byKey(const Key('auth_email_field')), findsOneWidget);
+          await tap(tester, 'Sign Up');
+          expect(find.byKey(const Key('signup_name_field')), findsOneWidget);
           await tester.pageBack();
           await tester.pumpAndSettle();
           expect(find.text('Make sense of your money.'), findsOneWidget);

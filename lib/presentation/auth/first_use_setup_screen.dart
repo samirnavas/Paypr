@@ -97,7 +97,7 @@ class PayprWelcomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     void startAuthentication() => Navigator.of(context).push(
       createAdaptivePageRoute<void>(
-        builder: (_) => const PhoneInputScreen(initialMode: AuthMode.signUp),
+        builder: (_) => const PhoneInputScreen(initialMode: AuthMode.login),
       ),
     );
     final theme = Theme.of(context);

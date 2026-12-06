@@ -28,7 +28,7 @@ enum AuthMode { signUp, login }
 class PhoneInputScreen extends ConsumerStatefulWidget {
   const PhoneInputScreen({
     super.key,
-    this.initialMode = AuthMode.signUp,
+    this.initialMode = AuthMode.login,
     this.convertingGuest = false,
   });
 
@@ -373,8 +373,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                           padding: const EdgeInsets.only(top: 20),
                           child: Column(
                             children: [
-                              if (!widget.convertingGuest &&
-                                  _authMode == AuthMode.signUp)
+                              if (!widget.convertingGuest)
                                 TextButton(
                                   onPressed: busy ? null : _continueAsGuest,
                                   child: const Text(
