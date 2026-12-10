@@ -7,6 +7,7 @@ import '../local/audit_service.dart';
 import '../local/database.dart';
 import '../local/outbox_helper.dart';
 import '../models/account_model.dart';
+import '../models/accounting_period_model.dart';
 import '../models/audit_log_model.dart';
 import '../models/company_model.dart';
 import '../models/journal_model.dart';
@@ -19,6 +20,44 @@ class VoucherPostingEngine {
   final AuditService _auditService;
 
   VoucherPostingEngine(this._db, this._auditService);
+
+  Future<void> _assertPeriodOpen(String companyId, DateTime date) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    final company = await (_db.select(_db.companies)
+          ..where((t) => t.id.equals(companyId)))
+        .getSingleOrNull();
+    if (company?.booksLockedBefore != null) {
+      final lock = DateTime(
+        company!.booksLockedBefore!.year,
+        company.booksLockedBefore!.month,
+        company.booksLockedBefore!.day,
+      );
+      if (!normalized.isAfter(lock)) {
+        throw ClosedPeriodException(
+          'Books are locked on or before ${lock.toIso8601String().split('T').first}.',
+          transactionDate: date,
+        );
+      }
+    }
+
+    final periods = await (_db.select(_db.accountingPeriods)
+          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
+        .get();
+    for (final row in periods) {
+      final start = DateTime(row.startDate.year, row.startDate.month, row.startDate.day);
+      final end = DateTime(row.endDate.year, row.endDate.month, row.endDate.day);
+      if (!normalized.isBefore(start) && !normalized.isAfter(end)) {
+        final status = AccountingPeriodStatus.fromName(row.status);
+        if (status.blocksPosting) {
+          throw ClosedPeriodException(
+            'Accounting period "${row.name}" is ${status.name} and cannot be modified.',
+            transactionDate: date,
+            periodName: row.name,
+          );
+        }
+      }
+    }
+  }
 
   /// Seeds the initial Chart of Accounts for [company].
   /// Branches on [company.mode] to seed either standard double-entry ledger accounts
@@ -391,6 +430,8 @@ class VoucherPostingEngine {
   }) async {
     return await _db.transaction(() async {
       final now = DateTime.now();
+      await _assertPeriodOpen(voucher.companyId, voucher.date);
+
       final existing = await (_db.select(_db.vouchers)
             ..where((row) => row.id.equals(voucher.id)))
           .getSingleOrNull();
@@ -413,10 +454,7 @@ class VoucherPostingEngine {
           );
           Map<String, dynamic> comparable(VoucherModel model) => model.toMap()
             ..removeWhere((key, _) => const {
-              'createdAt', 'updatedAt', 'cgstInCents', 'sgstInCents',
-              'igstInCents', 'placeOfSupplyStateCode', 'irn', 'signedQrCode',
-              'eWayBillNumber', 'shipToAddress', 'shipToGstin',
-              'isBillToShipToDifferent',
+              'createdAt', 'updatedAt',
             }.contains(key))
             ..['date'] = model.date.millisecondsSinceEpoch ~/ 1000
             ..['dueDate'] = model.dueDate == null
@@ -429,6 +467,21 @@ class VoucherPostingEngine {
           }
           return previous;
         }
+      }
+
+      // Prevent duplicate voucher numbers for the same company and voucher type
+      final duplicateNumber = await (_db.select(_db.vouchers)
+            ..where((row) =>
+                row.companyId.equals(voucher.companyId) &
+                row.type.equals(voucher.type.name) &
+                row.voucherNumber.equals(voucher.voucherNumber) &
+                row.isDeleted.equals(false) &
+                row.id.equals(voucher.id).not()))
+          .getSingleOrNull();
+      if (duplicateNumber != null) {
+        throw VoucherValidationException(
+          'Duplicate voucher number "${voucher.voucherNumber}" for ${voucher.type.name}.',
+        );
       }
 
       // Ensure accounts exist for this company
@@ -463,6 +516,8 @@ class VoucherPostingEngine {
               categoryAccountId: Value(voucher.categoryAccountId),
               walletAccountId: Value(voucher.walletAccountId),
               toWalletAccountId: Value(voucher.toWalletAccountId),
+              createdBy: Value(existing?.createdBy ?? userId),
+              modifiedBy: Value(userId),
               createdAt: Value(voucher.createdAt),
               updatedAt: Value(now),
               syncStatus: const Value(SyncRecordStatus.pending),
@@ -1077,7 +1132,17 @@ class VoucherPostingEngine {
     required String userId,
   }) async {
     return await _db.transaction(() async {
+      await _assertPeriodOpen(journal.companyId, journal.date);
       await ensureCompanyAccounts(journal.companyId);
+
+      final existingJournal = await (_db.select(_db.journals)
+            ..where((t) => t.id.equals(journal.id)))
+          .getSingleOrNull();
+      if (existingJournal != null && existingJournal.status == 'posted' && !existingJournal.isDeleted) {
+        throw const VoucherValidationException(
+          'Journal entry is already posted and immutable.',
+        );
+      }
 
       final totalDebit = journal.totalDebit;
       final totalCredit = journal.totalCredit;
@@ -1103,8 +1168,11 @@ class VoucherPostingEngine {
               narration: Value(journal.narration),
               totalAmountInCents: Value(totalDebit),
               status: Value(journal.status),
+              createdBy: Value(existingJournal?.createdBy ?? userId),
+              modifiedBy: Value(userId),
               createdAt: Value(journal.createdAt),
               updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
             ),
           );
 
@@ -1172,9 +1240,10 @@ class VoucherPostingEngine {
     int? explicitCapitalInCents,
   }) async {
     return await _db.transaction(() async {
+      final postingDate = date ?? DateTime.now();
+      await _assertPeriodOpen(companyId, postingDate);
       await ensureCompanyAccounts(companyId);
 
-      final postingDate = date ?? DateTime.now();
       final now = DateTime.now();
       final journalId = 'jnl_opening_${companyId}_${postingDate.year}';
       final journalNumber = 'JNL-OPENING-${postingDate.year}';
@@ -1439,12 +1508,14 @@ class VoucherPostingEngine {
                 row.companyId.equals(companyId)))
           .getSingleOrNull();
       if (existing == null || existing.isDeleted || existing.status == 'voided') return;
+      await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
 
       // 1. Mark voucher voided, updated, and pending sync
       await (_db.update(_db.vouchers)..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId))).write(
         VouchersCompanion(
           status: const Value('voided'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1455,6 +1526,7 @@ class VoucherPostingEngine {
       await (_db.update(_db.journals)..where((t) => t.id.equals(journalId) & t.companyId.equals(companyId))).write(
         JournalsCompanion(
           status: const Value('voided'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1495,10 +1567,35 @@ class VoucherPostingEngine {
         );
       }
 
-      // 4. Void Stock Ledger Entry
+      // 4. Void Stock Ledger Entry & reverse inventory quantities
+      final stockRows = await (_db.select(_db.stockLedger)
+            ..where((t) =>
+                t.voucherId.equals(voucherId) &
+                t.companyId.equals(companyId) &
+                t.isDeleted.equals(false)))
+          .get();
+      for (final s in stockRows) {
+        final itemRow = await (_db.select(_db.inventoryItems)
+              ..where((t) => t.id.equals(s.itemId) & t.companyId.equals(companyId)))
+            .getSingleOrNull();
+        if (itemRow != null) {
+          final delta = s.transactionType == 'inward' ? -s.quantity : s.quantity;
+          final nextStock = itemRow.currentStockQuantity + delta;
+          await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemRow.id)))
+              .write(
+            InventoryItemsCompanion(
+              currentStockQuantity: Value(nextStock),
+              modifiedBy: Value(userId),
+              updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
+        }
+      }
       await (_db.update(_db.stockLedger)..where((t) => t.voucherId.equals(voucherId) & t.companyId.equals(companyId))).write(
         StockLedgerCompanion(
           isDeleted: const Value(true),
+          syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
       );
@@ -1580,12 +1677,20 @@ class VoucherPostingEngine {
     required String userId,
   }) async {
     await _db.transaction(() async {
+      final existing = await (_db.select(_db.vouchers)
+            ..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId)))
+          .getSingleOrNull();
+      if (existing == null || existing.isDeleted || existing.status != 'voided') {
+        throw const VoucherValidationException('Only voided vouchers can be restored.');
+      }
+      await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
 
       // 1. Mark voucher posted, updated, and pending sync
       await (_db.update(_db.vouchers)..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId))).write(
         VouchersCompanion(
           status: const Value('posted'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1596,6 +1701,7 @@ class VoucherPostingEngine {
       await (_db.update(_db.journals)..where((t) => t.id.equals(journalId) & t.companyId.equals(companyId))).write(
         JournalsCompanion(
           status: const Value('posted'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1619,10 +1725,34 @@ class VoucherPostingEngine {
         ),
       );
 
-      // 4. Restore Stock Ledger Entry
+      // 4. Restore Stock Ledger Entry & inventory quantities
+      final voidedStockRows = await (_db.select(_db.stockLedger)
+            ..where((t) =>
+                t.voucherId.equals(voucherId) &
+                t.companyId.equals(companyId) &
+                t.isDeleted.equals(true)))
+          .get();
+      for (final s in voidedStockRows) {
+        final itemRow = await (_db.select(_db.inventoryItems)
+              ..where((t) => t.id.equals(s.itemId) & t.companyId.equals(companyId)))
+            .getSingleOrNull();
+        if (itemRow != null) {
+          final delta = s.transactionType == 'inward' ? s.quantity : -s.quantity;
+          await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemRow.id)))
+              .write(
+            InventoryItemsCompanion(
+              currentStockQuantity: Value(itemRow.currentStockQuantity + delta),
+              modifiedBy: Value(userId),
+              updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
+        }
+      }
       await (_db.update(_db.stockLedger)..where((t) => t.voucherId.equals(voucherId) & t.companyId.equals(companyId))).write(
         StockLedgerCompanion(
           isDeleted: const Value(false),
+          syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
       );
@@ -1656,15 +1786,18 @@ class VoucherPostingEngine {
         );
       }
 
-      // Recalculate account balances
-      if (voucherRow?.walletAccountId != null) {
-        await recalculateAccountBalance(voucherRow!.walletAccountId!, companyId);
-      }
-      if (voucherRow?.categoryAccountId != null) {
-        await recalculateAccountBalance(voucherRow!.categoryAccountId!, companyId);
-      }
-      if (voucherRow?.toWalletAccountId != null) {
-        await recalculateAccountBalance(voucherRow!.toWalletAccountId!, companyId);
+      // Recalculate all affected account balances from journal lines
+      final restoredLines = await (_db.select(_db.journalLines)
+            ..where((t) => t.journalId.equals(journalId) & t.companyId.equals(companyId)))
+          .get();
+      final affectedAccounts = <String>{
+        ...restoredLines.map((l) => l.accountId),
+        if (voucherRow?.walletAccountId != null) voucherRow!.walletAccountId!,
+        if (voucherRow?.categoryAccountId != null) voucherRow!.categoryAccountId!,
+        if (voucherRow?.toWalletAccountId != null) voucherRow!.toWalletAccountId!,
+      };
+      for (final accId in affectedAccounts) {
+        await recalculateAccountBalance(accId, companyId);
       }
 
       await _auditService.recordLog(

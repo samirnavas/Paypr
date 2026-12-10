@@ -16,6 +16,7 @@ import '../../core/widgets/adaptive_controls.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
+import '../accounting/bank_reconciliation_screen.dart';
 import '../expense/expense_reports_screen.dart';
 import '../home/sync_settings_sheet.dart';
 import '../providers/auth_providers.dart';
@@ -28,7 +29,10 @@ import '../providers/theme_provider.dart';
 import '../providers/widget_sync_provider.dart';
 import '../reports/audit_log_screen.dart';
 import 'about_screen.dart';
+import 'backup_restore_screen.dart';
+import 'business_accounting_settings_screen.dart';
 import 'help_screen.dart';
+import 'team_permissions_screen.dart';
 import 'widget_setup_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -194,6 +198,51 @@ class SettingsScreen extends ConsumerWidget {
                         context,
                         isIos: isIos,
                         icon: isIos
+                            ? CupertinoIcons.slider_horizontal_3
+                            : Icons.tune_rounded,
+                        title: 'Business & accounting settings',
+                        subtitle: 'Financial year, formats, numbering & period locking',
+                        onTap: () => Navigator.of(context).push(
+                          createAdaptivePageRoute(
+                            builder: (_) => const BusinessAccountingSettingsScreen(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _buildInfoLink(
+                        context,
+                        isIos: isIos,
+                        icon: isIos
+                            ? CupertinoIcons.checkmark_shield
+                            : Icons.account_balance_outlined,
+                        title: 'Bank reconciliation',
+                        subtitle: 'Import bank statements, match & adjust entries',
+                        onTap: () => Navigator.of(context).push(
+                          createAdaptivePageRoute(
+                            builder: (_) => const BankReconciliationScreen(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _buildInfoLink(
+                        context,
+                        isIos: isIos,
+                        icon: isIos
+                            ? CupertinoIcons.person_2
+                            : Icons.group_outlined,
+                        title: 'Team & permissions',
+                        subtitle: 'Manage Admin & Staff workspace roles',
+                        onTap: () => Navigator.of(context).push(
+                          createAdaptivePageRoute(
+                            builder: (_) => const TeamPermissionsScreen(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _buildInfoLink(
+                        context,
+                        isIos: isIos,
+                        icon: isIos
                             ? CupertinoIcons.doc_text_search
                             : Icons.history_rounded,
                         title: 'Audit log',
@@ -205,6 +254,21 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ),
                     ],
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.arrow_2_circlepath
+                          : Icons.settings_backup_restore_rounded,
+                      title: 'Backup & restore',
+                      subtitle: 'Validate and restore workspace JSON backups',
+                      onTap: () => Navigator.of(context).push(
+                        createAdaptivePageRoute(
+                          builder: (_) => const BackupRestoreScreen(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 24),

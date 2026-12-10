@@ -1129,6 +1129,87 @@ class $CompaniesTable extends Companies
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _financialYearStartMonthMeta =
+      const VerificationMeta('financialYearStartMonth');
+  @override
+  late final GeneratedColumn<int> financialYearStartMonth =
+      GeneratedColumn<int>(
+        'financial_year_start_month',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(4),
+      );
+  static const VerificationMeta _dateFormatMeta = const VerificationMeta(
+    'dateFormat',
+  );
+  @override
+  late final GeneratedColumn<String> dateFormat = GeneratedColumn<String>(
+    'date_format',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('dd/MM/yyyy'),
+  );
+  static const VerificationMeta _numberFormatMeta = const VerificationMeta(
+    'numberFormat',
+  );
+  @override
+  late final GeneratedColumn<String> numberFormat = GeneratedColumn<String>(
+    'number_format',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('auto'),
+  );
+  static const VerificationMeta _voucherNumberingJsonMeta =
+      const VerificationMeta('voucherNumberingJson');
+  @override
+  late final GeneratedColumn<String> voucherNumberingJson =
+      GeneratedColumn<String>(
+        'voucher_numbering_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _booksLockedBeforeMeta = const VerificationMeta(
+    'booksLockedBefore',
+  );
+  @override
+  late final GeneratedColumn<DateTime> booksLockedBefore =
+      GeneratedColumn<DateTime>(
+        'books_locked_before',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1161,6 +1242,13 @@ class $CompaniesTable extends Companies
     revision,
     remoteUpdatedAt,
     ownerId,
+    financialYearStartMonth,
+    dateFormat,
+    numberFormat,
+    voucherNumberingJson,
+    booksLockedBefore,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1378,6 +1466,60 @@ class $CompaniesTable extends Companies
         ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
       );
     }
+    if (data.containsKey('financial_year_start_month')) {
+      context.handle(
+        _financialYearStartMonthMeta,
+        financialYearStartMonth.isAcceptableOrUnknown(
+          data['financial_year_start_month']!,
+          _financialYearStartMonthMeta,
+        ),
+      );
+    }
+    if (data.containsKey('date_format')) {
+      context.handle(
+        _dateFormatMeta,
+        dateFormat.isAcceptableOrUnknown(data['date_format']!, _dateFormatMeta),
+      );
+    }
+    if (data.containsKey('number_format')) {
+      context.handle(
+        _numberFormatMeta,
+        numberFormat.isAcceptableOrUnknown(
+          data['number_format']!,
+          _numberFormatMeta,
+        ),
+      );
+    }
+    if (data.containsKey('voucher_numbering_json')) {
+      context.handle(
+        _voucherNumberingJsonMeta,
+        voucherNumberingJson.isAcceptableOrUnknown(
+          data['voucher_numbering_json']!,
+          _voucherNumberingJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('books_locked_before')) {
+      context.handle(
+        _booksLockedBeforeMeta,
+        booksLockedBefore.isAcceptableOrUnknown(
+          data['books_locked_before']!,
+          _booksLockedBeforeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -1509,6 +1651,34 @@ class $CompaniesTable extends Companies
         DriftSqlType.string,
         data['${effectivePrefix}owner_id'],
       ),
+      financialYearStartMonth: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}financial_year_start_month'],
+      )!,
+      dateFormat: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_format'],
+      )!,
+      numberFormat: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}number_format'],
+      )!,
+      voucherNumberingJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voucher_numbering_json'],
+      ),
+      booksLockedBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}books_locked_before'],
+      ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -1555,6 +1725,13 @@ class CompanyTableData extends DataClass
   final int revision;
   final DateTime? remoteUpdatedAt;
   final String? ownerId;
+  final int financialYearStartMonth;
+  final String dateFormat;
+  final String numberFormat;
+  final String? voucherNumberingJson;
+  final DateTime? booksLockedBefore;
+  final String? createdBy;
+  final String? modifiedBy;
   const CompanyTableData({
     required this.id,
     this.profileId,
@@ -1586,6 +1763,13 @@ class CompanyTableData extends DataClass
     required this.revision,
     this.remoteUpdatedAt,
     this.ownerId,
+    required this.financialYearStartMonth,
+    required this.dateFormat,
+    required this.numberFormat,
+    this.voucherNumberingJson,
+    this.booksLockedBefore,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1656,6 +1840,21 @@ class CompanyTableData extends DataClass
     if (!nullToAbsent || ownerId != null) {
       map['owner_id'] = Variable<String>(ownerId);
     }
+    map['financial_year_start_month'] = Variable<int>(financialYearStartMonth);
+    map['date_format'] = Variable<String>(dateFormat);
+    map['number_format'] = Variable<String>(numberFormat);
+    if (!nullToAbsent || voucherNumberingJson != null) {
+      map['voucher_numbering_json'] = Variable<String>(voucherNumberingJson);
+    }
+    if (!nullToAbsent || booksLockedBefore != null) {
+      map['books_locked_before'] = Variable<DateTime>(booksLockedBefore);
+    }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -1723,6 +1922,21 @@ class CompanyTableData extends DataClass
       ownerId: ownerId == null && nullToAbsent
           ? const Value.absent()
           : Value(ownerId),
+      financialYearStartMonth: Value(financialYearStartMonth),
+      dateFormat: Value(dateFormat),
+      numberFormat: Value(numberFormat),
+      voucherNumberingJson: voucherNumberingJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voucherNumberingJson),
+      booksLockedBefore: booksLockedBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(booksLockedBefore),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -1770,6 +1984,19 @@ class CompanyTableData extends DataClass
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
       ownerId: serializer.fromJson<String?>(json['ownerId']),
+      financialYearStartMonth: serializer.fromJson<int>(
+        json['financialYearStartMonth'],
+      ),
+      dateFormat: serializer.fromJson<String>(json['dateFormat']),
+      numberFormat: serializer.fromJson<String>(json['numberFormat']),
+      voucherNumberingJson: serializer.fromJson<String?>(
+        json['voucherNumberingJson'],
+      ),
+      booksLockedBefore: serializer.fromJson<DateTime?>(
+        json['booksLockedBefore'],
+      ),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -1808,6 +2035,15 @@ class CompanyTableData extends DataClass
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
       'ownerId': serializer.toJson<String?>(ownerId),
+      'financialYearStartMonth': serializer.toJson<int>(
+        financialYearStartMonth,
+      ),
+      'dateFormat': serializer.toJson<String>(dateFormat),
+      'numberFormat': serializer.toJson<String>(numberFormat),
+      'voucherNumberingJson': serializer.toJson<String?>(voucherNumberingJson),
+      'booksLockedBefore': serializer.toJson<DateTime?>(booksLockedBefore),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -1842,6 +2078,13 @@ class CompanyTableData extends DataClass
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
     Value<String?> ownerId = const Value.absent(),
+    int? financialYearStartMonth,
+    String? dateFormat,
+    String? numberFormat,
+    Value<String?> voucherNumberingJson = const Value.absent(),
+    Value<DateTime?> booksLockedBefore = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => CompanyTableData(
     id: id ?? this.id,
     profileId: profileId.present ? profileId.value : this.profileId,
@@ -1881,6 +2124,18 @@ class CompanyTableData extends DataClass
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
     ownerId: ownerId.present ? ownerId.value : this.ownerId,
+    financialYearStartMonth:
+        financialYearStartMonth ?? this.financialYearStartMonth,
+    dateFormat: dateFormat ?? this.dateFormat,
+    numberFormat: numberFormat ?? this.numberFormat,
+    voucherNumberingJson: voucherNumberingJson.present
+        ? voucherNumberingJson.value
+        : this.voucherNumberingJson,
+    booksLockedBefore: booksLockedBefore.present
+        ? booksLockedBefore.value
+        : this.booksLockedBefore,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   CompanyTableData copyWithCompanion(CompaniesCompanion data) {
     return CompanyTableData(
@@ -1936,6 +2191,25 @@ class CompanyTableData extends DataClass
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
       ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      financialYearStartMonth: data.financialYearStartMonth.present
+          ? data.financialYearStartMonth.value
+          : this.financialYearStartMonth,
+      dateFormat: data.dateFormat.present
+          ? data.dateFormat.value
+          : this.dateFormat,
+      numberFormat: data.numberFormat.present
+          ? data.numberFormat.value
+          : this.numberFormat,
+      voucherNumberingJson: data.voucherNumberingJson.present
+          ? data.voucherNumberingJson.value
+          : this.voucherNumberingJson,
+      booksLockedBefore: data.booksLockedBefore.present
+          ? data.booksLockedBefore.value
+          : this.booksLockedBefore,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -1971,7 +2245,14 @@ class CompanyTableData extends DataClass
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
-          ..write('ownerId: $ownerId')
+          ..write('ownerId: $ownerId, ')
+          ..write('financialYearStartMonth: $financialYearStartMonth, ')
+          ..write('dateFormat: $dateFormat, ')
+          ..write('numberFormat: $numberFormat, ')
+          ..write('voucherNumberingJson: $voucherNumberingJson, ')
+          ..write('booksLockedBefore: $booksLockedBefore, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
@@ -2008,6 +2289,13 @@ class CompanyTableData extends DataClass
     revision,
     remoteUpdatedAt,
     ownerId,
+    financialYearStartMonth,
+    dateFormat,
+    numberFormat,
+    voucherNumberingJson,
+    booksLockedBefore,
+    createdBy,
+    modifiedBy,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2042,7 +2330,14 @@ class CompanyTableData extends DataClass
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
           other.remoteUpdatedAt == this.remoteUpdatedAt &&
-          other.ownerId == this.ownerId);
+          other.ownerId == this.ownerId &&
+          other.financialYearStartMonth == this.financialYearStartMonth &&
+          other.dateFormat == this.dateFormat &&
+          other.numberFormat == this.numberFormat &&
+          other.voucherNumberingJson == this.voucherNumberingJson &&
+          other.booksLockedBefore == this.booksLockedBefore &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
@@ -2076,6 +2371,13 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
   final Value<String?> ownerId;
+  final Value<int> financialYearStartMonth;
+  final Value<String> dateFormat;
+  final Value<String> numberFormat;
+  final Value<String?> voucherNumberingJson;
+  final Value<DateTime?> booksLockedBefore;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const CompaniesCompanion({
     this.id = const Value.absent(),
@@ -2108,6 +2410,13 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
     this.ownerId = const Value.absent(),
+    this.financialYearStartMonth = const Value.absent(),
+    this.dateFormat = const Value.absent(),
+    this.numberFormat = const Value.absent(),
+    this.voucherNumberingJson = const Value.absent(),
+    this.booksLockedBefore = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CompaniesCompanion.insert({
@@ -2141,6 +2450,13 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
     this.ownerId = const Value.absent(),
+    this.financialYearStartMonth = const Value.absent(),
+    this.dateFormat = const Value.absent(),
+    this.numberFormat = const Value.absent(),
+    this.voucherNumberingJson = const Value.absent(),
+    this.booksLockedBefore = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -2176,6 +2492,13 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
     Expression<String>? ownerId,
+    Expression<int>? financialYearStartMonth,
+    Expression<String>? dateFormat,
+    Expression<String>? numberFormat,
+    Expression<String>? voucherNumberingJson,
+    Expression<DateTime>? booksLockedBefore,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2212,6 +2535,15 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
       if (ownerId != null) 'owner_id': ownerId,
+      if (financialYearStartMonth != null)
+        'financial_year_start_month': financialYearStartMonth,
+      if (dateFormat != null) 'date_format': dateFormat,
+      if (numberFormat != null) 'number_format': numberFormat,
+      if (voucherNumberingJson != null)
+        'voucher_numbering_json': voucherNumberingJson,
+      if (booksLockedBefore != null) 'books_locked_before': booksLockedBefore,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2247,6 +2579,13 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
     Value<String?>? ownerId,
+    Value<int>? financialYearStartMonth,
+    Value<String>? dateFormat,
+    Value<String>? numberFormat,
+    Value<String?>? voucherNumberingJson,
+    Value<DateTime?>? booksLockedBefore,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return CompaniesCompanion(
@@ -2280,6 +2619,14 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
       ownerId: ownerId ?? this.ownerId,
+      financialYearStartMonth:
+          financialYearStartMonth ?? this.financialYearStartMonth,
+      dateFormat: dateFormat ?? this.dateFormat,
+      numberFormat: numberFormat ?? this.numberFormat,
+      voucherNumberingJson: voucherNumberingJson ?? this.voucherNumberingJson,
+      booksLockedBefore: booksLockedBefore ?? this.booksLockedBefore,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2381,6 +2728,31 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
     if (ownerId.present) {
       map['owner_id'] = Variable<String>(ownerId.value);
     }
+    if (financialYearStartMonth.present) {
+      map['financial_year_start_month'] = Variable<int>(
+        financialYearStartMonth.value,
+      );
+    }
+    if (dateFormat.present) {
+      map['date_format'] = Variable<String>(dateFormat.value);
+    }
+    if (numberFormat.present) {
+      map['number_format'] = Variable<String>(numberFormat.value);
+    }
+    if (voucherNumberingJson.present) {
+      map['voucher_numbering_json'] = Variable<String>(
+        voucherNumberingJson.value,
+      );
+    }
+    if (booksLockedBefore.present) {
+      map['books_locked_before'] = Variable<DateTime>(booksLockedBefore.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2420,6 +2792,13 @@ class CompaniesCompanion extends UpdateCompanion<CompanyTableData> {
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
           ..write('ownerId: $ownerId, ')
+          ..write('financialYearStartMonth: $financialYearStartMonth, ')
+          ..write('dateFormat: $dateFormat, ')
+          ..write('numberFormat: $numberFormat, ')
+          ..write('voucherNumberingJson: $voucherNumberingJson, ')
+          ..write('booksLockedBefore: $booksLockedBefore, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5095,6 +5474,28 @@ class $PartiesTable extends Parties
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5109,6 +5510,8 @@ class $PartiesTable extends Parties
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5199,6 +5602,18 @@ class $PartiesTable extends Parties
         ),
       );
     }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -5260,6 +5675,14 @@ class $PartiesTable extends Parties
         DriftSqlType.dateTime,
         data['${effectivePrefix}remote_updated_at'],
       ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -5289,6 +5712,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
   final SyncRecordStatus syncStatus;
   final int revision;
   final DateTime? remoteUpdatedAt;
+  final String? createdBy;
+  final String? modifiedBy;
   const PartyTableData({
     required this.id,
     required this.companyId,
@@ -5302,6 +5727,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
     required this.syncStatus,
     required this.revision,
     this.remoteUpdatedAt,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5326,6 +5753,12 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
     if (!nullToAbsent || remoteUpdatedAt != null) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
     }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -5345,6 +5778,12 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
       remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteUpdatedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -5370,6 +5809,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
       ),
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -5392,6 +5833,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
       ),
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -5408,6 +5851,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
     SyncRecordStatus? syncStatus,
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => PartyTableData(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -5423,6 +5868,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
     remoteUpdatedAt: remoteUpdatedAt.present
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   PartyTableData copyWithCompanion(PartiesCompanion data) {
     return PartyTableData(
@@ -5448,6 +5895,10 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
       remoteUpdatedAt: data.remoteUpdatedAt.present
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -5465,7 +5916,9 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
           ..write('updatedAt: $updatedAt, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
-          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
@@ -5484,6 +5937,8 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   );
   @override
   bool operator ==(Object other) =>
@@ -5500,7 +5955,9 @@ class PartyTableData extends DataClass implements Insertable<PartyTableData> {
           other.updatedAt == this.updatedAt &&
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
-          other.remoteUpdatedAt == this.remoteUpdatedAt);
+          other.remoteUpdatedAt == this.remoteUpdatedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class PartiesCompanion extends UpdateCompanion<PartyTableData> {
@@ -5516,6 +5973,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
   final Value<SyncRecordStatus> syncStatus;
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const PartiesCompanion({
     this.id = const Value.absent(),
@@ -5530,6 +5989,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PartiesCompanion.insert({
@@ -5545,6 +6006,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -5564,6 +6027,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
     Expression<String>? syncStatus,
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5579,6 +6044,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5596,6 +6063,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
     Value<SyncRecordStatus>? syncStatus,
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return PartiesCompanion(
@@ -5611,6 +6080,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
       syncStatus: syncStatus ?? this.syncStatus,
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5658,6 +6129,12 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
     if (remoteUpdatedAt.present) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
     }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5679,6 +6156,8 @@ class PartiesCompanion extends UpdateCompanion<PartyTableData> {
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8742,6 +9221,28 @@ class $InventoryItemsTable extends InventoryItems
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -8763,6 +9264,8 @@ class $InventoryItemsTable extends InventoryItems
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8908,6 +9411,18 @@ class $InventoryItemsTable extends InventoryItems
         ),
       );
     }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -8995,6 +9510,14 @@ class $InventoryItemsTable extends InventoryItems
         DriftSqlType.dateTime,
         data['${effectivePrefix}remote_updated_at'],
       ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -9030,6 +9553,8 @@ class InventoryItemTableData extends DataClass
   final SyncRecordStatus syncStatus;
   final int revision;
   final DateTime? remoteUpdatedAt;
+  final String? createdBy;
+  final String? modifiedBy;
   const InventoryItemTableData({
     required this.id,
     required this.companyId,
@@ -9050,6 +9575,8 @@ class InventoryItemTableData extends DataClass
     required this.syncStatus,
     required this.revision,
     this.remoteUpdatedAt,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9083,6 +9610,12 @@ class InventoryItemTableData extends DataClass
     if (!nullToAbsent || remoteUpdatedAt != null) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
     }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -9113,6 +9646,12 @@ class InventoryItemTableData extends DataClass
       remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteUpdatedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -9149,6 +9688,8 @@ class InventoryItemTableData extends DataClass
       ),
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -9176,6 +9717,8 @@ class InventoryItemTableData extends DataClass
       ),
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -9199,6 +9742,8 @@ class InventoryItemTableData extends DataClass
     SyncRecordStatus? syncStatus,
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => InventoryItemTableData(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -9221,6 +9766,8 @@ class InventoryItemTableData extends DataClass
     remoteUpdatedAt: remoteUpdatedAt.present
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   InventoryItemTableData copyWithCompanion(InventoryItemsCompanion data) {
     return InventoryItemTableData(
@@ -9259,6 +9806,10 @@ class InventoryItemTableData extends DataClass
       remoteUpdatedAt: data.remoteUpdatedAt.present
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -9283,13 +9834,15 @@ class InventoryItemTableData extends DataClass
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
-          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     companyId,
     sku,
@@ -9309,7 +9862,9 @@ class InventoryItemTableData extends DataClass
     syncStatus,
     revision,
     remoteUpdatedAt,
-  );
+    createdBy,
+    modifiedBy,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -9332,7 +9887,9 @@ class InventoryItemTableData extends DataClass
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
-          other.remoteUpdatedAt == this.remoteUpdatedAt);
+          other.remoteUpdatedAt == this.remoteUpdatedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
@@ -9355,6 +9912,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
   final Value<SyncRecordStatus> syncStatus;
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const InventoryItemsCompanion({
     this.id = const Value.absent(),
@@ -9376,6 +9935,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InventoryItemsCompanion.insert({
@@ -9398,6 +9959,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sku = Value(sku),
@@ -9422,6 +9985,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
     Expression<String>? syncStatus,
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -9447,6 +10012,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -9471,6 +10038,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
     Value<SyncRecordStatus>? syncStatus,
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return InventoryItemsCompanion(
@@ -9493,6 +10062,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
       syncStatus: syncStatus ?? this.syncStatus,
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9563,6 +10134,12 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
     if (remoteUpdatedAt.present) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
     }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9591,6 +10168,8 @@ class InventoryItemsCompanion extends UpdateCompanion<InventoryItemTableData> {
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10769,6 +11348,28 @@ class $AccountsTable extends Accounts
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -10788,6 +11389,8 @@ class $AccountsTable extends Accounts
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10914,6 +11517,18 @@ class $AccountsTable extends Accounts
         ),
       );
     }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -10993,6 +11608,14 @@ class $AccountsTable extends Accounts
         DriftSqlType.dateTime,
         data['${effectivePrefix}remote_updated_at'],
       ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -11026,6 +11649,8 @@ class AccountTableData extends DataClass
   final SyncRecordStatus syncStatus;
   final int revision;
   final DateTime? remoteUpdatedAt;
+  final String? createdBy;
+  final String? modifiedBy;
   const AccountTableData({
     required this.id,
     required this.companyId,
@@ -11044,6 +11669,8 @@ class AccountTableData extends DataClass
     required this.syncStatus,
     required this.revision,
     this.remoteUpdatedAt,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11075,6 +11702,12 @@ class AccountTableData extends DataClass
     if (!nullToAbsent || remoteUpdatedAt != null) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
     }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -11103,6 +11736,12 @@ class AccountTableData extends DataClass
       remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteUpdatedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -11133,6 +11772,8 @@ class AccountTableData extends DataClass
       ),
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -11158,6 +11799,8 @@ class AccountTableData extends DataClass
       ),
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -11179,6 +11822,8 @@ class AccountTableData extends DataClass
     SyncRecordStatus? syncStatus,
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => AccountTableData(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -11201,6 +11846,8 @@ class AccountTableData extends DataClass
     remoteUpdatedAt: remoteUpdatedAt.present
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   AccountTableData copyWithCompanion(AccountsCompanion data) {
     return AccountTableData(
@@ -11231,6 +11878,10 @@ class AccountTableData extends DataClass
       remoteUpdatedAt: data.remoteUpdatedAt.present
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -11253,7 +11904,9 @@ class AccountTableData extends DataClass
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
-          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
@@ -11277,6 +11930,8 @@ class AccountTableData extends DataClass
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   );
   @override
   bool operator ==(Object other) =>
@@ -11298,7 +11953,9 @@ class AccountTableData extends DataClass
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
-          other.remoteUpdatedAt == this.remoteUpdatedAt);
+          other.remoteUpdatedAt == this.remoteUpdatedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class AccountsCompanion extends UpdateCompanion<AccountTableData> {
@@ -11319,6 +11976,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
   final Value<SyncRecordStatus> syncStatus;
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const AccountsCompanion({
     this.id = const Value.absent(),
@@ -11338,6 +11997,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AccountsCompanion.insert({
@@ -11358,6 +12019,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        code = Value(code),
@@ -11381,6 +12044,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
     Expression<String>? syncStatus,
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11402,6 +12067,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11424,6 +12091,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
     Value<SyncRecordStatus>? syncStatus,
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return AccountsCompanion(
@@ -11445,6 +12114,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
       syncStatus: syncStatus ?? this.syncStatus,
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11507,6 +12178,12 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
     if (remoteUpdatedAt.present) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
     }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11533,6 +12210,8 @@ class AccountsCompanion extends UpdateCompanion<AccountTableData> {
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -11869,6 +12548,28 @@ class $VouchersTable extends Vouchers
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -11899,6 +12600,8 @@ class $VouchersTable extends Vouchers
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -12118,6 +12821,18 @@ class $VouchersTable extends Vouchers
         ),
       );
     }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -12241,6 +12956,14 @@ class $VouchersTable extends Vouchers
         DriftSqlType.dateTime,
         data['${effectivePrefix}remote_updated_at'],
       ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -12285,6 +13008,8 @@ class VoucherTableData extends DataClass
   final SyncRecordStatus syncStatus;
   final int revision;
   final DateTime? remoteUpdatedAt;
+  final String? createdBy;
+  final String? modifiedBy;
   const VoucherTableData({
     required this.id,
     required this.companyId,
@@ -12314,6 +13039,8 @@ class VoucherTableData extends DataClass
     required this.syncStatus,
     required this.revision,
     this.remoteUpdatedAt,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -12374,6 +13101,12 @@ class VoucherTableData extends DataClass
     if (!nullToAbsent || remoteUpdatedAt != null) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
     }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -12431,6 +13164,12 @@ class VoucherTableData extends DataClass
       remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteUpdatedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -12474,6 +13213,8 @@ class VoucherTableData extends DataClass
       ),
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -12510,6 +13251,8 @@ class VoucherTableData extends DataClass
       ),
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -12542,6 +13285,8 @@ class VoucherTableData extends DataClass
     SyncRecordStatus? syncStatus,
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => VoucherTableData(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -12585,6 +13330,8 @@ class VoucherTableData extends DataClass
     remoteUpdatedAt: remoteUpdatedAt.present
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   VoucherTableData copyWithCompanion(VouchersCompanion data) {
     return VoucherTableData(
@@ -12644,6 +13391,10 @@ class VoucherTableData extends DataClass
       remoteUpdatedAt: data.remoteUpdatedAt.present
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -12677,7 +13428,9 @@ class VoucherTableData extends DataClass
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
-          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
@@ -12712,6 +13465,8 @@ class VoucherTableData extends DataClass
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -12744,7 +13499,9 @@ class VoucherTableData extends DataClass
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
-          other.remoteUpdatedAt == this.remoteUpdatedAt);
+          other.remoteUpdatedAt == this.remoteUpdatedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
@@ -12776,6 +13533,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
   final Value<SyncRecordStatus> syncStatus;
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const VouchersCompanion({
     this.id = const Value.absent(),
@@ -12806,6 +13565,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   VouchersCompanion.insert({
@@ -12837,6 +13598,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        voucherNumber = Value(voucherNumber),
@@ -12871,6 +13634,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
     Expression<String>? syncStatus,
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -12903,6 +13668,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -12936,6 +13703,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
     Value<SyncRecordStatus>? syncStatus,
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return VouchersCompanion(
@@ -12967,6 +13736,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
       syncStatus: syncStatus ?? this.syncStatus,
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -13060,6 +13831,12 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
     if (remoteUpdatedAt.present) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
     }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -13097,6 +13874,8 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -13266,6 +14045,28 @@ class $JournalsTable extends Journals
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -13282,6 +14083,8 @@ class $JournalsTable extends Journals
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -13385,6 +14188,18 @@ class $JournalsTable extends Journals
         ),
       );
     }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -13452,6 +14267,14 @@ class $JournalsTable extends Journals
         DriftSqlType.dateTime,
         data['${effectivePrefix}remote_updated_at'],
       ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -13482,6 +14305,8 @@ class JournalTableData extends DataClass
   final SyncRecordStatus syncStatus;
   final int revision;
   final DateTime? remoteUpdatedAt;
+  final String? createdBy;
+  final String? modifiedBy;
   const JournalTableData({
     required this.id,
     required this.companyId,
@@ -13497,6 +14322,8 @@ class JournalTableData extends DataClass
     required this.syncStatus,
     required this.revision,
     this.remoteUpdatedAt,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -13525,6 +14352,12 @@ class JournalTableData extends DataClass
     if (!nullToAbsent || remoteUpdatedAt != null) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
     }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -13550,6 +14383,12 @@ class JournalTableData extends DataClass
       remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteUpdatedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -13575,6 +14414,8 @@ class JournalTableData extends DataClass
       ),
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -13597,6 +14438,8 @@ class JournalTableData extends DataClass
       ),
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -13615,6 +14458,8 @@ class JournalTableData extends DataClass
     SyncRecordStatus? syncStatus,
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => JournalTableData(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -13632,6 +14477,8 @@ class JournalTableData extends DataClass
     remoteUpdatedAt: remoteUpdatedAt.present
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   JournalTableData copyWithCompanion(JournalsCompanion data) {
     return JournalTableData(
@@ -13657,6 +14504,10 @@ class JournalTableData extends DataClass
       remoteUpdatedAt: data.remoteUpdatedAt.present
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -13676,7 +14527,9 @@ class JournalTableData extends DataClass
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
-          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
@@ -13697,6 +14550,8 @@ class JournalTableData extends DataClass
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   );
   @override
   bool operator ==(Object other) =>
@@ -13715,7 +14570,9 @@ class JournalTableData extends DataClass
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
-          other.remoteUpdatedAt == this.remoteUpdatedAt);
+          other.remoteUpdatedAt == this.remoteUpdatedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class JournalsCompanion extends UpdateCompanion<JournalTableData> {
@@ -13733,6 +14590,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
   final Value<SyncRecordStatus> syncStatus;
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const JournalsCompanion({
     this.id = const Value.absent(),
@@ -13749,6 +14608,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   JournalsCompanion.insert({
@@ -13766,6 +14627,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        journalNumber = Value(journalNumber),
@@ -13785,6 +14648,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
     Expression<String>? syncStatus,
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -13803,6 +14668,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -13822,6 +14689,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
     Value<SyncRecordStatus>? syncStatus,
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return JournalsCompanion(
@@ -13839,6 +14708,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
       syncStatus: syncStatus ?? this.syncStatus,
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -13890,6 +14761,12 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
     if (remoteUpdatedAt.present) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
     }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -13913,6 +14790,8 @@ class JournalsCompanion extends UpdateCompanion<JournalTableData> {
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -18469,6 +19348,28 @@ class $ExpenseTransactionsTable extends ExpenseTransactions
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -18490,6 +19391,8 @@ class $ExpenseTransactionsTable extends ExpenseTransactions
     syncStatus,
     revision,
     remoteUpdatedAt,
+    createdBy,
+    modifiedBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -18644,6 +19547,18 @@ class $ExpenseTransactionsTable extends ExpenseTransactions
         ),
       );
     }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
     return context;
   }
 
@@ -18734,6 +19649,14 @@ class $ExpenseTransactionsTable extends ExpenseTransactions
         DriftSqlType.dateTime,
         data['${effectivePrefix}remote_updated_at'],
       ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
     );
   }
 
@@ -18769,6 +19692,8 @@ class ExpenseTransactionTableData extends DataClass
   final SyncRecordStatus syncStatus;
   final int revision;
   final DateTime? remoteUpdatedAt;
+  final String? createdBy;
+  final String? modifiedBy;
   const ExpenseTransactionTableData({
     required this.id,
     required this.profileId,
@@ -18789,6 +19714,8 @@ class ExpenseTransactionTableData extends DataClass
     required this.syncStatus,
     required this.revision,
     this.remoteUpdatedAt,
+    this.createdBy,
+    this.modifiedBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -18830,6 +19757,12 @@ class ExpenseTransactionTableData extends DataClass
     if (!nullToAbsent || remoteUpdatedAt != null) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
     }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
     return map;
   }
 
@@ -18866,6 +19799,12 @@ class ExpenseTransactionTableData extends DataClass
       remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteUpdatedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
     );
   }
 
@@ -18896,6 +19835,8 @@ class ExpenseTransactionTableData extends DataClass
       ),
       revision: serializer.fromJson<int>(json['revision']),
       remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
     );
   }
   @override
@@ -18923,6 +19864,8 @@ class ExpenseTransactionTableData extends DataClass
       ),
       'revision': serializer.toJson<int>(revision),
       'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
     };
   }
 
@@ -18946,6 +19889,8 @@ class ExpenseTransactionTableData extends DataClass
     SyncRecordStatus? syncStatus,
     int? revision,
     Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
   }) => ExpenseTransactionTableData(
     id: id ?? this.id,
     profileId: profileId ?? this.profileId,
@@ -18972,6 +19917,8 @@ class ExpenseTransactionTableData extends DataClass
     remoteUpdatedAt: remoteUpdatedAt.present
         ? remoteUpdatedAt.value
         : this.remoteUpdatedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
   );
   ExpenseTransactionTableData copyWithCompanion(
     ExpenseTransactionsCompanion data,
@@ -19016,6 +19963,10 @@ class ExpenseTransactionTableData extends DataClass
       remoteUpdatedAt: data.remoteUpdatedAt.present
           ? data.remoteUpdatedAt.value
           : this.remoteUpdatedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
     );
   }
 
@@ -19040,13 +19991,15 @@ class ExpenseTransactionTableData extends DataClass
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
-          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     profileId,
     transactionType,
@@ -19066,7 +20019,9 @@ class ExpenseTransactionTableData extends DataClass
     syncStatus,
     revision,
     remoteUpdatedAt,
-  );
+    createdBy,
+    modifiedBy,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -19089,7 +20044,9 @@ class ExpenseTransactionTableData extends DataClass
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.revision == this.revision &&
-          other.remoteUpdatedAt == this.remoteUpdatedAt);
+          other.remoteUpdatedAt == this.remoteUpdatedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy);
 }
 
 class ExpenseTransactionsCompanion
@@ -19113,6 +20070,8 @@ class ExpenseTransactionsCompanion
   final Value<SyncRecordStatus> syncStatus;
   final Value<int> revision;
   final Value<DateTime?> remoteUpdatedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
   final Value<int> rowid;
   const ExpenseTransactionsCompanion({
     this.id = const Value.absent(),
@@ -19134,6 +20093,8 @@ class ExpenseTransactionsCompanion
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExpenseTransactionsCompanion.insert({
@@ -19156,6 +20117,8 @@ class ExpenseTransactionsCompanion
     this.syncStatus = const Value.absent(),
     this.revision = const Value.absent(),
     this.remoteUpdatedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        profileId = Value(profileId),
@@ -19183,6 +20146,8 @@ class ExpenseTransactionsCompanion
     Expression<String>? syncStatus,
     Expression<int>? revision,
     Expression<DateTime>? remoteUpdatedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -19205,6 +20170,8 @@ class ExpenseTransactionsCompanion
       if (syncStatus != null) 'sync_status': syncStatus,
       if (revision != null) 'revision': revision,
       if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -19229,6 +20196,8 @@ class ExpenseTransactionsCompanion
     Value<SyncRecordStatus>? syncStatus,
     Value<int>? revision,
     Value<DateTime?>? remoteUpdatedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
     Value<int>? rowid,
   }) {
     return ExpenseTransactionsCompanion(
@@ -19251,6 +20220,8 @@ class ExpenseTransactionsCompanion
       syncStatus: syncStatus ?? this.syncStatus,
       revision: revision ?? this.revision,
       remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -19317,6 +20288,12 @@ class ExpenseTransactionsCompanion
     if (remoteUpdatedAt.present) {
       map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
     }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -19345,6 +20322,8 @@ class ExpenseTransactionsCompanion
           ..write('syncStatus: $syncStatus, ')
           ..write('revision: $revision, ')
           ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -21776,6 +22755,3371 @@ class ExpenseAttachmentsCompanion
   }
 }
 
+class $AccountingPeriodsTable extends AccountingPeriods
+    with TableInfo<$AccountingPeriodsTable, AccountingPeriodTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountingPeriodsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _companyIdMeta = const VerificationMeta(
+    'companyId',
+  );
+  @override
+  late final GeneratedColumn<String> companyId = GeneratedColumn<String>(
+    'company_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES companies (id)',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startDateMeta = const VerificationMeta(
+    'startDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startDate = GeneratedColumn<DateTime>(
+    'start_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endDateMeta = const VerificationMeta(
+    'endDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endDate = GeneratedColumn<DateTime>(
+    'end_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('open'),
+  );
+  static const VerificationMeta _closedByMeta = const VerificationMeta(
+    'closedBy',
+  );
+  @override
+  late final GeneratedColumn<String> closedBy = GeneratedColumn<String>(
+    'closed_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _closedAtMeta = const VerificationMeta(
+    'closedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> closedAt = GeneratedColumn<DateTime>(
+    'closed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<SyncRecordStatus, String>
+  syncStatus =
+      GeneratedColumn<String>(
+        'sync_status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('pending'),
+      ).withConverter<SyncRecordStatus>(
+        $AccountingPeriodsTable.$convertersyncStatus,
+      );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _remoteUpdatedAtMeta = const VerificationMeta(
+    'remoteUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> remoteUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'remote_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    companyId,
+    name,
+    startDate,
+    endDate,
+    status,
+    closedBy,
+    closedAt,
+    createdBy,
+    modifiedBy,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'accounting_periods';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AccountingPeriodTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('company_id')) {
+      context.handle(
+        _companyIdMeta,
+        companyId.isAcceptableOrUnknown(data['company_id']!, _companyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_companyIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('start_date')) {
+      context.handle(
+        _startDateMeta,
+        startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startDateMeta);
+    }
+    if (data.containsKey('end_date')) {
+      context.handle(
+        _endDateMeta,
+        endDate.isAcceptableOrUnknown(data['end_date']!, _endDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endDateMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('closed_by')) {
+      context.handle(
+        _closedByMeta,
+        closedBy.isAcceptableOrUnknown(data['closed_by']!, _closedByMeta),
+      );
+    }
+    if (data.containsKey('closed_at')) {
+      context.handle(
+        _closedAtMeta,
+        closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    if (data.containsKey('remote_updated_at')) {
+      context.handle(
+        _remoteUpdatedAtMeta,
+        remoteUpdatedAt.isAcceptableOrUnknown(
+          data['remote_updated_at']!,
+          _remoteUpdatedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AccountingPeriodTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountingPeriodTableData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      companyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}company_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      startDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}start_date'],
+      )!,
+      endDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}end_date'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      closedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}closed_by'],
+      ),
+      closedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}closed_at'],
+      ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
+      syncStatus: $AccountingPeriodsTable.$convertersyncStatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}sync_status'],
+        )!,
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      remoteUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}remote_updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $AccountingPeriodsTable createAlias(String alias) {
+    return $AccountingPeriodsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<SyncRecordStatus, String, String>
+  $convertersyncStatus = const EnumNameConverter<SyncRecordStatus>(
+    SyncRecordStatus.values,
+  );
+}
+
+class AccountingPeriodTableData extends DataClass
+    implements Insertable<AccountingPeriodTableData> {
+  final String id;
+  final String companyId;
+  final String name;
+  final DateTime startDate;
+  final DateTime endDate;
+  final String status;
+  final String? closedBy;
+  final DateTime? closedAt;
+  final String? createdBy;
+  final String? modifiedBy;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool isDeleted;
+  final SyncRecordStatus syncStatus;
+  final int revision;
+  final DateTime? remoteUpdatedAt;
+  const AccountingPeriodTableData({
+    required this.id,
+    required this.companyId,
+    required this.name,
+    required this.startDate,
+    required this.endDate,
+    required this.status,
+    this.closedBy,
+    this.closedAt,
+    this.createdBy,
+    this.modifiedBy,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.isDeleted,
+    required this.syncStatus,
+    required this.revision,
+    this.remoteUpdatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['company_id'] = Variable<String>(companyId);
+    map['name'] = Variable<String>(name);
+    map['start_date'] = Variable<DateTime>(startDate);
+    map['end_date'] = Variable<DateTime>(endDate);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || closedBy != null) {
+      map['closed_by'] = Variable<String>(closedBy);
+    }
+    if (!nullToAbsent || closedAt != null) {
+      map['closed_at'] = Variable<DateTime>(closedAt);
+    }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    {
+      map['sync_status'] = Variable<String>(
+        $AccountingPeriodsTable.$convertersyncStatus.toSql(syncStatus),
+      );
+    }
+    map['revision'] = Variable<int>(revision);
+    if (!nullToAbsent || remoteUpdatedAt != null) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
+    }
+    return map;
+  }
+
+  AccountingPeriodsCompanion toCompanion(bool nullToAbsent) {
+    return AccountingPeriodsCompanion(
+      id: Value(id),
+      companyId: Value(companyId),
+      name: Value(name),
+      startDate: Value(startDate),
+      endDate: Value(endDate),
+      status: Value(status),
+      closedBy: closedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(closedBy),
+      closedAt: closedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(closedAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
+      syncStatus: Value(syncStatus),
+      revision: Value(revision),
+      remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteUpdatedAt),
+    );
+  }
+
+  factory AccountingPeriodTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountingPeriodTableData(
+      id: serializer.fromJson<String>(json['id']),
+      companyId: serializer.fromJson<String>(json['companyId']),
+      name: serializer.fromJson<String>(json['name']),
+      startDate: serializer.fromJson<DateTime>(json['startDate']),
+      endDate: serializer.fromJson<DateTime>(json['endDate']),
+      status: serializer.fromJson<String>(json['status']),
+      closedBy: serializer.fromJson<String?>(json['closedBy']),
+      closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
+      syncStatus: $AccountingPeriodsTable.$convertersyncStatus.fromJson(
+        serializer.fromJson<String>(json['syncStatus']),
+      ),
+      revision: serializer.fromJson<int>(json['revision']),
+      remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'companyId': serializer.toJson<String>(companyId),
+      'name': serializer.toJson<String>(name),
+      'startDate': serializer.toJson<DateTime>(startDate),
+      'endDate': serializer.toJson<DateTime>(endDate),
+      'status': serializer.toJson<String>(status),
+      'closedBy': serializer.toJson<String?>(closedBy),
+      'closedAt': serializer.toJson<DateTime?>(closedAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
+      'syncStatus': serializer.toJson<String>(
+        $AccountingPeriodsTable.$convertersyncStatus.toJson(syncStatus),
+      ),
+      'revision': serializer.toJson<int>(revision),
+      'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+    };
+  }
+
+  AccountingPeriodTableData copyWith({
+    String? id,
+    String? companyId,
+    String? name,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? status,
+    Value<String?> closedBy = const Value.absent(),
+    Value<DateTime?> closedAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool? isDeleted,
+    SyncRecordStatus? syncStatus,
+    int? revision,
+    Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+  }) => AccountingPeriodTableData(
+    id: id ?? this.id,
+    companyId: companyId ?? this.companyId,
+    name: name ?? this.name,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate ?? this.endDate,
+    status: status ?? this.status,
+    closedBy: closedBy.present ? closedBy.value : this.closedBy,
+    closedAt: closedAt.present ? closedAt.value : this.closedAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
+    syncStatus: syncStatus ?? this.syncStatus,
+    revision: revision ?? this.revision,
+    remoteUpdatedAt: remoteUpdatedAt.present
+        ? remoteUpdatedAt.value
+        : this.remoteUpdatedAt,
+  );
+  AccountingPeriodTableData copyWithCompanion(AccountingPeriodsCompanion data) {
+    return AccountingPeriodTableData(
+      id: data.id.present ? data.id.value : this.id,
+      companyId: data.companyId.present ? data.companyId.value : this.companyId,
+      name: data.name.present ? data.name.value : this.name,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      endDate: data.endDate.present ? data.endDate.value : this.endDate,
+      status: data.status.present ? data.status.value : this.status,
+      closedBy: data.closedBy.present ? data.closedBy.value : this.closedBy,
+      closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      remoteUpdatedAt: data.remoteUpdatedAt.present
+          ? data.remoteUpdatedAt.value
+          : this.remoteUpdatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountingPeriodTableData(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('name: $name, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('status: $status, ')
+          ..write('closedBy: $closedBy, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    companyId,
+    name,
+    startDate,
+    endDate,
+    status,
+    closedBy,
+    closedAt,
+    createdBy,
+    modifiedBy,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountingPeriodTableData &&
+          other.id == this.id &&
+          other.companyId == this.companyId &&
+          other.name == this.name &&
+          other.startDate == this.startDate &&
+          other.endDate == this.endDate &&
+          other.status == this.status &&
+          other.closedBy == this.closedBy &&
+          other.closedAt == this.closedAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted &&
+          other.syncStatus == this.syncStatus &&
+          other.revision == this.revision &&
+          other.remoteUpdatedAt == this.remoteUpdatedAt);
+}
+
+class AccountingPeriodsCompanion
+    extends UpdateCompanion<AccountingPeriodTableData> {
+  final Value<String> id;
+  final Value<String> companyId;
+  final Value<String> name;
+  final Value<DateTime> startDate;
+  final Value<DateTime> endDate;
+  final Value<String> status;
+  final Value<String?> closedBy;
+  final Value<DateTime?> closedAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<bool> isDeleted;
+  final Value<SyncRecordStatus> syncStatus;
+  final Value<int> revision;
+  final Value<DateTime?> remoteUpdatedAt;
+  final Value<int> rowid;
+  const AccountingPeriodsCompanion({
+    this.id = const Value.absent(),
+    this.companyId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.endDate = const Value.absent(),
+    this.status = const Value.absent(),
+    this.closedBy = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AccountingPeriodsCompanion.insert({
+    required String id,
+    required String companyId,
+    required String name,
+    required DateTime startDate,
+    required DateTime endDate,
+    this.status = const Value.absent(),
+    this.closedBy = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       companyId = Value(companyId),
+       name = Value(name),
+       startDate = Value(startDate),
+       endDate = Value(endDate);
+  static Insertable<AccountingPeriodTableData> custom({
+    Expression<String>? id,
+    Expression<String>? companyId,
+    Expression<String>? name,
+    Expression<DateTime>? startDate,
+    Expression<DateTime>? endDate,
+    Expression<String>? status,
+    Expression<String>? closedBy,
+    Expression<DateTime>? closedAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isDeleted,
+    Expression<String>? syncStatus,
+    Expression<int>? revision,
+    Expression<DateTime>? remoteUpdatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (companyId != null) 'company_id': companyId,
+      if (name != null) 'name': name,
+      if (startDate != null) 'start_date': startDate,
+      if (endDate != null) 'end_date': endDate,
+      if (status != null) 'status': status,
+      if (closedBy != null) 'closed_by': closedBy,
+      if (closedAt != null) 'closed_at': closedAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (revision != null) 'revision': revision,
+      if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AccountingPeriodsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? companyId,
+    Value<String>? name,
+    Value<DateTime>? startDate,
+    Value<DateTime>? endDate,
+    Value<String>? status,
+    Value<String?>? closedBy,
+    Value<DateTime?>? closedAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<bool>? isDeleted,
+    Value<SyncRecordStatus>? syncStatus,
+    Value<int>? revision,
+    Value<DateTime?>? remoteUpdatedAt,
+    Value<int>? rowid,
+  }) {
+    return AccountingPeriodsCompanion(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      name: name ?? this.name,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      status: status ?? this.status,
+      closedBy: closedBy ?? this.closedBy,
+      closedAt: closedAt ?? this.closedAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+      syncStatus: syncStatus ?? this.syncStatus,
+      revision: revision ?? this.revision,
+      remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (companyId.present) {
+      map['company_id'] = Variable<String>(companyId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (startDate.present) {
+      map['start_date'] = Variable<DateTime>(startDate.value);
+    }
+    if (endDate.present) {
+      map['end_date'] = Variable<DateTime>(endDate.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (closedBy.present) {
+      map['closed_by'] = Variable<String>(closedBy.value);
+    }
+    if (closedAt.present) {
+      map['closed_at'] = Variable<DateTime>(closedAt.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(
+        $AccountingPeriodsTable.$convertersyncStatus.toSql(syncStatus.value),
+      );
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (remoteUpdatedAt.present) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountingPeriodsCompanion(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('name: $name, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('status: $status, ')
+          ..write('closedBy: $closedBy, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BankStatementsTable extends BankStatements
+    with TableInfo<$BankStatementsTable, BankStatementTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BankStatementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _companyIdMeta = const VerificationMeta(
+    'companyId',
+  );
+  @override
+  late final GeneratedColumn<String> companyId = GeneratedColumn<String>(
+    'company_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES companies (id)',
+    ),
+  );
+  static const VerificationMeta _bankAccountIdMeta = const VerificationMeta(
+    'bankAccountId',
+  );
+  @override
+  late final GeneratedColumn<String> bankAccountId = GeneratedColumn<String>(
+    'bank_account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id)',
+    ),
+  );
+  static const VerificationMeta _statementNameMeta = const VerificationMeta(
+    'statementName',
+  );
+  @override
+  late final GeneratedColumn<String> statementName = GeneratedColumn<String>(
+    'statement_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startDateMeta = const VerificationMeta(
+    'startDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startDate = GeneratedColumn<DateTime>(
+    'start_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endDateMeta = const VerificationMeta(
+    'endDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endDate = GeneratedColumn<DateTime>(
+    'end_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _openingBalanceInCentsMeta =
+      const VerificationMeta('openingBalanceInCents');
+  @override
+  late final GeneratedColumn<int> openingBalanceInCents = GeneratedColumn<int>(
+    'opening_balance_in_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _closingBalanceInCentsMeta =
+      const VerificationMeta('closingBalanceInCents');
+  @override
+  late final GeneratedColumn<int> closingBalanceInCents = GeneratedColumn<int>(
+    'closing_balance_in_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('draft'),
+  );
+  static const VerificationMeta _reconciledByMeta = const VerificationMeta(
+    'reconciledBy',
+  );
+  @override
+  late final GeneratedColumn<String> reconciledBy = GeneratedColumn<String>(
+    'reconciled_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reconciledAtMeta = const VerificationMeta(
+    'reconciledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> reconciledAt = GeneratedColumn<DateTime>(
+    'reconciled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<SyncRecordStatus, String>
+  syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending'),
+  ).withConverter<SyncRecordStatus>($BankStatementsTable.$convertersyncStatus);
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _remoteUpdatedAtMeta = const VerificationMeta(
+    'remoteUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> remoteUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'remote_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    companyId,
+    bankAccountId,
+    statementName,
+    startDate,
+    endDate,
+    openingBalanceInCents,
+    closingBalanceInCents,
+    status,
+    reconciledBy,
+    reconciledAt,
+    createdBy,
+    modifiedBy,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bank_statements';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BankStatementTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('company_id')) {
+      context.handle(
+        _companyIdMeta,
+        companyId.isAcceptableOrUnknown(data['company_id']!, _companyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_companyIdMeta);
+    }
+    if (data.containsKey('bank_account_id')) {
+      context.handle(
+        _bankAccountIdMeta,
+        bankAccountId.isAcceptableOrUnknown(
+          data['bank_account_id']!,
+          _bankAccountIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_bankAccountIdMeta);
+    }
+    if (data.containsKey('statement_name')) {
+      context.handle(
+        _statementNameMeta,
+        statementName.isAcceptableOrUnknown(
+          data['statement_name']!,
+          _statementNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_statementNameMeta);
+    }
+    if (data.containsKey('start_date')) {
+      context.handle(
+        _startDateMeta,
+        startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startDateMeta);
+    }
+    if (data.containsKey('end_date')) {
+      context.handle(
+        _endDateMeta,
+        endDate.isAcceptableOrUnknown(data['end_date']!, _endDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endDateMeta);
+    }
+    if (data.containsKey('opening_balance_in_cents')) {
+      context.handle(
+        _openingBalanceInCentsMeta,
+        openingBalanceInCents.isAcceptableOrUnknown(
+          data['opening_balance_in_cents']!,
+          _openingBalanceInCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('closing_balance_in_cents')) {
+      context.handle(
+        _closingBalanceInCentsMeta,
+        closingBalanceInCents.isAcceptableOrUnknown(
+          data['closing_balance_in_cents']!,
+          _closingBalanceInCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('reconciled_by')) {
+      context.handle(
+        _reconciledByMeta,
+        reconciledBy.isAcceptableOrUnknown(
+          data['reconciled_by']!,
+          _reconciledByMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reconciled_at')) {
+      context.handle(
+        _reconciledAtMeta,
+        reconciledAt.isAcceptableOrUnknown(
+          data['reconciled_at']!,
+          _reconciledAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    if (data.containsKey('remote_updated_at')) {
+      context.handle(
+        _remoteUpdatedAtMeta,
+        remoteUpdatedAt.isAcceptableOrUnknown(
+          data['remote_updated_at']!,
+          _remoteUpdatedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BankStatementTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BankStatementTableData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      companyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}company_id'],
+      )!,
+      bankAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bank_account_id'],
+      )!,
+      statementName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}statement_name'],
+      )!,
+      startDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}start_date'],
+      )!,
+      endDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}end_date'],
+      )!,
+      openingBalanceInCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}opening_balance_in_cents'],
+      )!,
+      closingBalanceInCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}closing_balance_in_cents'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      reconciledBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reconciled_by'],
+      ),
+      reconciledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}reconciled_at'],
+      ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
+      syncStatus: $BankStatementsTable.$convertersyncStatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}sync_status'],
+        )!,
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      remoteUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}remote_updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $BankStatementsTable createAlias(String alias) {
+    return $BankStatementsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<SyncRecordStatus, String, String>
+  $convertersyncStatus = const EnumNameConverter<SyncRecordStatus>(
+    SyncRecordStatus.values,
+  );
+}
+
+class BankStatementTableData extends DataClass
+    implements Insertable<BankStatementTableData> {
+  final String id;
+  final String companyId;
+  final String bankAccountId;
+  final String statementName;
+  final DateTime startDate;
+  final DateTime endDate;
+  final int openingBalanceInCents;
+  final int closingBalanceInCents;
+  final String status;
+  final String? reconciledBy;
+  final DateTime? reconciledAt;
+  final String? createdBy;
+  final String? modifiedBy;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool isDeleted;
+  final SyncRecordStatus syncStatus;
+  final int revision;
+  final DateTime? remoteUpdatedAt;
+  const BankStatementTableData({
+    required this.id,
+    required this.companyId,
+    required this.bankAccountId,
+    required this.statementName,
+    required this.startDate,
+    required this.endDate,
+    required this.openingBalanceInCents,
+    required this.closingBalanceInCents,
+    required this.status,
+    this.reconciledBy,
+    this.reconciledAt,
+    this.createdBy,
+    this.modifiedBy,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.isDeleted,
+    required this.syncStatus,
+    required this.revision,
+    this.remoteUpdatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['company_id'] = Variable<String>(companyId);
+    map['bank_account_id'] = Variable<String>(bankAccountId);
+    map['statement_name'] = Variable<String>(statementName);
+    map['start_date'] = Variable<DateTime>(startDate);
+    map['end_date'] = Variable<DateTime>(endDate);
+    map['opening_balance_in_cents'] = Variable<int>(openingBalanceInCents);
+    map['closing_balance_in_cents'] = Variable<int>(closingBalanceInCents);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || reconciledBy != null) {
+      map['reconciled_by'] = Variable<String>(reconciledBy);
+    }
+    if (!nullToAbsent || reconciledAt != null) {
+      map['reconciled_at'] = Variable<DateTime>(reconciledAt);
+    }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    {
+      map['sync_status'] = Variable<String>(
+        $BankStatementsTable.$convertersyncStatus.toSql(syncStatus),
+      );
+    }
+    map['revision'] = Variable<int>(revision);
+    if (!nullToAbsent || remoteUpdatedAt != null) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
+    }
+    return map;
+  }
+
+  BankStatementsCompanion toCompanion(bool nullToAbsent) {
+    return BankStatementsCompanion(
+      id: Value(id),
+      companyId: Value(companyId),
+      bankAccountId: Value(bankAccountId),
+      statementName: Value(statementName),
+      startDate: Value(startDate),
+      endDate: Value(endDate),
+      openingBalanceInCents: Value(openingBalanceInCents),
+      closingBalanceInCents: Value(closingBalanceInCents),
+      status: Value(status),
+      reconciledBy: reconciledBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reconciledBy),
+      reconciledAt: reconciledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reconciledAt),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
+      syncStatus: Value(syncStatus),
+      revision: Value(revision),
+      remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteUpdatedAt),
+    );
+  }
+
+  factory BankStatementTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BankStatementTableData(
+      id: serializer.fromJson<String>(json['id']),
+      companyId: serializer.fromJson<String>(json['companyId']),
+      bankAccountId: serializer.fromJson<String>(json['bankAccountId']),
+      statementName: serializer.fromJson<String>(json['statementName']),
+      startDate: serializer.fromJson<DateTime>(json['startDate']),
+      endDate: serializer.fromJson<DateTime>(json['endDate']),
+      openingBalanceInCents: serializer.fromJson<int>(
+        json['openingBalanceInCents'],
+      ),
+      closingBalanceInCents: serializer.fromJson<int>(
+        json['closingBalanceInCents'],
+      ),
+      status: serializer.fromJson<String>(json['status']),
+      reconciledBy: serializer.fromJson<String?>(json['reconciledBy']),
+      reconciledAt: serializer.fromJson<DateTime?>(json['reconciledAt']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
+      syncStatus: $BankStatementsTable.$convertersyncStatus.fromJson(
+        serializer.fromJson<String>(json['syncStatus']),
+      ),
+      revision: serializer.fromJson<int>(json['revision']),
+      remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'companyId': serializer.toJson<String>(companyId),
+      'bankAccountId': serializer.toJson<String>(bankAccountId),
+      'statementName': serializer.toJson<String>(statementName),
+      'startDate': serializer.toJson<DateTime>(startDate),
+      'endDate': serializer.toJson<DateTime>(endDate),
+      'openingBalanceInCents': serializer.toJson<int>(openingBalanceInCents),
+      'closingBalanceInCents': serializer.toJson<int>(closingBalanceInCents),
+      'status': serializer.toJson<String>(status),
+      'reconciledBy': serializer.toJson<String?>(reconciledBy),
+      'reconciledAt': serializer.toJson<DateTime?>(reconciledAt),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
+      'syncStatus': serializer.toJson<String>(
+        $BankStatementsTable.$convertersyncStatus.toJson(syncStatus),
+      ),
+      'revision': serializer.toJson<int>(revision),
+      'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+    };
+  }
+
+  BankStatementTableData copyWith({
+    String? id,
+    String? companyId,
+    String? bankAccountId,
+    String? statementName,
+    DateTime? startDate,
+    DateTime? endDate,
+    int? openingBalanceInCents,
+    int? closingBalanceInCents,
+    String? status,
+    Value<String?> reconciledBy = const Value.absent(),
+    Value<DateTime?> reconciledAt = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool? isDeleted,
+    SyncRecordStatus? syncStatus,
+    int? revision,
+    Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+  }) => BankStatementTableData(
+    id: id ?? this.id,
+    companyId: companyId ?? this.companyId,
+    bankAccountId: bankAccountId ?? this.bankAccountId,
+    statementName: statementName ?? this.statementName,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate ?? this.endDate,
+    openingBalanceInCents: openingBalanceInCents ?? this.openingBalanceInCents,
+    closingBalanceInCents: closingBalanceInCents ?? this.closingBalanceInCents,
+    status: status ?? this.status,
+    reconciledBy: reconciledBy.present ? reconciledBy.value : this.reconciledBy,
+    reconciledAt: reconciledAt.present ? reconciledAt.value : this.reconciledAt,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
+    syncStatus: syncStatus ?? this.syncStatus,
+    revision: revision ?? this.revision,
+    remoteUpdatedAt: remoteUpdatedAt.present
+        ? remoteUpdatedAt.value
+        : this.remoteUpdatedAt,
+  );
+  BankStatementTableData copyWithCompanion(BankStatementsCompanion data) {
+    return BankStatementTableData(
+      id: data.id.present ? data.id.value : this.id,
+      companyId: data.companyId.present ? data.companyId.value : this.companyId,
+      bankAccountId: data.bankAccountId.present
+          ? data.bankAccountId.value
+          : this.bankAccountId,
+      statementName: data.statementName.present
+          ? data.statementName.value
+          : this.statementName,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      endDate: data.endDate.present ? data.endDate.value : this.endDate,
+      openingBalanceInCents: data.openingBalanceInCents.present
+          ? data.openingBalanceInCents.value
+          : this.openingBalanceInCents,
+      closingBalanceInCents: data.closingBalanceInCents.present
+          ? data.closingBalanceInCents.value
+          : this.closingBalanceInCents,
+      status: data.status.present ? data.status.value : this.status,
+      reconciledBy: data.reconciledBy.present
+          ? data.reconciledBy.value
+          : this.reconciledBy,
+      reconciledAt: data.reconciledAt.present
+          ? data.reconciledAt.value
+          : this.reconciledAt,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      remoteUpdatedAt: data.remoteUpdatedAt.present
+          ? data.remoteUpdatedAt.value
+          : this.remoteUpdatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankStatementTableData(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('bankAccountId: $bankAccountId, ')
+          ..write('statementName: $statementName, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('openingBalanceInCents: $openingBalanceInCents, ')
+          ..write('closingBalanceInCents: $closingBalanceInCents, ')
+          ..write('status: $status, ')
+          ..write('reconciledBy: $reconciledBy, ')
+          ..write('reconciledAt: $reconciledAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    companyId,
+    bankAccountId,
+    statementName,
+    startDate,
+    endDate,
+    openingBalanceInCents,
+    closingBalanceInCents,
+    status,
+    reconciledBy,
+    reconciledAt,
+    createdBy,
+    modifiedBy,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BankStatementTableData &&
+          other.id == this.id &&
+          other.companyId == this.companyId &&
+          other.bankAccountId == this.bankAccountId &&
+          other.statementName == this.statementName &&
+          other.startDate == this.startDate &&
+          other.endDate == this.endDate &&
+          other.openingBalanceInCents == this.openingBalanceInCents &&
+          other.closingBalanceInCents == this.closingBalanceInCents &&
+          other.status == this.status &&
+          other.reconciledBy == this.reconciledBy &&
+          other.reconciledAt == this.reconciledAt &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted &&
+          other.syncStatus == this.syncStatus &&
+          other.revision == this.revision &&
+          other.remoteUpdatedAt == this.remoteUpdatedAt);
+}
+
+class BankStatementsCompanion extends UpdateCompanion<BankStatementTableData> {
+  final Value<String> id;
+  final Value<String> companyId;
+  final Value<String> bankAccountId;
+  final Value<String> statementName;
+  final Value<DateTime> startDate;
+  final Value<DateTime> endDate;
+  final Value<int> openingBalanceInCents;
+  final Value<int> closingBalanceInCents;
+  final Value<String> status;
+  final Value<String?> reconciledBy;
+  final Value<DateTime?> reconciledAt;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<bool> isDeleted;
+  final Value<SyncRecordStatus> syncStatus;
+  final Value<int> revision;
+  final Value<DateTime?> remoteUpdatedAt;
+  final Value<int> rowid;
+  const BankStatementsCompanion({
+    this.id = const Value.absent(),
+    this.companyId = const Value.absent(),
+    this.bankAccountId = const Value.absent(),
+    this.statementName = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.endDate = const Value.absent(),
+    this.openingBalanceInCents = const Value.absent(),
+    this.closingBalanceInCents = const Value.absent(),
+    this.status = const Value.absent(),
+    this.reconciledBy = const Value.absent(),
+    this.reconciledAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BankStatementsCompanion.insert({
+    required String id,
+    required String companyId,
+    required String bankAccountId,
+    required String statementName,
+    required DateTime startDate,
+    required DateTime endDate,
+    this.openingBalanceInCents = const Value.absent(),
+    this.closingBalanceInCents = const Value.absent(),
+    this.status = const Value.absent(),
+    this.reconciledBy = const Value.absent(),
+    this.reconciledAt = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       companyId = Value(companyId),
+       bankAccountId = Value(bankAccountId),
+       statementName = Value(statementName),
+       startDate = Value(startDate),
+       endDate = Value(endDate);
+  static Insertable<BankStatementTableData> custom({
+    Expression<String>? id,
+    Expression<String>? companyId,
+    Expression<String>? bankAccountId,
+    Expression<String>? statementName,
+    Expression<DateTime>? startDate,
+    Expression<DateTime>? endDate,
+    Expression<int>? openingBalanceInCents,
+    Expression<int>? closingBalanceInCents,
+    Expression<String>? status,
+    Expression<String>? reconciledBy,
+    Expression<DateTime>? reconciledAt,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isDeleted,
+    Expression<String>? syncStatus,
+    Expression<int>? revision,
+    Expression<DateTime>? remoteUpdatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (companyId != null) 'company_id': companyId,
+      if (bankAccountId != null) 'bank_account_id': bankAccountId,
+      if (statementName != null) 'statement_name': statementName,
+      if (startDate != null) 'start_date': startDate,
+      if (endDate != null) 'end_date': endDate,
+      if (openingBalanceInCents != null)
+        'opening_balance_in_cents': openingBalanceInCents,
+      if (closingBalanceInCents != null)
+        'closing_balance_in_cents': closingBalanceInCents,
+      if (status != null) 'status': status,
+      if (reconciledBy != null) 'reconciled_by': reconciledBy,
+      if (reconciledAt != null) 'reconciled_at': reconciledAt,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (revision != null) 'revision': revision,
+      if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BankStatementsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? companyId,
+    Value<String>? bankAccountId,
+    Value<String>? statementName,
+    Value<DateTime>? startDate,
+    Value<DateTime>? endDate,
+    Value<int>? openingBalanceInCents,
+    Value<int>? closingBalanceInCents,
+    Value<String>? status,
+    Value<String?>? reconciledBy,
+    Value<DateTime?>? reconciledAt,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<bool>? isDeleted,
+    Value<SyncRecordStatus>? syncStatus,
+    Value<int>? revision,
+    Value<DateTime?>? remoteUpdatedAt,
+    Value<int>? rowid,
+  }) {
+    return BankStatementsCompanion(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      bankAccountId: bankAccountId ?? this.bankAccountId,
+      statementName: statementName ?? this.statementName,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      openingBalanceInCents:
+          openingBalanceInCents ?? this.openingBalanceInCents,
+      closingBalanceInCents:
+          closingBalanceInCents ?? this.closingBalanceInCents,
+      status: status ?? this.status,
+      reconciledBy: reconciledBy ?? this.reconciledBy,
+      reconciledAt: reconciledAt ?? this.reconciledAt,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+      syncStatus: syncStatus ?? this.syncStatus,
+      revision: revision ?? this.revision,
+      remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (companyId.present) {
+      map['company_id'] = Variable<String>(companyId.value);
+    }
+    if (bankAccountId.present) {
+      map['bank_account_id'] = Variable<String>(bankAccountId.value);
+    }
+    if (statementName.present) {
+      map['statement_name'] = Variable<String>(statementName.value);
+    }
+    if (startDate.present) {
+      map['start_date'] = Variable<DateTime>(startDate.value);
+    }
+    if (endDate.present) {
+      map['end_date'] = Variable<DateTime>(endDate.value);
+    }
+    if (openingBalanceInCents.present) {
+      map['opening_balance_in_cents'] = Variable<int>(
+        openingBalanceInCents.value,
+      );
+    }
+    if (closingBalanceInCents.present) {
+      map['closing_balance_in_cents'] = Variable<int>(
+        closingBalanceInCents.value,
+      );
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (reconciledBy.present) {
+      map['reconciled_by'] = Variable<String>(reconciledBy.value);
+    }
+    if (reconciledAt.present) {
+      map['reconciled_at'] = Variable<DateTime>(reconciledAt.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(
+        $BankStatementsTable.$convertersyncStatus.toSql(syncStatus.value),
+      );
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (remoteUpdatedAt.present) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankStatementsCompanion(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('bankAccountId: $bankAccountId, ')
+          ..write('statementName: $statementName, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('openingBalanceInCents: $openingBalanceInCents, ')
+          ..write('closingBalanceInCents: $closingBalanceInCents, ')
+          ..write('status: $status, ')
+          ..write('reconciledBy: $reconciledBy, ')
+          ..write('reconciledAt: $reconciledAt, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BankStatementLinesTable extends BankStatementLines
+    with TableInfo<$BankStatementLinesTable, BankStatementLineTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BankStatementLinesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _companyIdMeta = const VerificationMeta(
+    'companyId',
+  );
+  @override
+  late final GeneratedColumn<String> companyId = GeneratedColumn<String>(
+    'company_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES companies (id)',
+    ),
+  );
+  static const VerificationMeta _statementIdMeta = const VerificationMeta(
+    'statementId',
+  );
+  @override
+  late final GeneratedColumn<String> statementId = GeneratedColumn<String>(
+    'statement_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES bank_statements (id)',
+    ),
+  );
+  static const VerificationMeta _transactionDateMeta = const VerificationMeta(
+    'transactionDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> transactionDate =
+      GeneratedColumn<DateTime>(
+        'transaction_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _referenceNumberMeta = const VerificationMeta(
+    'referenceNumber',
+  );
+  @override
+  late final GeneratedColumn<String> referenceNumber = GeneratedColumn<String>(
+    'reference_number',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _debitInCentsMeta = const VerificationMeta(
+    'debitInCents',
+  );
+  @override
+  late final GeneratedColumn<int> debitInCents = GeneratedColumn<int>(
+    'debit_in_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _creditInCentsMeta = const VerificationMeta(
+    'creditInCents',
+  );
+  @override
+  late final GeneratedColumn<int> creditInCents = GeneratedColumn<int>(
+    'credit_in_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _balanceInCentsMeta = const VerificationMeta(
+    'balanceInCents',
+  );
+  @override
+  late final GeneratedColumn<int> balanceInCents = GeneratedColumn<int>(
+    'balance_in_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _matchStatusMeta = const VerificationMeta(
+    'matchStatus',
+  );
+  @override
+  late final GeneratedColumn<String> matchStatus = GeneratedColumn<String>(
+    'match_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('unmatched'),
+  );
+  static const VerificationMeta _matchedJournalIdMeta = const VerificationMeta(
+    'matchedJournalId',
+  );
+  @override
+  late final GeneratedColumn<String> matchedJournalId = GeneratedColumn<String>(
+    'matched_journal_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _matchedJournalLineIdMeta =
+      const VerificationMeta('matchedJournalLineId');
+  @override
+  late final GeneratedColumn<String> matchedJournalLineId =
+      GeneratedColumn<String>(
+        'matched_journal_line_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _matchedVoucherIdMeta = const VerificationMeta(
+    'matchedVoucherId',
+  );
+  @override
+  late final GeneratedColumn<String> matchedVoucherId = GeneratedColumn<String>(
+    'matched_voucher_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _adjustmentJournalIdMeta =
+      const VerificationMeta('adjustmentJournalId');
+  @override
+  late final GeneratedColumn<String> adjustmentJournalId =
+      GeneratedColumn<String>(
+        'adjustment_journal_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modifiedByMeta = const VerificationMeta(
+    'modifiedBy',
+  );
+  @override
+  late final GeneratedColumn<String> modifiedBy = GeneratedColumn<String>(
+    'modified_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<SyncRecordStatus, String>
+  syncStatus =
+      GeneratedColumn<String>(
+        'sync_status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('pending'),
+      ).withConverter<SyncRecordStatus>(
+        $BankStatementLinesTable.$convertersyncStatus,
+      );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _remoteUpdatedAtMeta = const VerificationMeta(
+    'remoteUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> remoteUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'remote_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    companyId,
+    statementId,
+    transactionDate,
+    description,
+    referenceNumber,
+    debitInCents,
+    creditInCents,
+    balanceInCents,
+    matchStatus,
+    matchedJournalId,
+    matchedJournalLineId,
+    matchedVoucherId,
+    adjustmentJournalId,
+    notes,
+    createdBy,
+    modifiedBy,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bank_statement_lines';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BankStatementLineTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('company_id')) {
+      context.handle(
+        _companyIdMeta,
+        companyId.isAcceptableOrUnknown(data['company_id']!, _companyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_companyIdMeta);
+    }
+    if (data.containsKey('statement_id')) {
+      context.handle(
+        _statementIdMeta,
+        statementId.isAcceptableOrUnknown(
+          data['statement_id']!,
+          _statementIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_statementIdMeta);
+    }
+    if (data.containsKey('transaction_date')) {
+      context.handle(
+        _transactionDateMeta,
+        transactionDate.isAcceptableOrUnknown(
+          data['transaction_date']!,
+          _transactionDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionDateMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('reference_number')) {
+      context.handle(
+        _referenceNumberMeta,
+        referenceNumber.isAcceptableOrUnknown(
+          data['reference_number']!,
+          _referenceNumberMeta,
+        ),
+      );
+    }
+    if (data.containsKey('debit_in_cents')) {
+      context.handle(
+        _debitInCentsMeta,
+        debitInCents.isAcceptableOrUnknown(
+          data['debit_in_cents']!,
+          _debitInCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('credit_in_cents')) {
+      context.handle(
+        _creditInCentsMeta,
+        creditInCents.isAcceptableOrUnknown(
+          data['credit_in_cents']!,
+          _creditInCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('balance_in_cents')) {
+      context.handle(
+        _balanceInCentsMeta,
+        balanceInCents.isAcceptableOrUnknown(
+          data['balance_in_cents']!,
+          _balanceInCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('match_status')) {
+      context.handle(
+        _matchStatusMeta,
+        matchStatus.isAcceptableOrUnknown(
+          data['match_status']!,
+          _matchStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('matched_journal_id')) {
+      context.handle(
+        _matchedJournalIdMeta,
+        matchedJournalId.isAcceptableOrUnknown(
+          data['matched_journal_id']!,
+          _matchedJournalIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('matched_journal_line_id')) {
+      context.handle(
+        _matchedJournalLineIdMeta,
+        matchedJournalLineId.isAcceptableOrUnknown(
+          data['matched_journal_line_id']!,
+          _matchedJournalLineIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('matched_voucher_id')) {
+      context.handle(
+        _matchedVoucherIdMeta,
+        matchedVoucherId.isAcceptableOrUnknown(
+          data['matched_voucher_id']!,
+          _matchedVoucherIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('adjustment_journal_id')) {
+      context.handle(
+        _adjustmentJournalIdMeta,
+        adjustmentJournalId.isAcceptableOrUnknown(
+          data['adjustment_journal_id']!,
+          _adjustmentJournalIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('modified_by')) {
+      context.handle(
+        _modifiedByMeta,
+        modifiedBy.isAcceptableOrUnknown(data['modified_by']!, _modifiedByMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    if (data.containsKey('remote_updated_at')) {
+      context.handle(
+        _remoteUpdatedAtMeta,
+        remoteUpdatedAt.isAcceptableOrUnknown(
+          data['remote_updated_at']!,
+          _remoteUpdatedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BankStatementLineTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BankStatementLineTableData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      companyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}company_id'],
+      )!,
+      statementId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}statement_id'],
+      )!,
+      transactionDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}transaction_date'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      referenceNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reference_number'],
+      ),
+      debitInCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}debit_in_cents'],
+      )!,
+      creditInCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}credit_in_cents'],
+      )!,
+      balanceInCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}balance_in_cents'],
+      ),
+      matchStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}match_status'],
+      )!,
+      matchedJournalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}matched_journal_id'],
+      ),
+      matchedJournalLineId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}matched_journal_line_id'],
+      ),
+      matchedVoucherId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}matched_voucher_id'],
+      ),
+      adjustmentJournalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adjustment_journal_id'],
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      modifiedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modified_by'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
+      syncStatus: $BankStatementLinesTable.$convertersyncStatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}sync_status'],
+        )!,
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      remoteUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}remote_updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $BankStatementLinesTable createAlias(String alias) {
+    return $BankStatementLinesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<SyncRecordStatus, String, String>
+  $convertersyncStatus = const EnumNameConverter<SyncRecordStatus>(
+    SyncRecordStatus.values,
+  );
+}
+
+class BankStatementLineTableData extends DataClass
+    implements Insertable<BankStatementLineTableData> {
+  final String id;
+  final String companyId;
+  final String statementId;
+  final DateTime transactionDate;
+  final String description;
+  final String? referenceNumber;
+  final int debitInCents;
+  final int creditInCents;
+  final int? balanceInCents;
+  final String matchStatus;
+  final String? matchedJournalId;
+  final String? matchedJournalLineId;
+  final String? matchedVoucherId;
+  final String? adjustmentJournalId;
+  final String? notes;
+  final String? createdBy;
+  final String? modifiedBy;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool isDeleted;
+  final SyncRecordStatus syncStatus;
+  final int revision;
+  final DateTime? remoteUpdatedAt;
+  const BankStatementLineTableData({
+    required this.id,
+    required this.companyId,
+    required this.statementId,
+    required this.transactionDate,
+    required this.description,
+    this.referenceNumber,
+    required this.debitInCents,
+    required this.creditInCents,
+    this.balanceInCents,
+    required this.matchStatus,
+    this.matchedJournalId,
+    this.matchedJournalLineId,
+    this.matchedVoucherId,
+    this.adjustmentJournalId,
+    this.notes,
+    this.createdBy,
+    this.modifiedBy,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.isDeleted,
+    required this.syncStatus,
+    required this.revision,
+    this.remoteUpdatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['company_id'] = Variable<String>(companyId);
+    map['statement_id'] = Variable<String>(statementId);
+    map['transaction_date'] = Variable<DateTime>(transactionDate);
+    map['description'] = Variable<String>(description);
+    if (!nullToAbsent || referenceNumber != null) {
+      map['reference_number'] = Variable<String>(referenceNumber);
+    }
+    map['debit_in_cents'] = Variable<int>(debitInCents);
+    map['credit_in_cents'] = Variable<int>(creditInCents);
+    if (!nullToAbsent || balanceInCents != null) {
+      map['balance_in_cents'] = Variable<int>(balanceInCents);
+    }
+    map['match_status'] = Variable<String>(matchStatus);
+    if (!nullToAbsent || matchedJournalId != null) {
+      map['matched_journal_id'] = Variable<String>(matchedJournalId);
+    }
+    if (!nullToAbsent || matchedJournalLineId != null) {
+      map['matched_journal_line_id'] = Variable<String>(matchedJournalLineId);
+    }
+    if (!nullToAbsent || matchedVoucherId != null) {
+      map['matched_voucher_id'] = Variable<String>(matchedVoucherId);
+    }
+    if (!nullToAbsent || adjustmentJournalId != null) {
+      map['adjustment_journal_id'] = Variable<String>(adjustmentJournalId);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || modifiedBy != null) {
+      map['modified_by'] = Variable<String>(modifiedBy);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    {
+      map['sync_status'] = Variable<String>(
+        $BankStatementLinesTable.$convertersyncStatus.toSql(syncStatus),
+      );
+    }
+    map['revision'] = Variable<int>(revision);
+    if (!nullToAbsent || remoteUpdatedAt != null) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
+    }
+    return map;
+  }
+
+  BankStatementLinesCompanion toCompanion(bool nullToAbsent) {
+    return BankStatementLinesCompanion(
+      id: Value(id),
+      companyId: Value(companyId),
+      statementId: Value(statementId),
+      transactionDate: Value(transactionDate),
+      description: Value(description),
+      referenceNumber: referenceNumber == null && nullToAbsent
+          ? const Value.absent()
+          : Value(referenceNumber),
+      debitInCents: Value(debitInCents),
+      creditInCents: Value(creditInCents),
+      balanceInCents: balanceInCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(balanceInCents),
+      matchStatus: Value(matchStatus),
+      matchedJournalId: matchedJournalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(matchedJournalId),
+      matchedJournalLineId: matchedJournalLineId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(matchedJournalLineId),
+      matchedVoucherId: matchedVoucherId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(matchedVoucherId),
+      adjustmentJournalId: adjustmentJournalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(adjustmentJournalId),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      modifiedBy: modifiedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modifiedBy),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
+      syncStatus: Value(syncStatus),
+      revision: Value(revision),
+      remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteUpdatedAt),
+    );
+  }
+
+  factory BankStatementLineTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BankStatementLineTableData(
+      id: serializer.fromJson<String>(json['id']),
+      companyId: serializer.fromJson<String>(json['companyId']),
+      statementId: serializer.fromJson<String>(json['statementId']),
+      transactionDate: serializer.fromJson<DateTime>(json['transactionDate']),
+      description: serializer.fromJson<String>(json['description']),
+      referenceNumber: serializer.fromJson<String?>(json['referenceNumber']),
+      debitInCents: serializer.fromJson<int>(json['debitInCents']),
+      creditInCents: serializer.fromJson<int>(json['creditInCents']),
+      balanceInCents: serializer.fromJson<int?>(json['balanceInCents']),
+      matchStatus: serializer.fromJson<String>(json['matchStatus']),
+      matchedJournalId: serializer.fromJson<String?>(json['matchedJournalId']),
+      matchedJournalLineId: serializer.fromJson<String?>(
+        json['matchedJournalLineId'],
+      ),
+      matchedVoucherId: serializer.fromJson<String?>(json['matchedVoucherId']),
+      adjustmentJournalId: serializer.fromJson<String?>(
+        json['adjustmentJournalId'],
+      ),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      modifiedBy: serializer.fromJson<String?>(json['modifiedBy']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
+      syncStatus: $BankStatementLinesTable.$convertersyncStatus.fromJson(
+        serializer.fromJson<String>(json['syncStatus']),
+      ),
+      revision: serializer.fromJson<int>(json['revision']),
+      remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'companyId': serializer.toJson<String>(companyId),
+      'statementId': serializer.toJson<String>(statementId),
+      'transactionDate': serializer.toJson<DateTime>(transactionDate),
+      'description': serializer.toJson<String>(description),
+      'referenceNumber': serializer.toJson<String?>(referenceNumber),
+      'debitInCents': serializer.toJson<int>(debitInCents),
+      'creditInCents': serializer.toJson<int>(creditInCents),
+      'balanceInCents': serializer.toJson<int?>(balanceInCents),
+      'matchStatus': serializer.toJson<String>(matchStatus),
+      'matchedJournalId': serializer.toJson<String?>(matchedJournalId),
+      'matchedJournalLineId': serializer.toJson<String?>(matchedJournalLineId),
+      'matchedVoucherId': serializer.toJson<String?>(matchedVoucherId),
+      'adjustmentJournalId': serializer.toJson<String?>(adjustmentJournalId),
+      'notes': serializer.toJson<String?>(notes),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'modifiedBy': serializer.toJson<String?>(modifiedBy),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
+      'syncStatus': serializer.toJson<String>(
+        $BankStatementLinesTable.$convertersyncStatus.toJson(syncStatus),
+      ),
+      'revision': serializer.toJson<int>(revision),
+      'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+    };
+  }
+
+  BankStatementLineTableData copyWith({
+    String? id,
+    String? companyId,
+    String? statementId,
+    DateTime? transactionDate,
+    String? description,
+    Value<String?> referenceNumber = const Value.absent(),
+    int? debitInCents,
+    int? creditInCents,
+    Value<int?> balanceInCents = const Value.absent(),
+    String? matchStatus,
+    Value<String?> matchedJournalId = const Value.absent(),
+    Value<String?> matchedJournalLineId = const Value.absent(),
+    Value<String?> matchedVoucherId = const Value.absent(),
+    Value<String?> adjustmentJournalId = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> modifiedBy = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool? isDeleted,
+    SyncRecordStatus? syncStatus,
+    int? revision,
+    Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+  }) => BankStatementLineTableData(
+    id: id ?? this.id,
+    companyId: companyId ?? this.companyId,
+    statementId: statementId ?? this.statementId,
+    transactionDate: transactionDate ?? this.transactionDate,
+    description: description ?? this.description,
+    referenceNumber: referenceNumber.present
+        ? referenceNumber.value
+        : this.referenceNumber,
+    debitInCents: debitInCents ?? this.debitInCents,
+    creditInCents: creditInCents ?? this.creditInCents,
+    balanceInCents: balanceInCents.present
+        ? balanceInCents.value
+        : this.balanceInCents,
+    matchStatus: matchStatus ?? this.matchStatus,
+    matchedJournalId: matchedJournalId.present
+        ? matchedJournalId.value
+        : this.matchedJournalId,
+    matchedJournalLineId: matchedJournalLineId.present
+        ? matchedJournalLineId.value
+        : this.matchedJournalLineId,
+    matchedVoucherId: matchedVoucherId.present
+        ? matchedVoucherId.value
+        : this.matchedVoucherId,
+    adjustmentJournalId: adjustmentJournalId.present
+        ? adjustmentJournalId.value
+        : this.adjustmentJournalId,
+    notes: notes.present ? notes.value : this.notes,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    modifiedBy: modifiedBy.present ? modifiedBy.value : this.modifiedBy,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
+    syncStatus: syncStatus ?? this.syncStatus,
+    revision: revision ?? this.revision,
+    remoteUpdatedAt: remoteUpdatedAt.present
+        ? remoteUpdatedAt.value
+        : this.remoteUpdatedAt,
+  );
+  BankStatementLineTableData copyWithCompanion(
+    BankStatementLinesCompanion data,
+  ) {
+    return BankStatementLineTableData(
+      id: data.id.present ? data.id.value : this.id,
+      companyId: data.companyId.present ? data.companyId.value : this.companyId,
+      statementId: data.statementId.present
+          ? data.statementId.value
+          : this.statementId,
+      transactionDate: data.transactionDate.present
+          ? data.transactionDate.value
+          : this.transactionDate,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      referenceNumber: data.referenceNumber.present
+          ? data.referenceNumber.value
+          : this.referenceNumber,
+      debitInCents: data.debitInCents.present
+          ? data.debitInCents.value
+          : this.debitInCents,
+      creditInCents: data.creditInCents.present
+          ? data.creditInCents.value
+          : this.creditInCents,
+      balanceInCents: data.balanceInCents.present
+          ? data.balanceInCents.value
+          : this.balanceInCents,
+      matchStatus: data.matchStatus.present
+          ? data.matchStatus.value
+          : this.matchStatus,
+      matchedJournalId: data.matchedJournalId.present
+          ? data.matchedJournalId.value
+          : this.matchedJournalId,
+      matchedJournalLineId: data.matchedJournalLineId.present
+          ? data.matchedJournalLineId.value
+          : this.matchedJournalLineId,
+      matchedVoucherId: data.matchedVoucherId.present
+          ? data.matchedVoucherId.value
+          : this.matchedVoucherId,
+      adjustmentJournalId: data.adjustmentJournalId.present
+          ? data.adjustmentJournalId.value
+          : this.adjustmentJournalId,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      modifiedBy: data.modifiedBy.present
+          ? data.modifiedBy.value
+          : this.modifiedBy,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      remoteUpdatedAt: data.remoteUpdatedAt.present
+          ? data.remoteUpdatedAt.value
+          : this.remoteUpdatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankStatementLineTableData(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('statementId: $statementId, ')
+          ..write('transactionDate: $transactionDate, ')
+          ..write('description: $description, ')
+          ..write('referenceNumber: $referenceNumber, ')
+          ..write('debitInCents: $debitInCents, ')
+          ..write('creditInCents: $creditInCents, ')
+          ..write('balanceInCents: $balanceInCents, ')
+          ..write('matchStatus: $matchStatus, ')
+          ..write('matchedJournalId: $matchedJournalId, ')
+          ..write('matchedJournalLineId: $matchedJournalLineId, ')
+          ..write('matchedVoucherId: $matchedVoucherId, ')
+          ..write('adjustmentJournalId: $adjustmentJournalId, ')
+          ..write('notes: $notes, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    companyId,
+    statementId,
+    transactionDate,
+    description,
+    referenceNumber,
+    debitInCents,
+    creditInCents,
+    balanceInCents,
+    matchStatus,
+    matchedJournalId,
+    matchedJournalLineId,
+    matchedVoucherId,
+    adjustmentJournalId,
+    notes,
+    createdBy,
+    modifiedBy,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BankStatementLineTableData &&
+          other.id == this.id &&
+          other.companyId == this.companyId &&
+          other.statementId == this.statementId &&
+          other.transactionDate == this.transactionDate &&
+          other.description == this.description &&
+          other.referenceNumber == this.referenceNumber &&
+          other.debitInCents == this.debitInCents &&
+          other.creditInCents == this.creditInCents &&
+          other.balanceInCents == this.balanceInCents &&
+          other.matchStatus == this.matchStatus &&
+          other.matchedJournalId == this.matchedJournalId &&
+          other.matchedJournalLineId == this.matchedJournalLineId &&
+          other.matchedVoucherId == this.matchedVoucherId &&
+          other.adjustmentJournalId == this.adjustmentJournalId &&
+          other.notes == this.notes &&
+          other.createdBy == this.createdBy &&
+          other.modifiedBy == this.modifiedBy &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted &&
+          other.syncStatus == this.syncStatus &&
+          other.revision == this.revision &&
+          other.remoteUpdatedAt == this.remoteUpdatedAt);
+}
+
+class BankStatementLinesCompanion
+    extends UpdateCompanion<BankStatementLineTableData> {
+  final Value<String> id;
+  final Value<String> companyId;
+  final Value<String> statementId;
+  final Value<DateTime> transactionDate;
+  final Value<String> description;
+  final Value<String?> referenceNumber;
+  final Value<int> debitInCents;
+  final Value<int> creditInCents;
+  final Value<int?> balanceInCents;
+  final Value<String> matchStatus;
+  final Value<String?> matchedJournalId;
+  final Value<String?> matchedJournalLineId;
+  final Value<String?> matchedVoucherId;
+  final Value<String?> adjustmentJournalId;
+  final Value<String?> notes;
+  final Value<String?> createdBy;
+  final Value<String?> modifiedBy;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<bool> isDeleted;
+  final Value<SyncRecordStatus> syncStatus;
+  final Value<int> revision;
+  final Value<DateTime?> remoteUpdatedAt;
+  final Value<int> rowid;
+  const BankStatementLinesCompanion({
+    this.id = const Value.absent(),
+    this.companyId = const Value.absent(),
+    this.statementId = const Value.absent(),
+    this.transactionDate = const Value.absent(),
+    this.description = const Value.absent(),
+    this.referenceNumber = const Value.absent(),
+    this.debitInCents = const Value.absent(),
+    this.creditInCents = const Value.absent(),
+    this.balanceInCents = const Value.absent(),
+    this.matchStatus = const Value.absent(),
+    this.matchedJournalId = const Value.absent(),
+    this.matchedJournalLineId = const Value.absent(),
+    this.matchedVoucherId = const Value.absent(),
+    this.adjustmentJournalId = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BankStatementLinesCompanion.insert({
+    required String id,
+    required String companyId,
+    required String statementId,
+    required DateTime transactionDate,
+    required String description,
+    this.referenceNumber = const Value.absent(),
+    this.debitInCents = const Value.absent(),
+    this.creditInCents = const Value.absent(),
+    this.balanceInCents = const Value.absent(),
+    this.matchStatus = const Value.absent(),
+    this.matchedJournalId = const Value.absent(),
+    this.matchedJournalLineId = const Value.absent(),
+    this.matchedVoucherId = const Value.absent(),
+    this.adjustmentJournalId = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.modifiedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       companyId = Value(companyId),
+       statementId = Value(statementId),
+       transactionDate = Value(transactionDate),
+       description = Value(description);
+  static Insertable<BankStatementLineTableData> custom({
+    Expression<String>? id,
+    Expression<String>? companyId,
+    Expression<String>? statementId,
+    Expression<DateTime>? transactionDate,
+    Expression<String>? description,
+    Expression<String>? referenceNumber,
+    Expression<int>? debitInCents,
+    Expression<int>? creditInCents,
+    Expression<int>? balanceInCents,
+    Expression<String>? matchStatus,
+    Expression<String>? matchedJournalId,
+    Expression<String>? matchedJournalLineId,
+    Expression<String>? matchedVoucherId,
+    Expression<String>? adjustmentJournalId,
+    Expression<String>? notes,
+    Expression<String>? createdBy,
+    Expression<String>? modifiedBy,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isDeleted,
+    Expression<String>? syncStatus,
+    Expression<int>? revision,
+    Expression<DateTime>? remoteUpdatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (companyId != null) 'company_id': companyId,
+      if (statementId != null) 'statement_id': statementId,
+      if (transactionDate != null) 'transaction_date': transactionDate,
+      if (description != null) 'description': description,
+      if (referenceNumber != null) 'reference_number': referenceNumber,
+      if (debitInCents != null) 'debit_in_cents': debitInCents,
+      if (creditInCents != null) 'credit_in_cents': creditInCents,
+      if (balanceInCents != null) 'balance_in_cents': balanceInCents,
+      if (matchStatus != null) 'match_status': matchStatus,
+      if (matchedJournalId != null) 'matched_journal_id': matchedJournalId,
+      if (matchedJournalLineId != null)
+        'matched_journal_line_id': matchedJournalLineId,
+      if (matchedVoucherId != null) 'matched_voucher_id': matchedVoucherId,
+      if (adjustmentJournalId != null)
+        'adjustment_journal_id': adjustmentJournalId,
+      if (notes != null) 'notes': notes,
+      if (createdBy != null) 'created_by': createdBy,
+      if (modifiedBy != null) 'modified_by': modifiedBy,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (revision != null) 'revision': revision,
+      if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BankStatementLinesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? companyId,
+    Value<String>? statementId,
+    Value<DateTime>? transactionDate,
+    Value<String>? description,
+    Value<String?>? referenceNumber,
+    Value<int>? debitInCents,
+    Value<int>? creditInCents,
+    Value<int?>? balanceInCents,
+    Value<String>? matchStatus,
+    Value<String?>? matchedJournalId,
+    Value<String?>? matchedJournalLineId,
+    Value<String?>? matchedVoucherId,
+    Value<String?>? adjustmentJournalId,
+    Value<String?>? notes,
+    Value<String?>? createdBy,
+    Value<String?>? modifiedBy,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<bool>? isDeleted,
+    Value<SyncRecordStatus>? syncStatus,
+    Value<int>? revision,
+    Value<DateTime?>? remoteUpdatedAt,
+    Value<int>? rowid,
+  }) {
+    return BankStatementLinesCompanion(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      statementId: statementId ?? this.statementId,
+      transactionDate: transactionDate ?? this.transactionDate,
+      description: description ?? this.description,
+      referenceNumber: referenceNumber ?? this.referenceNumber,
+      debitInCents: debitInCents ?? this.debitInCents,
+      creditInCents: creditInCents ?? this.creditInCents,
+      balanceInCents: balanceInCents ?? this.balanceInCents,
+      matchStatus: matchStatus ?? this.matchStatus,
+      matchedJournalId: matchedJournalId ?? this.matchedJournalId,
+      matchedJournalLineId: matchedJournalLineId ?? this.matchedJournalLineId,
+      matchedVoucherId: matchedVoucherId ?? this.matchedVoucherId,
+      adjustmentJournalId: adjustmentJournalId ?? this.adjustmentJournalId,
+      notes: notes ?? this.notes,
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+      syncStatus: syncStatus ?? this.syncStatus,
+      revision: revision ?? this.revision,
+      remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (companyId.present) {
+      map['company_id'] = Variable<String>(companyId.value);
+    }
+    if (statementId.present) {
+      map['statement_id'] = Variable<String>(statementId.value);
+    }
+    if (transactionDate.present) {
+      map['transaction_date'] = Variable<DateTime>(transactionDate.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (referenceNumber.present) {
+      map['reference_number'] = Variable<String>(referenceNumber.value);
+    }
+    if (debitInCents.present) {
+      map['debit_in_cents'] = Variable<int>(debitInCents.value);
+    }
+    if (creditInCents.present) {
+      map['credit_in_cents'] = Variable<int>(creditInCents.value);
+    }
+    if (balanceInCents.present) {
+      map['balance_in_cents'] = Variable<int>(balanceInCents.value);
+    }
+    if (matchStatus.present) {
+      map['match_status'] = Variable<String>(matchStatus.value);
+    }
+    if (matchedJournalId.present) {
+      map['matched_journal_id'] = Variable<String>(matchedJournalId.value);
+    }
+    if (matchedJournalLineId.present) {
+      map['matched_journal_line_id'] = Variable<String>(
+        matchedJournalLineId.value,
+      );
+    }
+    if (matchedVoucherId.present) {
+      map['matched_voucher_id'] = Variable<String>(matchedVoucherId.value);
+    }
+    if (adjustmentJournalId.present) {
+      map['adjustment_journal_id'] = Variable<String>(
+        adjustmentJournalId.value,
+      );
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (modifiedBy.present) {
+      map['modified_by'] = Variable<String>(modifiedBy.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(
+        $BankStatementLinesTable.$convertersyncStatus.toSql(syncStatus.value),
+      );
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (remoteUpdatedAt.present) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankStatementLinesCompanion(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('statementId: $statementId, ')
+          ..write('transactionDate: $transactionDate, ')
+          ..write('description: $description, ')
+          ..write('referenceNumber: $referenceNumber, ')
+          ..write('debitInCents: $debitInCents, ')
+          ..write('creditInCents: $creditInCents, ')
+          ..write('balanceInCents: $balanceInCents, ')
+          ..write('matchStatus: $matchStatus, ')
+          ..write('matchedJournalId: $matchedJournalId, ')
+          ..write('matchedJournalLineId: $matchedJournalLineId, ')
+          ..write('matchedVoucherId: $matchedVoucherId, ')
+          ..write('adjustmentJournalId: $adjustmentJournalId, ')
+          ..write('notes: $notes, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('modifiedBy: $modifiedBy, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -21811,6 +26155,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ExpenseRecurringRulesTable(this);
   late final $ExpenseAttachmentsTable expenseAttachments =
       $ExpenseAttachmentsTable(this);
+  late final $AccountingPeriodsTable accountingPeriods =
+      $AccountingPeriodsTable(this);
+  late final $BankStatementsTable bankStatements = $BankStatementsTable(this);
+  late final $BankStatementLinesTable bankStatementLines =
+      $BankStatementLinesTable(this);
   late final Index companiesProfileIdIdx = Index(
     'companies_profile_id_idx',
     'CREATE UNIQUE INDEX companies_profile_id_idx ON companies (profile_id)',
@@ -21887,6 +26236,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'exp_attachments_profile_txn_idx',
     'CREATE INDEX exp_attachments_profile_txn_idx ON expense_attachments (profile_id, transaction_id)',
   );
+  late final Index accountingPeriodsCompanyDatesIdx = Index(
+    'accounting_periods_company_dates_idx',
+    'CREATE INDEX accounting_periods_company_dates_idx ON accounting_periods (company_id, start_date, end_date)',
+  );
+  late final Index bankStatementsCompanyAccountIdx = Index(
+    'bank_statements_company_account_idx',
+    'CREATE INDEX bank_statements_company_account_idx ON bank_statements (company_id, bank_account_id)',
+  );
+  late final Index bankStatementLinesStmtIdx = Index(
+    'bank_statement_lines_stmt_idx',
+    'CREATE INDEX bank_statement_lines_stmt_idx ON bank_statement_lines (statement_id, transaction_date)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -21917,6 +26278,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     expenseBudgets,
     expenseRecurringRules,
     expenseAttachments,
+    accountingPeriods,
+    bankStatements,
+    bankStatementLines,
     companiesProfileIdIdx,
     sharedMembershipsProfileAccountIdx,
     sharedDevicesAccountDeviceIdx,
@@ -21936,6 +26300,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     expBudgetsProfileCategoryIdx,
     expRecurringProfileNextIdx,
     expAttachmentsProfileTxnIdx,
+    accountingPeriodsCompanyDatesIdx,
+    bankStatementsCompanyAccountIdx,
+    bankStatementLinesStmtIdx,
   ];
 }
 
@@ -23135,6 +27502,13 @@ typedef $$CompaniesTableCreateCompanionBuilder =
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
       Value<String?> ownerId,
+      Value<int> financialYearStartMonth,
+      Value<String> dateFormat,
+      Value<String> numberFormat,
+      Value<String?> voucherNumberingJson,
+      Value<DateTime?> booksLockedBefore,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$CompaniesTableUpdateCompanionBuilder =
@@ -23169,6 +27543,13 @@ typedef $$CompaniesTableUpdateCompanionBuilder =
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
       Value<String?> ownerId,
+      Value<int> financialYearStartMonth,
+      Value<String> dateFormat,
+      Value<String> numberFormat,
+      Value<String?> voucherNumberingJson,
+      Value<DateTime?> booksLockedBefore,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -23224,6 +27605,72 @@ final class $$CompaniesTableReferences
     ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_ledgerEntriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $AccountingPeriodsTable,
+    List<AccountingPeriodTableData>
+  >
+  _accountingPeriodsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.accountingPeriods,
+        aliasName: 'companies__id__accounting_periods__company_id',
+      );
+
+  $$AccountingPeriodsTableProcessedTableManager get accountingPeriodsRefs {
+    final manager = $$AccountingPeriodsTableTableManager(
+      $_db,
+      $_db.accountingPeriods,
+    ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _accountingPeriodsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BankStatementsTable, List<BankStatementTableData>>
+  _bankStatementsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.bankStatements,
+    aliasName: 'companies__id__bank_statements__company_id',
+  );
+
+  $$BankStatementsTableProcessedTableManager get bankStatementsRefs {
+    final manager = $$BankStatementsTableTableManager(
+      $_db,
+      $_db.bankStatements,
+    ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_bankStatementsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $BankStatementLinesTable,
+    List<BankStatementLineTableData>
+  >
+  _bankStatementLinesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.bankStatementLines,
+        aliasName: 'companies__id__bank_statement_lines__company_id',
+      );
+
+  $$BankStatementLinesTableProcessedTableManager get bankStatementLinesRefs {
+    final manager = $$BankStatementLinesTableTableManager(
+      $_db,
+      $_db.bankStatementLines,
+    ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _bankStatementLinesRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -23385,6 +27832,41 @@ class $$CompaniesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get financialYearStartMonth => $composableBuilder(
+    column: $table.financialYearStartMonth,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateFormat => $composableBuilder(
+    column: $table.dateFormat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get numberFormat => $composableBuilder(
+    column: $table.numberFormat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voucherNumberingJson => $composableBuilder(
+    column: $table.voucherNumberingJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get booksLockedBefore => $composableBuilder(
+    column: $table.booksLockedBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$ProfilesTableFilterComposer get profileId {
     final $$ProfilesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -23449,6 +27931,81 @@ class $$CompaniesTableFilterComposer
           }) => $$LedgerEntriesTableFilterComposer(
             $db: $db,
             $table: $db.ledgerEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> accountingPeriodsRefs(
+    Expression<bool> Function($$AccountingPeriodsTableFilterComposer f) f,
+  ) {
+    final $$AccountingPeriodsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountingPeriods,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountingPeriodsTableFilterComposer(
+            $db: $db,
+            $table: $db.accountingPeriods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> bankStatementsRefs(
+    Expression<bool> Function($$BankStatementsTableFilterComposer f) f,
+  ) {
+    final $$BankStatementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableFilterComposer(
+            $db: $db,
+            $table: $db.bankStatements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> bankStatementLinesRefs(
+    Expression<bool> Function($$BankStatementLinesTableFilterComposer f) f,
+  ) {
+    final $$BankStatementLinesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankStatementLines,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementLinesTableFilterComposer(
+            $db: $db,
+            $table: $db.bankStatementLines,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -23613,6 +28170,41 @@ class $$CompaniesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get financialYearStartMonth => $composableBuilder(
+    column: $table.financialYearStartMonth,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateFormat => $composableBuilder(
+    column: $table.dateFormat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get numberFormat => $composableBuilder(
+    column: $table.numberFormat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voucherNumberingJson => $composableBuilder(
+    column: $table.voucherNumberingJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get booksLockedBefore => $composableBuilder(
+    column: $table.booksLockedBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ProfilesTableOrderingComposer get profileId {
     final $$ProfilesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -23756,6 +28348,39 @@ class $$CompaniesTableAnnotationComposer
   GeneratedColumn<String> get ownerId =>
       $composableBuilder(column: $table.ownerId, builder: (column) => column);
 
+  GeneratedColumn<int> get financialYearStartMonth => $composableBuilder(
+    column: $table.financialYearStartMonth,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dateFormat => $composableBuilder(
+    column: $table.dateFormat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get numberFormat => $composableBuilder(
+    column: $table.numberFormat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get voucherNumberingJson => $composableBuilder(
+    column: $table.voucherNumberingJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get booksLockedBefore => $composableBuilder(
+    column: $table.booksLockedBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => column,
+  );
+
   $$ProfilesTableAnnotationComposer get profileId {
     final $$ProfilesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -23828,6 +28453,83 @@ class $$CompaniesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> accountingPeriodsRefs<T extends Object>(
+    Expression<T> Function($$AccountingPeriodsTableAnnotationComposer a) f,
+  ) {
+    final $$AccountingPeriodsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.accountingPeriods,
+          getReferencedColumn: (t) => t.companyId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$AccountingPeriodsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.accountingPeriods,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> bankStatementsRefs<T extends Object>(
+    Expression<T> Function($$BankStatementsTableAnnotationComposer a) f,
+  ) {
+    final $$BankStatementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bankStatements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> bankStatementLinesRefs<T extends Object>(
+    Expression<T> Function($$BankStatementLinesTableAnnotationComposer a) f,
+  ) {
+    final $$BankStatementLinesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.bankStatementLines,
+          getReferencedColumn: (t) => t.companyId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$BankStatementLinesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.bankStatementLines,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CompaniesTableTableManager
@@ -23847,6 +28549,9 @@ class $$CompaniesTableTableManager
             bool profileId,
             bool partiesRefs,
             bool ledgerEntriesRefs,
+            bool accountingPeriodsRefs,
+            bool bankStatementsRefs,
+            bool bankStatementLinesRefs,
           })
         > {
   $$CompaniesTableTableManager(_$AppDatabase db, $CompaniesTable table)
@@ -23892,6 +28597,13 @@ class $$CompaniesTableTableManager
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
                 Value<String?> ownerId = const Value.absent(),
+                Value<int> financialYearStartMonth = const Value.absent(),
+                Value<String> dateFormat = const Value.absent(),
+                Value<String> numberFormat = const Value.absent(),
+                Value<String?> voucherNumberingJson = const Value.absent(),
+                Value<DateTime?> booksLockedBefore = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CompaniesCompanion(
                 id: id,
@@ -23924,6 +28636,13 @@ class $$CompaniesTableTableManager
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
                 ownerId: ownerId,
+                financialYearStartMonth: financialYearStartMonth,
+                dateFormat: dateFormat,
+                numberFormat: numberFormat,
+                voucherNumberingJson: voucherNumberingJson,
+                booksLockedBefore: booksLockedBefore,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -23958,6 +28677,13 @@ class $$CompaniesTableTableManager
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
                 Value<String?> ownerId = const Value.absent(),
+                Value<int> financialYearStartMonth = const Value.absent(),
+                Value<String> dateFormat = const Value.absent(),
+                Value<String> numberFormat = const Value.absent(),
+                Value<String?> voucherNumberingJson = const Value.absent(),
+                Value<DateTime?> booksLockedBefore = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CompaniesCompanion.insert(
                 id: id,
@@ -23990,6 +28716,13 @@ class $$CompaniesTableTableManager
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
                 ownerId: ownerId,
+                financialYearStartMonth: financialYearStartMonth,
+                dateFormat: dateFormat,
+                numberFormat: numberFormat,
+                voucherNumberingJson: voucherNumberingJson,
+                booksLockedBefore: booksLockedBefore,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -24005,12 +28738,18 @@ class $$CompaniesTableTableManager
                 profileId = false,
                 partiesRefs = false,
                 ledgerEntriesRefs = false,
+                accountingPeriodsRefs = false,
+                bankStatementsRefs = false,
+                bankStatementLinesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (partiesRefs) db.parties,
                     if (ledgerEntriesRefs) db.ledgerEntries,
+                    if (accountingPeriodsRefs) db.accountingPeriods,
+                    if (bankStatementsRefs) db.bankStatements,
+                    if (bankStatementLinesRefs) db.bankStatementLines,
                   ],
                   addJoins:
                       <
@@ -24088,6 +28827,69 @@ class $$CompaniesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (accountingPeriodsRefs)
+                        await $_getPrefetchedData<
+                          CompanyTableData,
+                          $CompaniesTable,
+                          AccountingPeriodTableData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CompaniesTableReferences
+                              ._accountingPeriodsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CompaniesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountingPeriodsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.companyId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (bankStatementsRefs)
+                        await $_getPrefetchedData<
+                          CompanyTableData,
+                          $CompaniesTable,
+                          BankStatementTableData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CompaniesTableReferences
+                              ._bankStatementsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CompaniesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bankStatementsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.companyId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (bankStatementLinesRefs)
+                        await $_getPrefetchedData<
+                          CompanyTableData,
+                          $CompaniesTable,
+                          BankStatementLineTableData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CompaniesTableReferences
+                              ._bankStatementLinesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CompaniesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bankStatementLinesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.companyId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -24112,6 +28914,9 @@ typedef $$CompaniesTableProcessedTableManager =
         bool profileId,
         bool partiesRefs,
         bool ledgerEntriesRefs,
+        bool accountingPeriodsRefs,
+        bool bankStatementsRefs,
+        bool bankStatementLinesRefs,
       })
     >;
 typedef $$UserProfilesTableCreateCompanionBuilder =
@@ -25506,6 +30311,8 @@ typedef $$PartiesTableCreateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$PartiesTableUpdateCompanionBuilder =
@@ -25522,6 +30329,8 @@ typedef $$PartiesTableUpdateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -25628,6 +30437,16 @@ class $$PartiesTableFilterComposer
 
   ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -25744,6 +30563,16 @@ class $$PartiesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CompaniesTableOrderingComposer get companyId {
     final $$CompaniesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -25818,6 +30647,14 @@ class $$PartiesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => column,
   );
 
@@ -25910,6 +30747,8 @@ class $$PartiesTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PartiesCompanion(
                 id: id,
@@ -25924,6 +30763,8 @@ class $$PartiesTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -25940,6 +30781,8 @@ class $$PartiesTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PartiesCompanion.insert(
                 id: id,
@@ -25954,6 +30797,8 @@ class $$PartiesTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -27617,6 +32462,8 @@ typedef $$InventoryItemsTableCreateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$InventoryItemsTableUpdateCompanionBuilder =
@@ -27640,6 +32487,8 @@ typedef $$InventoryItemsTableUpdateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -27780,6 +32629,16 @@ class $$InventoryItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> stockLedgerRefs(
     Expression<bool> Function($$StockLedgerTableFilterComposer f) f,
   ) {
@@ -27909,6 +32768,16 @@ class $$InventoryItemsTableOrderingComposer
     column: $table.remoteUpdatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$InventoryItemsTableAnnotationComposer
@@ -27994,6 +32863,14 @@ class $$InventoryItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => column,
+  );
+
   Expression<T> stockLedgerRefs<T extends Object>(
     Expression<T> Function($$StockLedgerTableAnnotationComposer a) f,
   ) {
@@ -28069,6 +32946,8 @@ class $$InventoryItemsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InventoryItemsCompanion(
                 id: id,
@@ -28090,6 +32969,8 @@ class $$InventoryItemsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -28113,6 +32994,8 @@ class $$InventoryItemsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InventoryItemsCompanion.insert(
                 id: id,
@@ -28134,6 +33017,8 @@ class $$InventoryItemsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -28772,6 +33657,8 @@ typedef $$AccountsTableCreateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$AccountsTableUpdateCompanionBuilder =
@@ -28793,6 +33680,8 @@ typedef $$AccountsTableUpdateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -28864,6 +33753,24 @@ final class $$AccountsTableReferences
     ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_journalLinesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BankStatementsTable, List<BankStatementTableData>>
+  _bankStatementsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.bankStatements,
+    aliasName: 'accounts__id__bank_statements__bank_account_id',
+  );
+
+  $$BankStatementsTableProcessedTableManager get bankStatementsRefs {
+    final manager = $$BankStatementsTableTableManager(
+      $_db,
+      $_db.bankStatements,
+    ).filter((f) => f.bankAccountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_bankStatementsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -28965,6 +33872,16 @@ class $$AccountsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> categoryVouchers(
     Expression<bool> Function($$VouchersTableFilterComposer f) f,
   ) {
@@ -29056,6 +33973,31 @@ class $$AccountsTableFilterComposer
           }) => $$JournalLinesTableFilterComposer(
             $db: $db,
             $table: $db.journalLines,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> bankStatementsRefs(
+    Expression<bool> Function($$BankStatementsTableFilterComposer f) f,
+  ) {
+    final $$BankStatementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.bankAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableFilterComposer(
+            $db: $db,
+            $table: $db.bankStatements,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -29159,6 +34101,16 @@ class $$AccountsTableOrderingComposer
     column: $table.remoteUpdatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AccountsTableAnnotationComposer
@@ -29229,6 +34181,14 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => column,
   );
 
@@ -29331,6 +34291,31 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> bankStatementsRefs<T extends Object>(
+    Expression<T> Function($$BankStatementsTableAnnotationComposer a) f,
+  ) {
+    final $$BankStatementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.bankAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bankStatements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -29351,6 +34336,7 @@ class $$AccountsTableTableManager
             bool walletVouchers,
             bool toWalletVouchers,
             bool journalLinesRefs,
+            bool bankStatementsRefs,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -29383,6 +34369,8 @@ class $$AccountsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AccountsCompanion(
                 id: id,
@@ -29402,6 +34390,8 @@ class $$AccountsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -29423,6 +34413,8 @@ class $$AccountsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AccountsCompanion.insert(
                 id: id,
@@ -29442,6 +34434,8 @@ class $$AccountsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -29458,6 +34452,7 @@ class $$AccountsTableTableManager
                 walletVouchers = false,
                 toWalletVouchers = false,
                 journalLinesRefs = false,
+                bankStatementsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -29466,6 +34461,7 @@ class $$AccountsTableTableManager
                     if (walletVouchers) db.vouchers,
                     if (toWalletVouchers) db.vouchers,
                     if (journalLinesRefs) db.journalLines,
+                    if (bankStatementsRefs) db.bankStatements,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -29554,6 +34550,27 @@ class $$AccountsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (bankStatementsRefs)
+                        await $_getPrefetchedData<
+                          AccountTableData,
+                          $AccountsTable,
+                          BankStatementTableData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._bankStatementsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bankStatementsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.bankAccountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -29579,6 +34596,7 @@ typedef $$AccountsTableProcessedTableManager =
         bool walletVouchers,
         bool toWalletVouchers,
         bool journalLinesRefs,
+        bool bankStatementsRefs,
       })
     >;
 typedef $$VouchersTableCreateCompanionBuilder =
@@ -29611,6 +34629,8 @@ typedef $$VouchersTableCreateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$VouchersTableUpdateCompanionBuilder =
@@ -29643,6 +34663,8 @@ typedef $$VouchersTableUpdateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -29834,6 +34856,16 @@ class $$VouchersTableFilterComposer
 
   ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -30041,6 +35073,16 @@ class $$VouchersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$AccountsTableOrderingComposer get categoryAccountId {
     final $$AccountsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30218,6 +35260,14 @@ class $$VouchersTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => column,
+  );
+
   $$AccountsTableAnnotationComposer get categoryAccountId {
     final $$AccountsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -30348,6 +35398,8 @@ class $$VouchersTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VouchersCompanion(
                 id: id,
@@ -30378,6 +35430,8 @@ class $$VouchersTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30410,6 +35464,8 @@ class $$VouchersTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VouchersCompanion.insert(
                 id: id,
@@ -30440,6 +35496,8 @@ class $$VouchersTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -30560,6 +35618,8 @@ typedef $$JournalsTableCreateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$JournalsTableUpdateCompanionBuilder =
@@ -30578,6 +35638,8 @@ typedef $$JournalsTableUpdateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -30681,6 +35743,16 @@ class $$JournalsTableFilterComposer
 
   ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -30788,6 +35860,16 @@ class $$JournalsTableOrderingComposer
     column: $table.remoteUpdatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$JournalsTableAnnotationComposer
@@ -30847,6 +35929,14 @@ class $$JournalsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => column,
   );
 
@@ -30918,6 +36008,8 @@ class $$JournalsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JournalsCompanion(
                 id: id,
@@ -30934,6 +36026,8 @@ class $$JournalsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30952,6 +36046,8 @@ class $$JournalsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JournalsCompanion.insert(
                 id: id,
@@ -30968,6 +36064,8 @@ class $$JournalsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -33914,6 +39012,8 @@ typedef $$ExpenseTransactionsTableCreateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 typedef $$ExpenseTransactionsTableUpdateCompanionBuilder =
@@ -33937,6 +39037,8 @@ typedef $$ExpenseTransactionsTableUpdateCompanionBuilder =
       Value<SyncRecordStatus> syncStatus,
       Value<int> revision,
       Value<DateTime?> remoteUpdatedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
       Value<int> rowid,
     });
 
@@ -34132,6 +39234,16 @@ class $$ExpenseTransactionsTableFilterComposer
 
   ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -34337,6 +39449,16 @@ class $$ExpenseTransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ProfilesTableOrderingComposer get profileId {
     final $$ProfilesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -34498,6 +39620,14 @@ class $$ExpenseTransactionsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
     column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
     builder: (column) => column,
   );
 
@@ -34682,6 +39812,8 @@ class $$ExpenseTransactionsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpenseTransactionsCompanion(
                 id: id,
@@ -34703,6 +39835,8 @@ class $$ExpenseTransactionsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -34726,6 +39860,8 @@ class $$ExpenseTransactionsTableTableManager
                 Value<SyncRecordStatus> syncStatus = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpenseTransactionsCompanion.insert(
                 id: id,
@@ -34747,6 +39883,8 @@ class $$ExpenseTransactionsTableTableManager
                 syncStatus: syncStatus,
                 revision: revision,
                 remoteUpdatedAt: remoteUpdatedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -36592,6 +41730,2164 @@ typedef $$ExpenseAttachmentsTableProcessedTableManager =
       ExpenseAttachmentTableData,
       PrefetchHooks Function({bool profileId, bool transactionId})
     >;
+typedef $$AccountingPeriodsTableCreateCompanionBuilder =
+    AccountingPeriodsCompanion Function({
+      required String id,
+      required String companyId,
+      required String name,
+      required DateTime startDate,
+      required DateTime endDate,
+      Value<String> status,
+      Value<String?> closedBy,
+      Value<DateTime?> closedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+typedef $$AccountingPeriodsTableUpdateCompanionBuilder =
+    AccountingPeriodsCompanion Function({
+      Value<String> id,
+      Value<String> companyId,
+      Value<String> name,
+      Value<DateTime> startDate,
+      Value<DateTime> endDate,
+      Value<String> status,
+      Value<String?> closedBy,
+      Value<DateTime?> closedAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+
+final class $$AccountingPeriodsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $AccountingPeriodsTable,
+          AccountingPeriodTableData
+        > {
+  $$AccountingPeriodsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CompaniesTable _companyIdTable(_$AppDatabase db) =>
+      db.companies.createAlias('accounting_periods__company_id__companies__id');
+
+  $$CompaniesTableProcessedTableManager get companyId {
+    final $_column = $_itemColumn<String>('company_id')!;
+
+    final manager = $$CompaniesTableTableManager(
+      $_db,
+      $_db.companies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_companyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AccountingPeriodsTableFilterComposer
+    extends Composer<_$AppDatabase, $AccountingPeriodsTable> {
+  $$AccountingPeriodsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get closedBy => $composableBuilder(
+    column: $table.closedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<SyncRecordStatus, SyncRecordStatus, String>
+  get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CompaniesTableFilterComposer get companyId {
+    final $$CompaniesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableFilterComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountingPeriodsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountingPeriodsTable> {
+  $$AccountingPeriodsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get closedBy => $composableBuilder(
+    column: $table.closedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CompaniesTableOrderingComposer get companyId {
+    final $$CompaniesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableOrderingComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountingPeriodsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountingPeriodsTable> {
+  $$AccountingPeriodsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endDate =>
+      $composableBuilder(column: $table.endDate, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get closedBy =>
+      $composableBuilder(column: $table.closedBy, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get closedAt =>
+      $composableBuilder(column: $table.closedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<SyncRecordStatus, String> get syncStatus =>
+      $composableBuilder(
+        column: $table.syncStatus,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  $$CompaniesTableAnnotationComposer get companyId {
+    final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountingPeriodsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AccountingPeriodsTable,
+          AccountingPeriodTableData,
+          $$AccountingPeriodsTableFilterComposer,
+          $$AccountingPeriodsTableOrderingComposer,
+          $$AccountingPeriodsTableAnnotationComposer,
+          $$AccountingPeriodsTableCreateCompanionBuilder,
+          $$AccountingPeriodsTableUpdateCompanionBuilder,
+          (AccountingPeriodTableData, $$AccountingPeriodsTableReferences),
+          AccountingPeriodTableData,
+          PrefetchHooks Function({bool companyId})
+        > {
+  $$AccountingPeriodsTableTableManager(
+    _$AppDatabase db,
+    $AccountingPeriodsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountingPeriodsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AccountingPeriodsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AccountingPeriodsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> companyId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<DateTime> startDate = const Value.absent(),
+                Value<DateTime> endDate = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> closedBy = const Value.absent(),
+                Value<DateTime?> closedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AccountingPeriodsCompanion(
+                id: id,
+                companyId: companyId,
+                name: name,
+                startDate: startDate,
+                endDate: endDate,
+                status: status,
+                closedBy: closedBy,
+                closedAt: closedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String companyId,
+                required String name,
+                required DateTime startDate,
+                required DateTime endDate,
+                Value<String> status = const Value.absent(),
+                Value<String?> closedBy = const Value.absent(),
+                Value<DateTime?> closedAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AccountingPeriodsCompanion.insert(
+                id: id,
+                companyId: companyId,
+                name: name,
+                startDate: startDate,
+                endDate: endDate,
+                status: status,
+                closedBy: closedBy,
+                closedAt: closedAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AccountingPeriodsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({companyId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (companyId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.companyId,
+                                referencedTable:
+                                    $$AccountingPeriodsTableReferences
+                                        ._companyIdTable(db),
+                                referencedColumn:
+                                    $$AccountingPeriodsTableReferences
+                                        ._companyIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AccountingPeriodsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AccountingPeriodsTable,
+      AccountingPeriodTableData,
+      $$AccountingPeriodsTableFilterComposer,
+      $$AccountingPeriodsTableOrderingComposer,
+      $$AccountingPeriodsTableAnnotationComposer,
+      $$AccountingPeriodsTableCreateCompanionBuilder,
+      $$AccountingPeriodsTableUpdateCompanionBuilder,
+      (AccountingPeriodTableData, $$AccountingPeriodsTableReferences),
+      AccountingPeriodTableData,
+      PrefetchHooks Function({bool companyId})
+    >;
+typedef $$BankStatementsTableCreateCompanionBuilder =
+    BankStatementsCompanion Function({
+      required String id,
+      required String companyId,
+      required String bankAccountId,
+      required String statementName,
+      required DateTime startDate,
+      required DateTime endDate,
+      Value<int> openingBalanceInCents,
+      Value<int> closingBalanceInCents,
+      Value<String> status,
+      Value<String?> reconciledBy,
+      Value<DateTime?> reconciledAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+typedef $$BankStatementsTableUpdateCompanionBuilder =
+    BankStatementsCompanion Function({
+      Value<String> id,
+      Value<String> companyId,
+      Value<String> bankAccountId,
+      Value<String> statementName,
+      Value<DateTime> startDate,
+      Value<DateTime> endDate,
+      Value<int> openingBalanceInCents,
+      Value<int> closingBalanceInCents,
+      Value<String> status,
+      Value<String?> reconciledBy,
+      Value<DateTime?> reconciledAt,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+
+final class $$BankStatementsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $BankStatementsTable,
+          BankStatementTableData
+        > {
+  $$BankStatementsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CompaniesTable _companyIdTable(_$AppDatabase db) =>
+      db.companies.createAlias('bank_statements__company_id__companies__id');
+
+  $$CompaniesTableProcessedTableManager get companyId {
+    final $_column = $_itemColumn<String>('company_id')!;
+
+    final manager = $$CompaniesTableTableManager(
+      $_db,
+      $_db.companies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_companyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $AccountsTable _bankAccountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('bank_statements__bank_account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get bankAccountId {
+    final $_column = $_itemColumn<String>('bank_account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_bankAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $BankStatementLinesTable,
+    List<BankStatementLineTableData>
+  >
+  _bankStatementLinesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.bankStatementLines,
+        aliasName: 'bank_statements__id__bank_statement_lines__statement_id',
+      );
+
+  $$BankStatementLinesTableProcessedTableManager get bankStatementLinesRefs {
+    final manager = $$BankStatementLinesTableTableManager(
+      $_db,
+      $_db.bankStatementLines,
+    ).filter((f) => f.statementId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _bankStatementLinesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$BankStatementsTableFilterComposer
+    extends Composer<_$AppDatabase, $BankStatementsTable> {
+  $$BankStatementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get statementName => $composableBuilder(
+    column: $table.statementName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get openingBalanceInCents => $composableBuilder(
+    column: $table.openingBalanceInCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get closingBalanceInCents => $composableBuilder(
+    column: $table.closingBalanceInCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reconciledBy => $composableBuilder(
+    column: $table.reconciledBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get reconciledAt => $composableBuilder(
+    column: $table.reconciledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<SyncRecordStatus, SyncRecordStatus, String>
+  get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CompaniesTableFilterComposer get companyId {
+    final $$CompaniesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableFilterComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableFilterComposer get bankAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bankAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> bankStatementLinesRefs(
+    Expression<bool> Function($$BankStatementLinesTableFilterComposer f) f,
+  ) {
+    final $$BankStatementLinesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankStatementLines,
+      getReferencedColumn: (t) => t.statementId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementLinesTableFilterComposer(
+            $db: $db,
+            $table: $db.bankStatementLines,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$BankStatementsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BankStatementsTable> {
+  $$BankStatementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get statementName => $composableBuilder(
+    column: $table.statementName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get openingBalanceInCents => $composableBuilder(
+    column: $table.openingBalanceInCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get closingBalanceInCents => $composableBuilder(
+    column: $table.closingBalanceInCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reconciledBy => $composableBuilder(
+    column: $table.reconciledBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get reconciledAt => $composableBuilder(
+    column: $table.reconciledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CompaniesTableOrderingComposer get companyId {
+    final $$CompaniesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableOrderingComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableOrderingComposer get bankAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bankAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankStatementsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BankStatementsTable> {
+  $$BankStatementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get statementName => $composableBuilder(
+    column: $table.statementName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endDate =>
+      $composableBuilder(column: $table.endDate, builder: (column) => column);
+
+  GeneratedColumn<int> get openingBalanceInCents => $composableBuilder(
+    column: $table.openingBalanceInCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get closingBalanceInCents => $composableBuilder(
+    column: $table.closingBalanceInCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get reconciledBy => $composableBuilder(
+    column: $table.reconciledBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get reconciledAt => $composableBuilder(
+    column: $table.reconciledAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<SyncRecordStatus, String> get syncStatus =>
+      $composableBuilder(
+        column: $table.syncStatus,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  $$CompaniesTableAnnotationComposer get companyId {
+    final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableAnnotationComposer get bankAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bankAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> bankStatementLinesRefs<T extends Object>(
+    Expression<T> Function($$BankStatementLinesTableAnnotationComposer a) f,
+  ) {
+    final $$BankStatementLinesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.bankStatementLines,
+          getReferencedColumn: (t) => t.statementId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$BankStatementLinesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.bankStatementLines,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$BankStatementsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BankStatementsTable,
+          BankStatementTableData,
+          $$BankStatementsTableFilterComposer,
+          $$BankStatementsTableOrderingComposer,
+          $$BankStatementsTableAnnotationComposer,
+          $$BankStatementsTableCreateCompanionBuilder,
+          $$BankStatementsTableUpdateCompanionBuilder,
+          (BankStatementTableData, $$BankStatementsTableReferences),
+          BankStatementTableData,
+          PrefetchHooks Function({
+            bool companyId,
+            bool bankAccountId,
+            bool bankStatementLinesRefs,
+          })
+        > {
+  $$BankStatementsTableTableManager(
+    _$AppDatabase db,
+    $BankStatementsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BankStatementsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BankStatementsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BankStatementsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> companyId = const Value.absent(),
+                Value<String> bankAccountId = const Value.absent(),
+                Value<String> statementName = const Value.absent(),
+                Value<DateTime> startDate = const Value.absent(),
+                Value<DateTime> endDate = const Value.absent(),
+                Value<int> openingBalanceInCents = const Value.absent(),
+                Value<int> closingBalanceInCents = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> reconciledBy = const Value.absent(),
+                Value<DateTime?> reconciledAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BankStatementsCompanion(
+                id: id,
+                companyId: companyId,
+                bankAccountId: bankAccountId,
+                statementName: statementName,
+                startDate: startDate,
+                endDate: endDate,
+                openingBalanceInCents: openingBalanceInCents,
+                closingBalanceInCents: closingBalanceInCents,
+                status: status,
+                reconciledBy: reconciledBy,
+                reconciledAt: reconciledAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String companyId,
+                required String bankAccountId,
+                required String statementName,
+                required DateTime startDate,
+                required DateTime endDate,
+                Value<int> openingBalanceInCents = const Value.absent(),
+                Value<int> closingBalanceInCents = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> reconciledBy = const Value.absent(),
+                Value<DateTime?> reconciledAt = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BankStatementsCompanion.insert(
+                id: id,
+                companyId: companyId,
+                bankAccountId: bankAccountId,
+                statementName: statementName,
+                startDate: startDate,
+                endDate: endDate,
+                openingBalanceInCents: openingBalanceInCents,
+                closingBalanceInCents: closingBalanceInCents,
+                status: status,
+                reconciledBy: reconciledBy,
+                reconciledAt: reconciledAt,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$BankStatementsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                companyId = false,
+                bankAccountId = false,
+                bankStatementLinesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (bankStatementLinesRefs) db.bankStatementLines,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (companyId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.companyId,
+                                    referencedTable:
+                                        $$BankStatementsTableReferences
+                                            ._companyIdTable(db),
+                                    referencedColumn:
+                                        $$BankStatementsTableReferences
+                                            ._companyIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (bankAccountId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.bankAccountId,
+                                    referencedTable:
+                                        $$BankStatementsTableReferences
+                                            ._bankAccountIdTable(db),
+                                    referencedColumn:
+                                        $$BankStatementsTableReferences
+                                            ._bankAccountIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (bankStatementLinesRefs)
+                        await $_getPrefetchedData<
+                          BankStatementTableData,
+                          $BankStatementsTable,
+                          BankStatementLineTableData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BankStatementsTableReferences
+                              ._bankStatementLinesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BankStatementsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bankStatementLinesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.statementId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$BankStatementsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BankStatementsTable,
+      BankStatementTableData,
+      $$BankStatementsTableFilterComposer,
+      $$BankStatementsTableOrderingComposer,
+      $$BankStatementsTableAnnotationComposer,
+      $$BankStatementsTableCreateCompanionBuilder,
+      $$BankStatementsTableUpdateCompanionBuilder,
+      (BankStatementTableData, $$BankStatementsTableReferences),
+      BankStatementTableData,
+      PrefetchHooks Function({
+        bool companyId,
+        bool bankAccountId,
+        bool bankStatementLinesRefs,
+      })
+    >;
+typedef $$BankStatementLinesTableCreateCompanionBuilder =
+    BankStatementLinesCompanion Function({
+      required String id,
+      required String companyId,
+      required String statementId,
+      required DateTime transactionDate,
+      required String description,
+      Value<String?> referenceNumber,
+      Value<int> debitInCents,
+      Value<int> creditInCents,
+      Value<int?> balanceInCents,
+      Value<String> matchStatus,
+      Value<String?> matchedJournalId,
+      Value<String?> matchedJournalLineId,
+      Value<String?> matchedVoucherId,
+      Value<String?> adjustmentJournalId,
+      Value<String?> notes,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+typedef $$BankStatementLinesTableUpdateCompanionBuilder =
+    BankStatementLinesCompanion Function({
+      Value<String> id,
+      Value<String> companyId,
+      Value<String> statementId,
+      Value<DateTime> transactionDate,
+      Value<String> description,
+      Value<String?> referenceNumber,
+      Value<int> debitInCents,
+      Value<int> creditInCents,
+      Value<int?> balanceInCents,
+      Value<String> matchStatus,
+      Value<String?> matchedJournalId,
+      Value<String?> matchedJournalLineId,
+      Value<String?> matchedVoucherId,
+      Value<String?> adjustmentJournalId,
+      Value<String?> notes,
+      Value<String?> createdBy,
+      Value<String?> modifiedBy,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+
+final class $$BankStatementLinesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $BankStatementLinesTable,
+          BankStatementLineTableData
+        > {
+  $$BankStatementLinesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CompaniesTable _companyIdTable(_$AppDatabase db) => db.companies
+      .createAlias('bank_statement_lines__company_id__companies__id');
+
+  $$CompaniesTableProcessedTableManager get companyId {
+    final $_column = $_itemColumn<String>('company_id')!;
+
+    final manager = $$CompaniesTableTableManager(
+      $_db,
+      $_db.companies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_companyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $BankStatementsTable _statementIdTable(_$AppDatabase db) => db
+      .bankStatements
+      .createAlias('bank_statement_lines__statement_id__bank_statements__id');
+
+  $$BankStatementsTableProcessedTableManager get statementId {
+    final $_column = $_itemColumn<String>('statement_id')!;
+
+    final manager = $$BankStatementsTableTableManager(
+      $_db,
+      $_db.bankStatements,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_statementIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$BankStatementLinesTableFilterComposer
+    extends Composer<_$AppDatabase, $BankStatementLinesTable> {
+  $$BankStatementLinesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get transactionDate => $composableBuilder(
+    column: $table.transactionDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get referenceNumber => $composableBuilder(
+    column: $table.referenceNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get debitInCents => $composableBuilder(
+    column: $table.debitInCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get creditInCents => $composableBuilder(
+    column: $table.creditInCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get balanceInCents => $composableBuilder(
+    column: $table.balanceInCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get matchStatus => $composableBuilder(
+    column: $table.matchStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get matchedJournalId => $composableBuilder(
+    column: $table.matchedJournalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get matchedJournalLineId => $composableBuilder(
+    column: $table.matchedJournalLineId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get matchedVoucherId => $composableBuilder(
+    column: $table.matchedVoucherId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adjustmentJournalId => $composableBuilder(
+    column: $table.adjustmentJournalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<SyncRecordStatus, SyncRecordStatus, String>
+  get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CompaniesTableFilterComposer get companyId {
+    final $$CompaniesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableFilterComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BankStatementsTableFilterComposer get statementId {
+    final $$BankStatementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableFilterComposer(
+            $db: $db,
+            $table: $db.bankStatements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankStatementLinesTableOrderingComposer
+    extends Composer<_$AppDatabase, $BankStatementLinesTable> {
+  $$BankStatementLinesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get transactionDate => $composableBuilder(
+    column: $table.transactionDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get referenceNumber => $composableBuilder(
+    column: $table.referenceNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get debitInCents => $composableBuilder(
+    column: $table.debitInCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get creditInCents => $composableBuilder(
+    column: $table.creditInCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get balanceInCents => $composableBuilder(
+    column: $table.balanceInCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get matchStatus => $composableBuilder(
+    column: $table.matchStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get matchedJournalId => $composableBuilder(
+    column: $table.matchedJournalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get matchedJournalLineId => $composableBuilder(
+    column: $table.matchedJournalLineId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get matchedVoucherId => $composableBuilder(
+    column: $table.matchedVoucherId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get adjustmentJournalId => $composableBuilder(
+    column: $table.adjustmentJournalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CompaniesTableOrderingComposer get companyId {
+    final $$CompaniesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableOrderingComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BankStatementsTableOrderingComposer get statementId {
+    final $$BankStatementsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableOrderingComposer(
+            $db: $db,
+            $table: $db.bankStatements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankStatementLinesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BankStatementLinesTable> {
+  $$BankStatementLinesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get transactionDate => $composableBuilder(
+    column: $table.transactionDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get referenceNumber => $composableBuilder(
+    column: $table.referenceNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get debitInCents => $composableBuilder(
+    column: $table.debitInCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get creditInCents => $composableBuilder(
+    column: $table.creditInCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get balanceInCents => $composableBuilder(
+    column: $table.balanceInCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get matchStatus => $composableBuilder(
+    column: $table.matchStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get matchedJournalId => $composableBuilder(
+    column: $table.matchedJournalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get matchedJournalLineId => $composableBuilder(
+    column: $table.matchedJournalLineId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get matchedVoucherId => $composableBuilder(
+    column: $table.matchedVoucherId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get adjustmentJournalId => $composableBuilder(
+    column: $table.adjustmentJournalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get modifiedBy => $composableBuilder(
+    column: $table.modifiedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<SyncRecordStatus, String> get syncStatus =>
+      $composableBuilder(
+        column: $table.syncStatus,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+
+  $$CompaniesTableAnnotationComposer get companyId {
+    final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BankStatementsTableAnnotationComposer get statementId {
+    final $$BankStatementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.bankStatements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankStatementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bankStatements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankStatementLinesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BankStatementLinesTable,
+          BankStatementLineTableData,
+          $$BankStatementLinesTableFilterComposer,
+          $$BankStatementLinesTableOrderingComposer,
+          $$BankStatementLinesTableAnnotationComposer,
+          $$BankStatementLinesTableCreateCompanionBuilder,
+          $$BankStatementLinesTableUpdateCompanionBuilder,
+          (BankStatementLineTableData, $$BankStatementLinesTableReferences),
+          BankStatementLineTableData,
+          PrefetchHooks Function({bool companyId, bool statementId})
+        > {
+  $$BankStatementLinesTableTableManager(
+    _$AppDatabase db,
+    $BankStatementLinesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BankStatementLinesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BankStatementLinesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BankStatementLinesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> companyId = const Value.absent(),
+                Value<String> statementId = const Value.absent(),
+                Value<DateTime> transactionDate = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String?> referenceNumber = const Value.absent(),
+                Value<int> debitInCents = const Value.absent(),
+                Value<int> creditInCents = const Value.absent(),
+                Value<int?> balanceInCents = const Value.absent(),
+                Value<String> matchStatus = const Value.absent(),
+                Value<String?> matchedJournalId = const Value.absent(),
+                Value<String?> matchedJournalLineId = const Value.absent(),
+                Value<String?> matchedVoucherId = const Value.absent(),
+                Value<String?> adjustmentJournalId = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BankStatementLinesCompanion(
+                id: id,
+                companyId: companyId,
+                statementId: statementId,
+                transactionDate: transactionDate,
+                description: description,
+                referenceNumber: referenceNumber,
+                debitInCents: debitInCents,
+                creditInCents: creditInCents,
+                balanceInCents: balanceInCents,
+                matchStatus: matchStatus,
+                matchedJournalId: matchedJournalId,
+                matchedJournalLineId: matchedJournalLineId,
+                matchedVoucherId: matchedVoucherId,
+                adjustmentJournalId: adjustmentJournalId,
+                notes: notes,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String companyId,
+                required String statementId,
+                required DateTime transactionDate,
+                required String description,
+                Value<String?> referenceNumber = const Value.absent(),
+                Value<int> debitInCents = const Value.absent(),
+                Value<int> creditInCents = const Value.absent(),
+                Value<int?> balanceInCents = const Value.absent(),
+                Value<String> matchStatus = const Value.absent(),
+                Value<String?> matchedJournalId = const Value.absent(),
+                Value<String?> matchedJournalLineId = const Value.absent(),
+                Value<String?> matchedVoucherId = const Value.absent(),
+                Value<String?> adjustmentJournalId = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> modifiedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BankStatementLinesCompanion.insert(
+                id: id,
+                companyId: companyId,
+                statementId: statementId,
+                transactionDate: transactionDate,
+                description: description,
+                referenceNumber: referenceNumber,
+                debitInCents: debitInCents,
+                creditInCents: creditInCents,
+                balanceInCents: balanceInCents,
+                matchStatus: matchStatus,
+                matchedJournalId: matchedJournalId,
+                matchedJournalLineId: matchedJournalLineId,
+                matchedVoucherId: matchedVoucherId,
+                adjustmentJournalId: adjustmentJournalId,
+                notes: notes,
+                createdBy: createdBy,
+                modifiedBy: modifiedBy,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$BankStatementLinesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({companyId = false, statementId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (companyId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.companyId,
+                                referencedTable:
+                                    $$BankStatementLinesTableReferences
+                                        ._companyIdTable(db),
+                                referencedColumn:
+                                    $$BankStatementLinesTableReferences
+                                        ._companyIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+                    if (statementId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.statementId,
+                                referencedTable:
+                                    $$BankStatementLinesTableReferences
+                                        ._statementIdTable(db),
+                                referencedColumn:
+                                    $$BankStatementLinesTableReferences
+                                        ._statementIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$BankStatementLinesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BankStatementLinesTable,
+      BankStatementLineTableData,
+      $$BankStatementLinesTableFilterComposer,
+      $$BankStatementLinesTableOrderingComposer,
+      $$BankStatementLinesTableAnnotationComposer,
+      $$BankStatementLinesTableCreateCompanionBuilder,
+      $$BankStatementLinesTableUpdateCompanionBuilder,
+      (BankStatementLineTableData, $$BankStatementLinesTableReferences),
+      BankStatementLineTableData,
+      PrefetchHooks Function({bool companyId, bool statementId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -36646,4 +43942,10 @@ class $AppDatabaseManager {
       $$ExpenseRecurringRulesTableTableManager(_db, _db.expenseRecurringRules);
   $$ExpenseAttachmentsTableTableManager get expenseAttachments =>
       $$ExpenseAttachmentsTableTableManager(_db, _db.expenseAttachments);
+  $$AccountingPeriodsTableTableManager get accountingPeriods =>
+      $$AccountingPeriodsTableTableManager(_db, _db.accountingPeriods);
+  $$BankStatementsTableTableManager get bankStatements =>
+      $$BankStatementsTableTableManager(_db, _db.bankStatements);
+  $$BankStatementLinesTableTableManager get bankStatementLines =>
+      $$BankStatementLinesTableTableManager(_db, _db.bankStatementLines);
 }

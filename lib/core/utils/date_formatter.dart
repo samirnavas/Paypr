@@ -1,6 +1,23 @@
 import 'package:intl/intl.dart';
 
 class DateFormatter {
+  static const supportedDateFormats = <String, String>{
+    'dd/MM/yyyy': 'DD/MM/YYYY (31/12/2026)',
+    'MM/dd/yyyy': 'MM/DD/YYYY (12/31/2026)',
+    'yyyy-MM-dd': 'YYYY-MM-DD (2026-12-31)',
+    'd MMM yyyy': 'D MMM YYYY (31 Dec 2026)',
+  };
+
+  static String defaultDateFormat = 'dd/MM/yyyy';
+
+  static String formatWithPattern(DateTime date, [String? pattern]) {
+    final effective =
+        (pattern != null && supportedDateFormats.containsKey(pattern))
+            ? pattern
+            : defaultDateFormat;
+    return DateFormat(effective).format(date.toLocal());
+  }
+
   static String formatRelative(DateTime date) {
     final local = date.toLocal();
     final now = DateTime.now();
@@ -30,12 +47,14 @@ class DateFormatter {
     return DateFormat('d MMMM yyyy').format(date.toLocal());
   }
 
-  static String formatShortDate(DateTime date) {
-    return DateFormat('dd/MM/yyyy').format(date.toLocal());
+  static String formatShortDate(DateTime date, {String? pattern}) {
+    return formatWithPattern(date, pattern);
   }
 
-  static String formatShortDateTime(DateTime date) {
-    return DateFormat('dd/MM/yyyy, hh:mm a').format(date.toLocal());
+  static String formatShortDateTime(DateTime date, {String? pattern}) {
+    final datePart = formatWithPattern(date, pattern);
+    final timePart = DateFormat('hh:mm a').format(date.toLocal());
+    return '$datePart, $timePart';
   }
 
   static String formatRelativeWithTime(DateTime date) {

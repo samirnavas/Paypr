@@ -153,6 +153,28 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
       throw const FormatException('Foreign row in Expense projection');
     }
     if (change.table == 'workspace_memberships') {
+      final memberId = row['id']?.toString();
+      final userId = row['user_id']?.toString();
+      final role = row['role']?.toString();
+      final state = row['state']?.toString();
+      if (memberId != null && userId != null && role != null) {
+        if (state == 'revoked' || row['deleted_at'] != null) {
+          await (db.delete(db.sharedMemberships)
+                ..where((t) =>
+                    t.profileId.equals(workspace) & t.accountId.equals(userId)))
+              .go();
+        } else if (state == null || state == 'active') {
+          await db.into(db.sharedMemberships).insertOnConflictUpdate(
+                SharedMembershipsCompanion.insert(
+                  id: memberId,
+                  profileId: workspace,
+                  accountId: userId,
+                  role: role,
+                  updatedAt: Value(DateTime.now()),
+                ),
+              );
+        }
+      }
       return;
     }
     final profile =
@@ -161,7 +183,11 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
             ))
             .getSingleOrNull();
     if (profile?.profileType == 'ledger') {
-      if (change.table == 'ledger_profiles') await _applyLedgerDetails(profile!, row);
+      if (change.table == 'ledger_profiles') {
+        await _applyLedgerDetails(profile!, row);
+      } else if (change.table == 'ledger_audit_events') {
+        await _applyLedgerAuditEvent(workspace, row);
+      }
       return;
     }
     if (profile == null || profile.isDeleted) {
@@ -408,6 +434,17 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
       bankAccountNumber: Value(row['bank_account_no'] as String?),
       bankIfsc: Value(row['bank_routing_code'] as String?),
       upiId: Value(row['payment_address'] as String?),
+      financialYearStartMonth: Value(
+        ((row['financial_year_start_month'] as num?)?.toInt() ?? 4).clamp(1, 12),
+      ),
+      dateFormat: Value(row['date_format'] as String? ?? 'dd/MM/yyyy'),
+      numberFormat: Value(row['number_format'] as String? ?? 'auto'),
+      voucherNumberingJson: Value(row['voucher_numbering_json'] as String?),
+      booksLockedBefore: Value(
+        row['books_locked_before'] != null
+            ? DateTime.tryParse(row['books_locked_before'].toString())
+            : null,
+      ),
       isActive: Value(profile.isActive),
       isDeleted: Value(profile.isDeleted),
       revision: Value(revision),
@@ -415,6 +452,35 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
       createdAt: Value(DateTime.parse(row['created_at'] as String)),
       updatedAt: Value(DateTime.parse(row['updated_at'] as String)),
     ));
+  }
+
+  Future<void> _applyLedgerAuditEvent(String workspace, SyncJson row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final actor = row['actor_user_id']?.toString() ?? 'system';
+    final entityType = row['entity_type']?.toString() ?? 'ledger';
+    final entityId = row['entity_id']?.toString() ?? id;
+    final action = row['action']?.toString() ?? 'update';
+    final tsRaw = row['occurred_at'] ?? row['created_at'];
+    final ts = tsRaw != null ? DateTime.tryParse(tsRaw.toString()) ?? DateTime.now() : DateTime.now();
+
+    await db.into(db.auditLogs).insertOnConflictUpdate(
+          AuditLogsCompanion.insert(
+            id: 'cloud_$id',
+            companyId: workspace,
+            userId: actor,
+            entityType: entityType,
+            entityId: entityId,
+            action: action,
+            timestamp: ts,
+            oldStateJson: Value(row['before_state'] != null ? jsonEncode(row['before_state']) : null),
+            newStateJson: Value(row['after_state'] != null ? jsonEncode(row['after_state']) : null),
+            diffJson: Value(row['metadata'] != null ? jsonEncode(row['metadata']) : null),
+            checksum: row['checksum']?.toString() ?? 'CLOUD_$id',
+            previousChecksum: Value(row['previous_checksum']?.toString()),
+            syncStatus: const Value(SyncRecordStatus.synced),
+          ),
+        );
   }
 
   Future<void> _requireScope<T extends Table, D>(

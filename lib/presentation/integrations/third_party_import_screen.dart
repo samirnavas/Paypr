@@ -1,4 +1,9 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../data/reporting/xlsx_codec.dart';
+import '../providers/inventory_providers.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,6 +215,40 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
     setState(() => _parsedResult = res);
   }
 
+  Future<void> _pickImportFile() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['csv', 'xlsx', 'xml', 'iif', 'txt'],
+      );
+      if (files.isEmpty) return;
+      final file = files.first;
+      final bytes = await file.readAsBytes();
+
+      final ext = (file.extension ?? '').toLowerCase();
+      String text;
+      if (ext == 'xlsx') {
+        final rows = XlsxCodec.decode(bytes);
+        text = rows
+            .map((r) => r
+                .map((c) => '"${c.replaceAll('"', '""')}"')
+                .join(','))
+            .join('\n');
+      } else {
+        text = utf8.decode(bytes, allowMalformed: true);
+      }
+
+      _contentController.text = text;
+      await _runParse();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not read file: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _commitImport() async {
     final result = _parsedResult;
     if (_isImporting ||
@@ -238,6 +277,13 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
         final ledgerRepo = ref.read(ledgerRepositoryProvider);
         for (final party in result.importedParties) {
           await ledgerRepo.addParty(party);
+        }
+        if (result.importedItems.isNotEmpty) {
+          final invRepo = ref.read(inventoryRepositoryProvider);
+          for (final item in result.importedItems) {
+            await invRepo.addItem(item);
+          }
+          ref.invalidate(inventoryItemsListProvider);
         }
       }
 
@@ -313,8 +359,14 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
                 ),
               if (widget.csvOnly)
                 const Text(
-                  'Paste CSV with the header Name,Type,Phone,Opening Balance. Phone and opening amount may be blank. A supplier opening amount is payable.',
+                  'Paste CSV with the header Name,Type,Phone,Opening Balance, or load a CSV / Excel (.xlsx) file.',
                 ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _isImporting ? null : _pickImportFile,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: const Text('Load CSV / Excel (.xlsx) / XML File'),
+              ),
               const SizedBox(height: 14),
 
               // Text Input / File Payload Area
@@ -413,7 +465,7 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
           const SizedBox(height: 10),
           const Divider(height: 1),
           const SizedBox(height: 8),
-          if (result.importedItems.isNotEmpty)
+          if (result.importedItems.isNotEmpty && widget.csvOnly)
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
               child: Text('Stock records will be skipped.'),

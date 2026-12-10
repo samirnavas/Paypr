@@ -76,6 +76,13 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
               isActive: Value(comp.isActive),
               mode: Value(comp.mode.canonicalValue),
               ownerId: Value(effectiveOwnerId),
+              financialYearStartMonth: Value(comp.financialYearStartMonth),
+              dateFormat: Value(comp.dateFormat),
+              numberFormat: Value(comp.numberFormat),
+              voucherNumberingJson: Value(comp.voucherNumberingJson),
+              booksLockedBefore: Value(comp.booksLockedBefore),
+              createdBy: Value(comp.createdBy ?? effectiveOwnerId),
+              modifiedBy: Value(comp.modifiedBy ?? effectiveOwnerId),
               isDeleted: const Value(false),
               createdAt: Value(comp.createdAt),
               updatedAt: Value(comp.updatedAt),
@@ -152,6 +159,13 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
       ownerId: r.ownerId,
+      financialYearStartMonth: r.financialYearStartMonth,
+      dateFormat: r.dateFormat,
+      numberFormat: r.numberFormat,
+      voucherNumberingJson: r.voucherNumberingJson,
+      booksLockedBefore: r.booksLockedBefore,
+      createdBy: r.createdBy,
+      modifiedBy: r.modifiedBy,
     )).toList();
   }
 
@@ -233,6 +247,13 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
               mode: Value(company.mode.canonicalValue),
               enabledModulesJson: Value(jsonEncode(company.enabledModules.map((m) => m.name).toList())),
               ownerId: Value(effectiveOwnerId),
+              financialYearStartMonth: Value(company.financialYearStartMonth),
+              dateFormat: Value(company.dateFormat),
+              numberFormat: Value(company.numberFormat),
+              voucherNumberingJson: Value(company.voucherNumberingJson),
+              booksLockedBefore: Value(company.booksLockedBefore),
+              createdBy: Value(company.createdBy ?? effectiveOwnerId ?? currentUserId),
+              modifiedBy: Value(company.modifiedBy ?? effectiveOwnerId ?? currentUserId),
               isDeleted: const Value(false),
               createdAt: Value(company.createdAt),
               updatedAt: Value(company.updatedAt),
@@ -309,7 +330,7 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
 
   Future<Company> updateCompany(Company company) async {
     await ensureInitialized();
-    AccessControlService.verifyPermission(currentRole, UserAction.createCompany);
+    AccessControlService.verifyPermission(currentRole, UserAction.editCompanySettings);
 
     final existing = await (db.select(db.companies)..where((t) => t.id.equals(company.id))).getSingleOrNull();
     if (existing == null) {
@@ -408,6 +429,12 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
           isActive: Value(updated.isActive),
           mode: Value(existing.mode),
           enabledModulesJson: Value(jsonEncode(updated.enabledModules.map((m) => m.name).toList())),
+          financialYearStartMonth: Value(updated.financialYearStartMonth),
+          dateFormat: Value(updated.dateFormat),
+          numberFormat: Value(updated.numberFormat),
+          voucherNumberingJson: Value(updated.voucherNumberingJson),
+          booksLockedBefore: Value(updated.booksLockedBefore),
+          modifiedBy: Value(updated.modifiedBy ?? currentUserId),
           updatedAt: Value(updated.updatedAt),
           syncStatus: const Value(SyncRecordStatus.pending),
         ),
@@ -481,7 +508,7 @@ mixin DriftCompaniesProfileMixin on DriftLedgerRepositoryBase {
 
   Future<void> deleteCompany(String id) async {
     await ensureInitialized();
-    AccessControlService.verifyPermission(currentRole, UserAction.createCompany);
+    AccessControlService.verifyPermission(currentRole, UserAction.editCompanySettings);
 
     final now = DateTime.now();
 

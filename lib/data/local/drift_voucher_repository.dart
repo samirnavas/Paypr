@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../accounting/voucher_posting_engine.dart';
 import '../local/audit_service.dart';
 import '../local/database.dart';
+import '../models/company_model.dart';
 import '../models/rbac_model.dart';
 import '../models/voucher_model.dart';
 import '../security/access_control_service.dart';
@@ -122,24 +123,57 @@ class DriftVoucherRepository {
   }
 
   /// Generates the next sequential unique voucher number for a company and document type.
-  /// Format: EST-0001, SO-0001, INV-0001, PUR-0001, etc.
-  Future<String> generateNextVoucherNumber(VoucherType type, {String? companyId}) async {
+  /// Respects workspace-configured prefix, separator, padding, starting number, and FY reset.
+  Future<String> generateNextVoucherNumber(
+    VoucherType type, {
+    String? companyId,
+    DateTime? date,
+  }) async {
     final targetCompanyId = companyId ?? _currentCompanyId;
-    final prefix = type.prefix;
+    final effectiveDate = date ?? DateTime.now();
+
+    final companyRow = await (_db.select(_db.companies)
+          ..where((t) => t.id.equals(targetCompanyId)))
+        .getSingleOrNull();
+    final fyStartMonth = (companyRow?.financialYearStartMonth ?? 4).clamp(1, 12);
+    final config =
+        VoucherNumberingConfig.fromJsonString(companyRow?.voucherNumberingJson);
+    final series = config.seriesFor(type);
 
     final existingRows = await (_db.select(_db.vouchers)
-          ..where((t) => t.companyId.equals(targetCompanyId) & (t.type.equals(type.name) | t.voucherNumber.like('$prefix-%'))))
+          ..where((t) =>
+              t.companyId.equals(targetCompanyId) &
+              t.isDeleted.equals(false) &
+              (t.type.equals(type.name) |
+                  t.voucherNumber.like('${series.prefix}%'))))
         .get();
 
-    int maxSequence = 0;
+    DateTime? fyStart;
+    DateTime? fyEnd;
+    if (series.resetPerFiscalYear) {
+      final startYear = effectiveDate.month >= fyStartMonth
+          ? effectiveDate.year
+          : effectiveDate.year - 1;
+      fyStart = DateTime(startYear, fyStartMonth, 1);
+      fyEnd = fyStartMonth == 1
+          ? DateTime(startYear, 12, 31, 23, 59, 59)
+          : DateTime(startYear + 1, fyStartMonth, 0, 23, 59, 59);
+    }
+
+    int maxSequence = series.startingNumber - 1;
     final existingNumbers = <String>{};
 
     for (final row in existingRows) {
       existingNumbers.add(row.voucherNumber.toUpperCase());
+      if (fyStart != null && fyEnd != null) {
+        if (row.date.isBefore(fyStart) || row.date.isAfter(fyEnd)) {
+          continue;
+        }
+      }
       final vNum = row.voucherNumber;
-      if (vNum.startsWith('$prefix-')) {
-        final suffix = vNum.substring(prefix.length + 1);
-        final num = int.tryParse(suffix);
+      final match = RegExp(r'(\d+)$').firstMatch(vNum);
+      if (match != null) {
+        final num = int.tryParse(match.group(1)!);
         if (num != null && num > maxSequence) {
           maxSequence = num;
         }
@@ -147,11 +181,19 @@ class DriftVoucherRepository {
     }
 
     int nextNum = maxSequence + 1;
-    String candidate = '$prefix-${nextNum.toString().padLeft(4, '0')}';
+    String candidate = series.formatNumber(
+      nextNum,
+      date: effectiveDate,
+      financialYearStartMonth: fyStartMonth,
+    );
 
     while (existingNumbers.contains(candidate.toUpperCase())) {
       nextNum++;
-      candidate = '$prefix-${nextNum.toString().padLeft(4, '0')}';
+      candidate = series.formatNumber(
+        nextNum,
+        date: effectiveDate,
+        financialYearStartMonth: fyStartMonth,
+      );
     }
 
     return candidate;

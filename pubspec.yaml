@@ -66,6 +66,8 @@ dependencies:
   home_widget: ^0.10.0
   material_symbols_icons: 4.2960.0
   flutter_svg: ^2.3.4
+  archive: ^4.0.9
+  xml: ^6.6.1
 
 dev_dependencies:
   flutter_test:
