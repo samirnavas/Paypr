@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
 import '../../data/local/ledger_entry_balance.dart';
+import '../../data/local/ledger_command_writer.dart';
 import '../../data/local/outbox_helper.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
@@ -582,7 +583,8 @@ class SyncEngine {
   }
 
   Future<int> getPendingCount({String? companyId}) async {
-    final effCompanyId = companyId ?? 'cmp_default';
+    final localScope = companyId ?? 'cmp_default';
+    final effCompanyId = await _canonicalLedgerSyncScope(localScope);
     final normalized = _isValidUuid(effCompanyId) ? workspaceSync : null;
     await normalized?.prepareStorage();
     return db.transaction(() async {
@@ -596,7 +598,12 @@ class SyncEngine {
             payloadMap: payloadMap,
             companyId: effCompanyId,
             activeUserId: activeUserId,
-          )) {
+          ) || (localScope != effCompanyId && _recordBelongsToWorkspace(
+            targetTable: row.targetTable,
+            payloadMap: payloadMap,
+            companyId: localScope,
+            activeUserId: activeUserId,
+          ))) {
             count++;
           }
         } catch (_) {
@@ -698,6 +705,7 @@ class SyncEngine {
       case 'exp_transactions':
       case 'exp_budgets':
       case 'exp_recurring_rules':
+      case ledgerCommandOutboxTable:
         return _matchesScopeAliases(payloadMap, 'profile_id', 'profileId', companyId);
 
       case 'accounts':
@@ -1426,7 +1434,8 @@ class SyncEngine {
         if (cid == 'cmp_default') {
           return _pushQueueInternal(companyId: cid, accountOnly: true);
         }
-        if (_isValidUuid(cid)) return _syncWorkspaceCommands(normalized, cid);
+        final workspace = await _canonicalLedgerSyncScope(cid);
+        if (_isValidUuid(workspace)) return _syncWorkspaceCommands(normalized, workspace);
         return SyncResult(status: SyncEngineStatus.idle);
       }
       return _pushQueueInternal(companyId: cid);
@@ -1441,7 +1450,24 @@ class SyncEngine {
           ..addColumns([companies.isCloudSyncEnabled])
           ..where(companies.id.equals(companyId)))
         .getSingleOrNull();
-    return row?.read(companies.isCloudSyncEnabled) != false;
+    if (row != null) return row.read(companies.isCloudSyncEnabled) != false;
+    if (workspaceSync == null) return true;
+    final aliases = await (db.select(companies)..where((entry) =>
+      entry.profileId.equals(companyId) & entry.mode.equals('ledger') &
+      entry.ownerId.equals(db.userId))).get();
+    return aliases.every((entry) => entry.isCloudSyncEnabled);
+  }
+
+  Future<String> _canonicalLedgerSyncScope(String company) async {
+    if (workspaceSync == null || company == 'cmp_default') return company;
+    final alias = await (db.select(db.companies)..where((row) =>
+      row.id.equals(company) & row.mode.equals('ledger'))).getSingleOrNull();
+    final workspace = alias?.profileId;
+    if (workspace == null || workspace == company || !_isValidUuid(workspace)) return company;
+    final profile = await (db.select(db.profiles)..where((row) =>
+      row.id.equals(workspace) & row.ownerId.equals(db.userId) &
+      row.profileType.equals('ledger'))).getSingleOrNull();
+    return profile == null ? company : workspace;
   }
 
   // A failed child can be retried once its referenced local parent is present.
@@ -1876,9 +1902,10 @@ class SyncEngine {
     final query = db.select(db.syncOutbox)
       ..where(
         (t) =>
-            (t.lastError.isNull() & t.nextAttemptAt.isNull()) |
+            t.targetTable.equals(ledgerCommandOutboxTable).not() &
+            ((t.lastError.isNull() & t.nextAttemptAt.isNull()) |
             (t.nextAttemptAt.isNotNull() &
-                t.nextAttemptAt.isSmallerOrEqual(Variable(now))),
+                t.nextAttemptAt.isSmallerOrEqual(Variable(now)))),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
 
@@ -4720,7 +4747,14 @@ class SyncEngine {
     if (profile == null) return false;
     final isLedger = profile.profileType == 'ledger';
 
-    final rows = await db.select(db.syncOutbox).get();
+    final ledgerCompanies = isLedger
+        ? await (db.select(db.companies)..where((row) =>
+            row.profileId.equals(workspace) | row.id.equals(workspace))).get()
+        : const <CompanyTableData>[];
+    final companyIds = {workspace, ...ledgerCompanies.map((row) => row.id)};
+    final rows = await (db.select(db.syncOutbox)
+          ..where((row) => row.targetTable.equals(ledgerCommandOutboxTable).not()))
+        .get();
     final pendingRecurrence = rows.any((row) =>
         row.targetTable == 'exp_recurring_rules' &&
         mapToSnakeCase(jsonDecode(row.payload) as Map<String, dynamic>)[
@@ -4734,8 +4768,12 @@ class SyncEngine {
       final scope = row.targetTable == 'profiles'
           ? payload['id']
           : payload['profile_id'] ??
-              (row.targetTable == 'companies' ? row.recordId : null);
-      if (scope != workspace) continue;
+              (row.targetTable == 'companies' ? row.recordId :
+                isLedger ? payload['company_id'] : null);
+      if (scope != workspace &&
+          !(isLedger && row.targetTable != 'profiles' && companyIds.contains(scope))) {
+        continue;
+      }
       if (row.targetTable == 'profiles') {
         final revision = await normalized.nextEditRevision(
           workspace,
@@ -4773,6 +4811,8 @@ class SyncEngine {
               'name': name,
               'currency_code': currency,
               'time_zone': 'UTC',
+              if (isLedger)
+                'legal_name': ledgerCompanies.firstOrNull?.legalName ?? name,
             },
             'rename_workspace' => {
               'name': name,
@@ -4823,7 +4863,27 @@ class SyncEngine {
       if (mappings == null) {
         // Local compatibility records have no cloud equivalent in Expense.
         if (row.targetTable != 'companies' && row.targetTable != 'shared_memberships') {
+          if (isLedger && const {'journals', 'journal_lines'}.contains(row.targetTable) &&
+              await db.transaction(() async {
+                final company = ledgerCompanies.where((item) =>
+                    item.id == (payload['company_id'] ?? scope)).firstOrNull;
+                if (company == null || !company.isActive) return false;
+                final writer = await LedgerCommandWriter.forCompany(db, company.id);
+                if (writer == null || !await writer.confirmsLegacyJournalMutation(row, payload)) return false;
+                await _removeConvertedEntry(row);
+                return true;
+              })) {
+            continue;
+          }
           complete = false;
+          if (isLedger && row.lastError == null) {
+            await (db.update(db.syncOutbox)..where((entry) =>
+              entry.id.equals(row.id) & entry.payload.equals(row.payload))).write(
+                const SyncOutboxCompanion(lastError: Value(
+                  'Legacy Ledger mutation retained for reconciliation.',
+                )),
+              );
+          }
         }
         continue;
       }
@@ -4884,8 +4944,69 @@ class SyncEngine {
     if (!isLedger && !profile.isDeleted) {
       await normalized.queueDefaultWallet(workspace);
     }
+    if (isLedger && !await _queueLedgerCommands(normalized, workspace)) {
+      complete = false;
+    }
     return complete;
   }
+
+  Future<bool> _queueLedgerCommands(
+    WorkspaceSyncEngine normalized,
+    String workspace,
+  ) async {
+    final rows = await db.customSelect(
+      "SELECT * FROM sync_outbox WHERE table_name = ? "
+      r"AND json_extract(payload, '$.profile_id') = ? ORDER BY rowid",
+      variables: [Variable(ledgerCommandOutboxTable), Variable(workspace)],
+      readsFrom: {db.syncOutbox},
+    ).map((row) => db.syncOutbox.map(row.data)).get();
+    var complete = true;
+    var recovered = false;
+    for (final row in rows) {
+      final payload = jsonDecode(row.payload) as SyncJson;
+      final kind = payload['kind'] as String;
+      final data = payload['data'] as SyncJson;
+      final table = data['table'];
+      if (kind == 'unsupported' &&
+          data['reason'] == 'Ledger receipt needs a private workspace object key.' &&
+          data['id'] is String &&
+          await _recoverLedgerReceipt(workspace, row, data['id'] as String)) {
+        recovered = true;
+        continue;
+      }
+      if (!const {
+        'write_entity', 'post_journal', 'reverse_journal', 'replace_journal',
+        'issue_document', 'remove_draft_line', 'stock_movement',
+      }.contains(kind) ||
+          (kind == 'write_entity' && !const {
+            'ledger_parties', 'ledger_accounts', 'ledger_vouchers',
+            'ledger_voucher_lines', 'ledger_inventory_items',
+          }.contains(table))) {
+        complete = false;
+        final error = data['reason'] as String? ?? 'Unsupported Ledger command.';
+        if (row.lastError != error) {
+          await (db.update(db.syncOutbox)..where((item) => item.id.equals(row.id)))
+              .write(SyncOutboxCompanion(lastError: Value(error)));
+        }
+        continue;
+      }
+      await _queueConverted(normalized, workspace, row, kind, data);
+    }
+    return recovered ? await _queueLedgerCommands(normalized, workspace) && complete : complete;
+  }
+
+  Future<bool> _recoverLedgerReceipt(
+    String workspace, SyncOutboxTableData staged, String entryId,
+  ) => db.transaction(() async {
+    final company = await (db.select(db.companies)..where((row) =>
+        (row.profileId.equals(workspace) | row.id.equals(workspace)) &
+        row.mode.equals('ledger') & row.ownerId.equals(db.userId))).getSingleOrNull();
+    if (company == null) return false;
+    final writer = await LedgerCommandWriter.forCompany(db, company.id);
+    if (writer == null || !await writer.recoverReceiptPosting(entryId)) return false;
+    await _removeConvertedEntry(staged);
+    return true;
+  });
 
   Future<void> _retireWorkspaceBootstrapEntries(String workspace) =>
       db.transaction(() async {
@@ -5061,16 +5182,17 @@ class SyncEngine {
       }
       final normalized = workspaceSync;
       if (normalized != null) {
+        final workspaceId = await _canonicalLedgerSyncScope(cid);
         final account = await _pushQueueInternal(
           companyId: 'cmp_default', accountOnly: true,
         );
-        if (cid == 'cmp_default' || _isValidUuid(cid)) {
+        if (workspaceId == 'cmp_default' || _isValidUuid(workspaceId)) {
           final accountPull = await _pullChangesInternal(
             companyId: 'cmp_default', accountOnly: true,
           );
-          final workspace = cid == 'cmp_default'
+          final workspace = workspaceId == 'cmp_default'
               ? SyncResult()
-              : await _syncWorkspaceCommands(normalized, cid);
+              : await _syncWorkspaceCommands(normalized, workspaceId);
           final status = account.success && accountPull.success
               ? workspace.status
               : SyncEngineStatus.partial;
@@ -5078,7 +5200,7 @@ class SyncEngine {
           return SyncResult(
             status: status,
             errorMessage: workspace.errorMessage,
-            tableErrors: {...account.tableErrors, ...accountPull.tableErrors},
+            tableErrors: {...account.tableErrors, ...accountPull.tableErrors, ...workspace.tableErrors},
             pushedCount: account.pushedCount,
             pulledCount: accountPull.pulledCount,
           );

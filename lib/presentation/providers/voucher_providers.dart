@@ -79,6 +79,34 @@ final payablesVouchersProvider = FutureProvider<List<VoucherModel>>((ref) async 
   return await repo.getVouchers(type: VoucherType.purchase, status: VoucherStatus.posted);
 });
 
+final voucherSettlementSummariesProvider =
+    FutureProvider<Map<String, VoucherSettlementSummary>>((ref) async {
+  ref.watch(ledgerUpdatesStreamProvider);
+  final repo = ref.watch(voucherRepositoryProvider);
+  return await repo.getVoucherSettlementSummaries();
+});
+
+final accountsListProvider =
+    FutureProvider.autoDispose<List<AccountModel>>((ref) async {
+  ref.watch(ledgerUpdatesStreamProvider);
+  return await ref.watch(driftLedgerRepositoryProvider).getAccounts();
+});
+
+final accountLedgerProvider = FutureProvider.autoDispose.family<
+    AccountLedgerReport,
+    ({String accountId, DateTime? start, DateTime? end, String? search})>(
+  (ref, args) async {
+    ref.watch(ledgerUpdatesStreamProvider);
+    final repo = ref.watch(voucherRepositoryProvider);
+    return await repo.getAccountLedger(
+      accountId: args.accountId,
+      start: args.start,
+      end: args.end,
+      search: args.search,
+    );
+  },
+);
+
 class VoucherController extends Notifier<void> {
   @override
   void build() {}
@@ -93,6 +121,9 @@ class VoucherController extends Notifier<void> {
     ref.invalidate(draftAndHeldVouchersProvider);
     ref.invalidate(receivablesVouchersProvider);
     ref.invalidate(payablesVouchersProvider);
+    ref.invalidate(voucherSettlementSummariesProvider);
+    ref.invalidate(accountsListProvider);
+    ref.invalidate(accountLedgerProvider);
     ref.invalidate(partyListProvider);
     ref.invalidate(businessSummaryProvider);
     ref.invalidate(nextVoucherNumberProvider);
@@ -137,6 +168,32 @@ class VoucherController extends Notifier<void> {
     final repo = ref.read(voucherRepositoryProvider);
     await repo.voidVoucher(voucherId);
     _invalidateAll();
+  }
+
+  Future<void> cancelVoucher(String voucherId) async {
+    final repo = ref.read(voucherRepositoryProvider);
+    await repo.cancelVoucher(voucherId);
+    _invalidateAll();
+  }
+
+  Future<VoucherModel> editVoucher(VoucherModel voucher) async {
+    final repo = ref.read(voucherRepositoryProvider);
+    final updated = await repo.editVoucher(voucher);
+    _invalidateAll();
+    return updated;
+  }
+
+  Future<VoucherModel> replaceVoucher({
+    required String originalVoucherId,
+    required VoucherModel replacement,
+  }) async {
+    final repo = ref.read(voucherRepositoryProvider);
+    final replaced = await repo.replaceVoucher(
+      originalVoucherId: originalVoucherId,
+      replacement: replacement,
+    );
+    _invalidateAll();
+    return replaced;
   }
 }
 

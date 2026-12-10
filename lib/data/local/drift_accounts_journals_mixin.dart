@@ -1,19 +1,34 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
+import '../../core/network/ledger_sync_serializer.dart';
+import '../../core/network/drift_ledger_projection.dart'
+    show hasLedgerJournalReversal;
 import '../../data/models/account_model.dart';
 import '../../data/models/journal_model.dart';
 import '../../domain/exceptions/ledger_exceptions.dart';
 import 'database.dart';
-import 'drift_entries_mixin.dart';
+import '../models/rbac_model.dart';
+import '../security/access_control_service.dart';
+import '../services/data_import_service.dart';
+import 'ledger_entry_balance.dart';
 import 'drift_ledger_base.dart';
+import 'ledger_command_writer.dart';
 
 /// Mixin handling Accounts and Journals for DriftLedgerRepository.
 mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
   Future<List<AccountModel>> getAccounts({AccountType? type}) async {
     await ensureInitialized();
-    await postingEngine.ensureCompanyAccounts(currentCompanyId);
+    await postingEngine.ensureCompanyAccounts(
+      currentCompanyId,
+      fillLedgerDefaults: await hasLedgerWorkspace(db, currentCompanyId),
+    );
+    final balances = await readLedgerAccountBalances(db, currentCompanyId);
 
     final query = db.select(db.accounts)
-      ..where((t) => t.companyId.equals(currentCompanyId) & t.isDeleted.equals(false))
+      ..where(
+        (t) => t.companyId.equals(currentCompanyId) & t.isDeleted.equals(false),
+      )
       ..orderBy([(t) => OrderingTerm.asc(t.code)]);
 
     if (type != null) {
@@ -22,101 +37,68 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
 
     final rows = await query.get();
     return rows
-        .map((r) => AccountModel(
-              id: r.id,
-              companyId: r.companyId,
-              code: r.code,
-              name: r.name,
-              type: AccountType.values.firstWhere(
-                (e) => e.name.toLowerCase() == r.type.toLowerCase(),
-                orElse: () => AccountType.asset,
-              ),
-              parentAccountId: r.parentAccountId,
-              kind: r.kind,
-              isSystem: r.isSystem,
-              isActive: r.isActive,
-              description: r.description,
-              currentBalanceInCents: r.currentBalanceInCents,
-              createdAt: r.createdAt,
-              updatedAt: r.updatedAt,
-            ))
+        .map(
+          (r) => AccountModel(
+            id: r.id,
+            companyId: r.companyId,
+            code: r.code,
+            name: r.name,
+            type: AccountType.values.firstWhere(
+              (e) => e.name.toLowerCase() == r.type.toLowerCase(),
+              orElse: () => AccountType.asset,
+            ),
+            parentAccountId: r.parentAccountId,
+            kind: r.kind,
+            isSystem: r.isSystem,
+            isActive: r.isActive,
+            description: r.description,
+            currentBalanceInCents: balances[r.id] ?? 0,
+            createdAt: r.createdAt,
+            updatedAt: r.updatedAt,
+          ),
+        )
         .toList();
   }
 
   Future<void> recomputeAllBalances(String companyId) async {
     await ensureInitialized();
-    final companyAccounts = await (db.select(db.accounts)
-          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
-        .get();
-
-    for (final acc in companyAccounts) {
-      final query = db.select(db.journalLines).join([
-        innerJoin(db.journals, db.journals.id.equalsExp(db.journalLines.journalId)),
-      ])
-        ..where(
-          db.journalLines.accountId.equals(acc.id) &
-              db.journalLines.companyId.equals(companyId) &
-              db.journalLines.isDeleted.equals(false) &
-              db.journals.companyId.equals(companyId) &
-              db.journals.isDeleted.equals(false) &
-              db.journals.status.equals('posted'),
-        );
-
-      final rows = await query.get();
-      int totalDebit = 0;
-      int totalCredit = 0;
-      for (final r in rows) {
-        final line = r.readTable(db.journalLines);
-        totalDebit += line.debitInCents;
-        totalCredit += line.creditInCents;
+    if (companyId != currentCompanyId) {
+      throw StateError('Account scope changed');
+    }
+    await db.transaction(() async {
+      await refreshLedgerAccountBalances(db, companyId, preserveUnlinked: true);
+      final totals = await readLedgerPartyBalances(db, companyId);
+      final parties = await (db.select(
+        db.parties,
+      )..where((row) => row.companyId.equals(companyId))).get();
+      for (final party in parties) {
+        final amount = totals[party.id];
+        if (amount == null) continue;
+        await (db.update(db.parties)..where(
+              (row) =>
+                  row.id.equals(party.id) & row.companyId.equals(companyId),
+            ))
+            .write(PartiesCompanion(netBalanceInCents: Value(amount)));
       }
-
-      final accountType = AccountType.values.firstWhere(
-        (e) => e.name.toLowerCase() == acc.type.toLowerCase(),
-        orElse: () => AccountType.asset,
-      );
-
-      final net = accountType.isDebitNormal
-          ? (totalDebit - totalCredit)
-          : (totalCredit - totalDebit);
-
-      await (db.update(db.accounts)..where((t) => t.id.equals(acc.id))).write(
-        AccountsCompanion(
-          currentBalanceInCents: Value(net),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-    }
-
-    final companyParties = await (db.select(db.parties)
-          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
-        .get();
-
-    for (final p in companyParties) {
-      final entries = await (db.select(db.ledgerEntries)
-            ..where((t) =>
-                t.partyId.equals(p.id) &
-                t.companyId.equals(companyId)))
-          .get();
-
-      if (entries.isEmpty) continue;
-      final netParty = calculatePartyBalanceFromRows(entries);
-      await (db.update(db.parties)..where((t) => t.id.equals(p.id))).write(
-        PartiesCompanion(
-          netBalanceInCents: Value(netParty),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-    }
-
+    });
     updateStreamController.add(null);
   }
 
   Future<AccountModel> getAccountById(String id) async {
     await ensureInitialized();
-    final r = await (db.select(db.accounts)
-          ..where((t) => t.id.equals(id) & t.companyId.equals(currentCompanyId) & t.isDeleted.equals(false)))
-        .getSingleOrNull();
+    final balances = await readLedgerAccountBalances(
+      db,
+      currentCompanyId,
+      accountId: id,
+    );
+    final r =
+        await (db.select(db.accounts)..where(
+              (t) =>
+                  t.id.equals(id) &
+                  t.companyId.equals(currentCompanyId) &
+                  t.isDeleted.equals(false),
+            ))
+            .getSingleOrNull();
 
     if (r == null) {
       throw AccountNotFoundException(id);
@@ -135,42 +117,150 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
       isSystem: r.isSystem,
       isActive: r.isActive,
       description: r.description,
-      currentBalanceInCents: r.currentBalanceInCents,
+      currentBalanceInCents: balances[id] ?? 0,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     );
   }
 
-  Future<void> addAccount(AccountModel account) async {
+  Future<void> addAccount(AccountModel account) =>
+      _saveAccount(account, create: true);
+
+  Future<void> updateAccount(AccountModel account) =>
+      _saveAccount(account, create: false);
+
+  Future<void> _saveAccount(
+    AccountModel account, {
+    required bool create,
+  }) async {
     await ensureInitialized();
-    final now = DateTime.now();
-    await db.into(db.accounts).insert(
-          AccountsCompanion.insert(
-            id: account.id,
-            companyId: Value(currentCompanyId),
-            code: account.code,
-            name: account.name,
-            type: account.type.name,
-            parentAccountId: Value(account.parentAccountId),
-            isSystem: Value(account.isSystem),
-            isActive: Value(account.isActive),
-            description: Value(account.description),
-            currentBalanceInCents: Value(account.currentBalanceInCents),
-            createdAt: Value(account.createdAt),
-            updatedAt: Value(now),
-            isDeleted: const Value(false),
-            syncStatus: const Value(SyncRecordStatus.pending),
-          ),
+    AccessControlService.verifyPermission(
+      currentRole,
+      UserAction.editCompanySettings,
+    );
+    await db.transaction(() async {
+      await requireLedgerProfile();
+      if (account.companyId != currentCompanyId) {
+        throw StateError('Account belongs to another workspace');
+      }
+      final commands = await LedgerCommandWriter.forCompany(
+        db,
+        currentCompanyId,
+      );
+      final code = account.code.trim();
+      final name = account.name.trim();
+      if (code.isEmpty || name.isEmpty) {
+        throw ArgumentError('Account code and name are required.');
+      }
+      final rows = await (db.select(
+        db.accounts,
+      )..where((row) => row.companyId.equals(currentCompanyId))).get();
+      final byId = {for (final row in rows) row.id: row};
+      final existing = byId[account.id];
+      if (create ? existing != null : existing == null || existing.isDeleted) {
+        throw StateError('Account is unavailable for this edit.');
+      }
+      if (create && account.isSystem) {
+        throw ArgumentError('System accounts are managed by Ledger.');
+      }
+      if (existing != null && existing.type != account.type.name) {
+        final posted =
+            await (db.select(db.journalLines)
+                  ..where(
+                    (line) =>
+                        line.companyId.equals(currentCompanyId) &
+                        line.accountId.equals(account.id),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        if (existing.isSystem || posted != null) {
+          throw StateError(
+            'The type of an account with journal history cannot change.',
+          );
+        }
+        if (rows.any(
+          (row) => row.parentAccountId == account.id && !row.isDeleted,
+        )) {
+          throw StateError(
+            'Move sub-accounts before changing this account type.',
+          );
+        }
+      }
+      if (existing?.isSystem == true &&
+          (!account.isActive ||
+              account.parentAccountId != existing?.parentAccountId)) {
+        throw StateError(
+          'System accounts must remain active in their existing group.',
         );
+      }
+      if (rows.any(
+        (row) =>
+            row.id != account.id &&
+            row.code.toLowerCase() == code.toLowerCase(),
+      )) {
+        throw ArgumentError('Account code is already in use.');
+      }
+      var parentId = account.parentAccountId;
+      final visited = {account.id};
+      while (parentId != null) {
+        final parent = byId[parentId];
+        if (parent == null ||
+            parent.isDeleted ||
+            !parent.isActive ||
+            parent.type != account.type.name ||
+            !visited.add(parentId)) {
+          throw ArgumentError(
+            'Choose an active parent of the same type without a cycle.',
+          );
+        }
+        parentId = parent.parentAccountId;
+      }
+      final now = DateTime.now();
+      final id = account.id.isEmpty ? uuid.v4() : account.id;
+      final fields = AccountsCompanion.insert(
+        id: id,
+        companyId: Value(currentCompanyId),
+        code: code,
+        name: name,
+        type: account.type.name,
+        kind: Value(existing?.kind ?? account.kind),
+        parentAccountId: Value(account.parentAccountId),
+        isSystem: Value(existing?.isSystem ?? false),
+        isActive: Value(account.isActive),
+        description: Value(account.description?.trim()),
+        createdAt: Value(existing?.createdAt ?? now),
+        updatedAt: Value(now),
+        syncStatus: const Value(SyncRecordStatus.pending),
+      );
+      if (create) {
+        await db.into(db.accounts).insert(fields);
+      } else {
+        await (db.update(db.accounts)..where(
+              (row) =>
+                  row.id.equals(id) & row.companyId.equals(currentCompanyId),
+            ))
+            .write(fields);
+      }
+      await commands?.account(id, ensure: false);
+      await refreshLedgerAccountBalances(db, currentCompanyId, accountId: id);
+    });
     updateStreamController.add(null);
     triggerBackgroundSync();
   }
 
-  Future<List<JournalModel>> getJournals({DateTime? startDate, DateTime? endDate}) async {
+  Future<List<JournalModel>> getJournals({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
     await ensureInitialized();
     final query = db.select(db.journals)
-      ..where((t) => t.companyId.equals(currentCompanyId) & t.isDeleted.equals(false))
-      ..orderBy([(t) => OrderingTerm.desc(t.date), (t) => OrderingTerm.desc(t.createdAt)]);
+      ..where(
+        (t) => t.companyId.equals(currentCompanyId) & t.isDeleted.equals(false),
+      )
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.date),
+        (t) => OrderingTerm.desc(t.createdAt),
+      ]);
 
     if (startDate != null) {
       query.where((t) => t.date.isBiggerOrEqualValue(startDate));
@@ -183,21 +273,28 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
     final List<JournalModel> result = [];
 
     for (final j in journals) {
-      final lines = await (db.select(db.journalLines)
-            ..where((t) => t.journalId.equals(j.id) & t.isDeleted.equals(false)))
-          .get();
+      final lines =
+          await (db.select(db.journalLines)..where(
+                (t) =>
+                    t.journalId.equals(j.id) &
+                    t.companyId.equals(currentCompanyId) &
+                    t.isDeleted.equals(false),
+              ))
+              .get();
 
-      result.add(JournalModel(
-        id: j.id,
-        companyId: j.companyId,
-        journalNumber: j.journalNumber,
-        voucherId: j.voucherId,
-        date: j.date,
-        narration: j.narration,
-        totalAmountInCents: j.totalAmountInCents,
-        status: j.status,
-        lines: lines
-            .map((l) => JournalLineModel(
+      result.add(
+        JournalModel(
+          id: j.id,
+          companyId: j.companyId,
+          journalNumber: j.journalNumber,
+          voucherId: j.voucherId,
+          date: j.date,
+          narration: j.narration,
+          totalAmountInCents: j.totalAmountInCents,
+          status: j.status,
+          lines: lines
+              .map(
+                (l) => JournalLineModel(
                   id: l.id,
                   companyId: l.companyId,
                   journalId: l.journalId,
@@ -208,11 +305,13 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
                   narration: l.narration,
                   createdAt: l.createdAt,
                   updatedAt: l.updatedAt,
-                ))
-            .toList(),
-        createdAt: j.createdAt,
-        updatedAt: j.updatedAt,
-      ));
+                ),
+              )
+              .toList(),
+          createdAt: j.createdAt,
+          updatedAt: j.updatedAt,
+        ),
+      );
     }
 
     return result;
@@ -227,6 +326,161 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
     updateStreamController.add(null);
     triggerBackgroundSync();
     return result;
+  }
+
+  Future<JournalModel> previewOpeningImport(
+    String csv,
+    DateTime date, {
+    String? replaces,
+  }) async {
+    await ensureInitialized();
+    await requireLedgerProfile();
+    final rows = DataImportService.parseOpeningBalanceCsv(csv);
+    final accounts = {
+      for (final account in await getAccounts())
+        if (account.isActive) account.code.toLowerCase(): account,
+    };
+    final parties = {
+      for (final party
+          in await (db.select(db.parties)..where(
+                (row) =>
+                    row.companyId.equals(currentCompanyId) &
+                    row.isDeleted.equals(false),
+              ))
+              .get())
+        party.id: party,
+    };
+    final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
+    final entries =
+        <
+          ({
+            String identity,
+            String account,
+            String? party,
+            int debit,
+            int credit,
+          })
+        >[];
+    for (final row in rows) {
+      final account = accounts[row.code.toLowerCase()];
+      if (account == null) {
+        throw FormatException('Account ${row.code} is unavailable.');
+      }
+      final party = parties[row.partyId];
+      final control = LedgerSyncSerializer.systemKey(
+        currentCompanyId,
+        account.id,
+      );
+      final requiredType = switch (control) {
+        'accounts_receivable' => 'customer',
+        'accounts_payable' => 'supplier',
+        _ => null,
+      };
+      if (requiredType == null
+          ? row.partyId != null
+          : party?.type.name != requiredType) {
+        throw FormatException(
+          'Account ${row.code} has an invalid party reference.',
+        );
+      }
+      entries.add((
+        identity: jsonEncode([
+          commands?.id('account', account.id) ?? account.id,
+          if (party != null) commands?.id('party', party.id) ?? party.id,
+          row.debit,
+          row.credit,
+        ]),
+        account: account.id,
+        party: party?.id,
+        debit: row.debit,
+        credit: row.credit,
+      ));
+    }
+    entries.sort((a, b) => a.identity.compareTo(b.identity));
+    final effective = DateTime(date.year, date.month, date.day);
+    final workspace = commands?.workspace;
+    final id = workspace == null
+        ? uuid.v4()
+        : uuid.v5(
+            workspace,
+            jsonEncode([
+              'opening',
+              LedgerSyncSerializer.date(effective),
+              if (replaces != null) commands!.id('journal', replaces),
+              for (final entry in entries) entry.identity,
+            ]),
+          );
+    return JournalModel(
+      id: id,
+      companyId: currentCompanyId,
+      journalNumber: 'JNL-OPENING-${date.year}',
+      date: effective,
+      narration: 'Opening balance import',
+      totalAmountInCents: entries.fold(0, (sum, entry) => sum + entry.debit),
+      createdAt: effective,
+      updatedAt: effective,
+      lines: [
+        for (final (index, entry) in entries.indexed)
+          JournalLineModel(
+            id: uuid.v5(id, index.toString()),
+            companyId: currentCompanyId,
+            journalId: id,
+            accountId: entry.account,
+            partyId: entry.party,
+            debitInCents: entry.debit,
+            creditInCents: entry.credit,
+            createdAt: effective,
+            updatedAt: effective,
+          ),
+      ],
+    );
+  }
+
+  Future<JournalModel> postOpeningImport(
+    JournalModel journal, {
+    String? replaces,
+  }) async {
+    await ensureInitialized();
+    await requireLedgerProfile();
+    AccessControlService.verifyPermission(
+      currentRole,
+      UserAction.editCompanySettings,
+    );
+    if (journal.companyId != currentCompanyId ||
+        !journal.journalNumber.startsWith('JNL-OPENING')) {
+      throw StateError('Opening balance workspace changed.');
+    }
+    final result = await postingEngine.postJournalEntry(
+      journal: journal,
+      userId: currentUserId,
+      opening: true,
+      replacesOpening: replaces,
+    );
+    updateStreamController.add(null);
+    triggerBackgroundSync();
+    return result;
+  }
+
+  Future<List<JournalModel>> getOpeningHistory() async {
+    final company = await (db.select(
+      db.companies,
+    )..where((row) => row.id.equals(currentCompanyId))).getSingleOrNull();
+    final workspace = company?.profileId ?? currentCompanyId;
+    final journals = (await getJournals()).where(
+      (journal) => journal.journalNumber.startsWith('JNL-OPENING'),
+    );
+    return [
+      for (final journal in journals)
+        if (LedgerSyncSerializer.isUuid(workspace) &&
+            await hasLedgerJournalReversal(
+              db,
+              workspace,
+              LedgerSyncSerializer.entityId(workspace, 'journal', journal.id),
+            ))
+          journal.copyWith(status: 'voided')
+        else
+          journal,
+    ];
   }
 
   Future<JournalModel> postOpeningBalances({

@@ -250,6 +250,7 @@ class _AddEntryBottomSheetState extends ConsumerState<AddEntryBottomSheet> {
 
   void _openAttachmentPicker() {
     showEntryAttachmentPicker(
+      persistExpensePhoto: true,
       context: context,
       currentReceiptUrl: _receiptUrl,
       onReceiptChanged: (newUrl) {

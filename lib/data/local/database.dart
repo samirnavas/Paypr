@@ -338,6 +338,27 @@ class Vouchers extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@DataClassName('VoucherAllocationTableData')
+@TableIndex(name: 'voucher_allocations_company_target_idx', columns: {#companyId, #targetVoucherId})
+@TableIndex(name: 'voucher_allocations_company_payment_idx', columns: {#companyId, #paymentVoucherId})
+class VoucherAllocations extends Table {
+  TextColumn get id => text()();
+  TextColumn get companyId => text().withDefault(const Constant('cmp_default'))();
+  TextColumn get paymentVoucherId => text()();
+  TextColumn get targetVoucherId => text()();
+  TextColumn get partyId => text().nullable()();
+  IntColumn get amountInCents => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
+  TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
+  IntColumn get revision => integer().withDefault(const Constant(0))();
+  DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('JournalTableData')
 class Journals extends Table {
   TextColumn get id => text()();
@@ -624,6 +645,7 @@ class ExpenseAttachments extends Table {
   InventoryItems,
   StockLedger,
   Vouchers,
+  VoucherAllocations,
   Accounts,
   Journals,
   JournalLines,
@@ -644,7 +666,7 @@ class AppDatabase extends _$AppDatabase {
         super(e ?? _openConnection(userId ?? 'usr_default'));
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -691,6 +713,11 @@ class AppDatabase extends _$AppDatabase {
                 )
                 WHERE category.is_deleted = 0
               ''');
+            });
+          }
+          if (from < 16 && to >= 16) {
+            await transaction(() async {
+              await m.createTable(voucherAllocations);
             });
           }
         },

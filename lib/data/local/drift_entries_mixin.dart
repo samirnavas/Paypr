@@ -8,6 +8,7 @@ import '../models/audit_log_model.dart';
 import '../security/access_control_service.dart';
 import 'database.dart';
 import 'drift_ledger_base.dart';
+import 'ledger_command_writer.dart';
 import 'ledger_entry_balance.dart';
 export 'ledger_entry_balance.dart' show calculatePartyBalanceFromRows;
 
@@ -28,6 +29,12 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
 
     final rows = await query.get();
 
+    final canonical = await hasLedgerWorkspace(db, currentCompanyId);
+    final postings = canonical
+        ? await readLedgerPartyPostings(db, currentCompanyId, partyId: partyId)
+        : const <LedgerPartyPosting>[];
+    final running = ledgerRunningBalances(postings);
+    final projected = ledgerEntryPostings(postings);
     int currentBalance = 0;
     final List<LedgerEntry> entriesWithRunningBalance = [];
 
@@ -35,18 +42,19 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     for (final row in rows) {
       if (row.isDeleted || balance.isLegacyOffset(row)) continue;
       currentBalance += balance.delta(row);
+      final posting = projected[(partyId, row.id)];
       entriesWithRunningBalance.add(
         LedgerEntry(
           id: row.id,
           partyId: row.partyId,
-          amountInCents: row.amountInCents,
-          type: row.type,
+          amountInCents: posting?.delta.abs() ?? row.amountInCents,
+          type: posting == null ? row.type : posting.delta > 0 ? EntryType.gave : EntryType.got,
           date: row.date,
           note: row.note,
           paymentMethod: LedgerPaymentMethod.fromName(row.paymentMethod),
           kind: row.entryKind,
           receiptPhotoUrl: row.receiptPhotoUrl,
-          runningBalanceInCents: currentBalance,
+          runningBalanceInCents: canonical ? running[(partyId, posting?.journal)] : currentBalance,
           isVoided: row.isVoided,
         ),
       );
@@ -62,7 +70,8 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     if (entry.amountInCents <= 0) {
       throw ArgumentError.value(entry.amountInCents);
     }
-    if (entry.id.startsWith('vch_entry_') || entry.id.startsWith('open_')) {
+    if (entry.id.startsWith('vch_entry_') || entry.id.startsWith('open_') ||
+        entry.id.startsWith('journal_entry_')) {
       throw ArgumentError.value(
         entry.id,
         'id',
@@ -127,8 +136,11 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
   Future<void> _insertEntryPosting(
     LedgerEntry effectiveEntry,
     Party party,
-    DateTime now,
-  ) async {
+    DateTime now, {
+    LedgerCommandWriter? commands,
+    bool stagePosting = true,
+  }) async {
+    commands ??= await LedgerCommandWriter.forCompany(db, currentCompanyId);
     await db
         .into(db.ledgerEntries)
         .insert(
@@ -151,17 +163,56 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
           ),
         );
 
-    await _queueEntry((await _findEntry(effectiveEntry.id))!);
-    await _postEntryJournal(effectiveEntry, party, now);
-    await _recalculatePartyBalanceInTx(effectiveEntry.partyId);
+    if (commands == null) await _queueEntry((await _findEntry(effectiveEntry.id))!);
+    final journalId = await _postEntryJournal(
+      effectiveEntry, party, now, useLegacyOutbox: commands == null,
+    );
+    if (commands != null && stagePosting) {
+      await _stageEntryPosting(commands, journalId, effectiveEntry, party);
+    }
+    await _recalculatePartyBalanceInTx(
+      effectiveEntry.partyId, useLegacyOutbox: commands == null,
+    );
   }
 
-  Future<void> _postEntryJournal(
+  Future<void> _stageEntryPosting(
+    LedgerCommandWriter commands,
+    String journalId,
+    LedgerEntry entry,
+    Party party, {
+    Map<String, dynamic>? reversal,
+  }) async {
+    final opening = entry.id.startsWith('entry_init_');
+    final payment = entry.isPaymentFor(party.type);
+    try {
+      final posting = await commands.posting(
+        await commands.localJournal(journalId),
+        source: opening ? 'opening' : 'party_activity',
+        activityKind: payment ? 'payment' : 'credit',
+        paymentMethod: entry.effectivePaymentMethod?.name,
+        receipt: entry.receiptPhotoUrl,
+      );
+      if (reversal == null) {
+        await commands.stage('post_journal', posting);
+      } else {
+        await commands.stage('replace_journal', {
+          'reversal': reversal, 'replacement': posting,
+        });
+      }
+    } on UnsupportedError catch (error) {
+      await commands.blocked(error.message ?? 'Unsupported Ledger posting.', entry.id);
+    }
+  }
+
+  Future<String> _postEntryJournal(
     LedgerEntry effectiveEntry,
     Party party,
-    DateTime now,
-  ) async {
-    await postingEngine.ensureCompanyAccounts(currentCompanyId);
+    DateTime now, {
+    required bool useLegacyOutbox,
+  }) async {
+    await postingEngine.ensureCompanyAccounts(
+      currentCompanyId, fillLedgerDefaults: !useLegacyOutbox,
+    );
     final isCustomer = party.type == PartyType.customer;
     final arAccountId = '${currentCompanyId}_${DefaultAccounts.arId}';
     final apAccountId = '${currentCompanyId}_${DefaultAccounts.apId}';
@@ -224,7 +275,8 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
             companyId: Value(currentCompanyId),
             journalId: jnlId,
             accountId: drAcc,
-            partyId: Value(effectiveEntry.partyId),
+            partyId: Value(useLegacyOutbox || drAcc == partyAccount
+                ? effectiveEntry.partyId : null),
             debitInCents: Value(effectiveEntry.amountInCents),
             creditInCents: const Value(0),
             narration: Value(note),
@@ -241,7 +293,8 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
             companyId: Value(currentCompanyId),
             journalId: jnlId,
             accountId: crAcc,
-            partyId: Value(effectiveEntry.partyId),
+            partyId: Value(useLegacyOutbox || crAcc == partyAccount
+                ? effectiveEntry.partyId : null),
             debitInCents: const Value(0),
             creditInCents: Value(effectiveEntry.amountInCents),
             narration: Value(note),
@@ -250,9 +303,10 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
           ),
         );
 
-    await _queueJournal(jnlId);
+    if (useLegacyOutbox) await _queueJournal(jnlId);
     await _recalculateAccountBalanceInTx(drAcc);
     await _recalculateAccountBalanceInTx(crAcc);
+    return jnlId;
   }
 
   Future<LedgerEntryTableData?> _findEntry(String id) =>
@@ -315,8 +369,9 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
 
   Future<void> _voidEntryInTransaction(
     LedgerEntryTableData entry,
-    DateTime now,
-  ) async {
+    DateTime now, {
+    required bool useLegacyOutbox,
+  }) async {
     if (entry.id.startsWith('open_')) {
       throw StateError('Correct opening balances through their source journal');
     }
@@ -330,9 +385,9 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
         syncStatus: const Value(SyncRecordStatus.pending),
       ),
     );
-    await _queueEntry((await _findEntry(entry.id))!);
+    if (useLegacyOutbox) await _queueEntry((await _findEntry(entry.id))!);
 
-    final journalId = 'jnl_entry_${entry.id}';
+    final journalId = await _journalIdFor(entry);
     final journal =
         await (db.select(db.journals)..where(
               (row) =>
@@ -352,7 +407,7 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
             syncStatus: const Value(SyncRecordStatus.pending),
           ),
         );
-    await _queueJournal(journalId);
+    if (useLegacyOutbox) await _queueJournal(journalId);
     final lines =
         await (db.select(db.journalLines)..where(
               (t) =>
@@ -363,6 +418,13 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     for (final accountId in lines.map((line) => line.accountId).toSet()) {
       await _recalculateAccountBalanceInTx(accountId);
     }
+  }
+
+  Future<String> _journalIdFor(LedgerEntryTableData entry) async {
+    final restored = await (db.select(db.journals)..where((row) =>
+        row.id.equals(entry.id) & row.companyId.equals(currentCompanyId) &
+        row.remoteUpdatedAt.isNotNull())).getSingleOrNull();
+    return restored?.id ?? 'jnl_entry_${entry.id}';
   }
 
   Future<void> updateEntry(LedgerEntry entry) async {
@@ -380,7 +442,8 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
           original.partyId != entry.partyId) {
         throw StateError('Ledger entry unavailable for correction');
       }
-      if (entry.id.startsWith('vch_entry_') || entry.id.startsWith('open_')) {
+      if (entry.id.startsWith('vch_entry_') || entry.id.startsWith('open_') ||
+          entry.id.startsWith('journal_entry_')) {
         throw StateError('Correct this entry through its source document');
       }
 
@@ -401,6 +464,7 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
       if (_matchesRequest(original, entry)) return;
 
       final party = await getPartyById(original.partyId);
+      final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
       final now = DateTime.now();
       final financialChange =
           original.entryKind != entry.kind ||
@@ -411,9 +475,23 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
           original.type != entry.type ||
           original.date.millisecondsSinceEpoch ~/ 1000 !=
               entry.date.millisecondsSinceEpoch ~/ 1000;
-      if (financialChange) {
-        await _voidEntryInTransaction(original, now);
-        await _insertEntryPosting(replacement, party, now);
+      if (financialChange || commands != null) {
+        final originalJournalId = await _journalIdFor(original);
+        final hasOriginal = await commands?.hasLocalPosting(originalJournalId) ?? false;
+        await _voidEntryInTransaction(original, now, useLegacyOutbox: commands == null);
+        await _insertEntryPosting(
+          replacement, party, now, commands: commands, stagePosting: false,
+        );
+        if (commands != null) {
+          if (hasOriginal) {
+            await _stageEntryPosting(
+              commands, 'jnl_entry_${replacement.id}', replacement, party,
+              reversal: commands.reversal(originalJournalId, original.date),
+            );
+          } else {
+            await commands.blocked('Original entry has no normalized posting.', original.id);
+          }
+        }
         await recordAuditLog(
           entityType: 'ledger_entry',
           entityId: entry.id,
@@ -456,7 +534,7 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
       await requireLedgerProfile();
       final original = await _findEntry(entryId);
       if (original == null || original.isDeleted || original.isVoided) return;
-      if (entryId.startsWith('open_')) {
+      if (entryId.startsWith('open_') || entryId.startsWith('journal_entry_')) {
         throw StateError('Correct this entry through its source document');
       }
       await getPartyById(original.partyId);
@@ -468,8 +546,25 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
         );
         return;
       }
-      await _voidEntryInTransaction(original, DateTime.now());
-      await _recalculatePartyBalanceInTx(original.partyId);
+      final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
+      final now = DateTime.now();
+      final journalId = await _journalIdFor(original);
+      if (commands != null) {
+        final journal = await (db.select(db.journals)..where((row) =>
+          row.id.equals(journalId) & row.companyId.equals(currentCompanyId)))
+            .getSingleOrNull();
+        if (journal == null || !await commands.hasLocalPosting(journalId)) {
+          await commands.blocked('Original entry has no normalized posting.', original.id);
+        } else {
+          await commands.stage('reverse_journal', commands.reversal(
+            journalId, now.isBefore(journal.date) ? journal.date : now,
+          ));
+        }
+      }
+      await _voidEntryInTransaction(original, now, useLegacyOutbox: commands == null);
+      await _recalculatePartyBalanceInTx(
+        original.partyId, useLegacyOutbox: commands == null,
+      );
       await recordAuditLog(
         entityType: 'ledger_entry',
         entityId: entryId,
@@ -496,8 +591,9 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     int totalPayable = 0;
 
     final balances = await readLedgerPartyBalances(db, currentCompanyId);
+    final canonical = await hasLedgerWorkspace(db, currentCompanyId);
     for (final p in parties) {
-      final balance = balances[p.id] ?? p.netBalanceInCents;
+      final balance = balances[p.id] ?? (canonical ? 0 : p.netBalanceInCents);
       if (balance > 0) {
         totalReceivable += balance;
       } else if (balance < 0) {
@@ -508,7 +604,9 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     return (totalReceivable, totalPayable);
   }
 
-  Future<void> _recalculatePartyBalanceInTx(String partyId) async {
+  Future<void> _recalculatePartyBalanceInTx(
+    String partyId, {required bool useLegacyOutbox}
+  ) async {
     final partyQuery = db.select(db.parties)
       ..where(
         (t) => t.id.equals(partyId) & t.companyId.equals(currentCompanyId),
@@ -522,7 +620,8 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
       );
     final entries = await entriesQuery.get();
 
-    final newBalance = calculatePartyBalanceFromRows(entries);
+    final newBalance = useLegacyOutbox ? calculatePartyBalanceFromRows(entries) :
+        (await readLedgerPartyBalances(db, currentCompanyId))[partyId] ?? 0;
     DateTime latestDate = party.lastUpdated;
 
     for (final entry in entries) {
@@ -543,6 +642,7 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
           ),
         );
 
+    if (!useLegacyOutbox) return;
     final updatedPartyRow =
         await (db.select(db.parties)..where(
               (t) =>
@@ -568,57 +668,6 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     );
   }
 
-  Future<void> _recalculateAccountBalanceInTx(String accountId) async {
-    final account =
-        await (db.select(db.accounts)..where(
-              (t) =>
-                  t.id.equals(accountId) & t.companyId.equals(currentCompanyId),
-            ))
-            .getSingleOrNull();
-    if (account == null) return;
-
-    final query =
-        db.select(db.journalLines).join([
-          innerJoin(
-            db.journals,
-            db.journals.id.equalsExp(db.journalLines.journalId),
-          ),
-        ])..where(
-          db.journalLines.accountId.equals(accountId) &
-              db.journalLines.companyId.equals(currentCompanyId) &
-              db.journalLines.isDeleted.equals(false) &
-              db.journals.companyId.equals(currentCompanyId) &
-              db.journals.isDeleted.equals(false) &
-              db.journals.status.equals('posted'),
-        );
-
-    final rows = await query.get();
-
-    int totalDebit = 0;
-    int totalCredit = 0;
-    for (final row in rows) {
-      final line = row.readTable(db.journalLines);
-      totalDebit += line.debitInCents;
-      totalCredit += line.creditInCents;
-    }
-
-    final accountType = AccountType.values.firstWhere(
-      (e) => e.name.toLowerCase() == account.type.toLowerCase(),
-      orElse: () => AccountType.asset,
-    );
-
-    final netBalance = accountType.isDebitNormal
-        ? (totalDebit - totalCredit)
-        : (totalCredit - totalDebit);
-
-    await (db.update(db.accounts)..where(
-          (t) => t.id.equals(accountId) & t.companyId.equals(currentCompanyId),
-        ))
-        .write(
-          AccountsCompanion(
-            currentBalanceInCents: Value(netBalance),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-  }
+  Future<void> _recalculateAccountBalanceInTx(String accountId) =>
+      refreshLedgerAccountBalances(db, currentCompanyId, accountId: accountId);
 }

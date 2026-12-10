@@ -7,6 +7,7 @@ import '../models/audit_log_model.dart';
 import '../security/access_control_service.dart';
 import 'database.dart';
 import 'drift_ledger_base.dart';
+import 'ledger_command_writer.dart';
 import 'ledger_entry_balance.dart';
 import '../services/data_import_service.dart';
 
@@ -27,6 +28,7 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
 
     final rows = await query.get();
     final balances = await readLedgerPartyBalances(db, currentCompanyId);
+    final canonical = await hasLedgerWorkspace(db, currentCompanyId);
     return rows
         .map(
           (row) => Party(
@@ -34,7 +36,7 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
             name: row.name,
             phoneNumber: row.phoneNumber,
             type: row.type,
-            netBalanceInCents: balances[row.id] ?? row.netBalanceInCents,
+            netBalanceInCents: balances[row.id] ?? (canonical ? 0 : row.netBalanceInCents),
             lastUpdated: row.lastUpdated,
           ),
         )
@@ -53,15 +55,14 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
       throw Exception('Party not found with id: $partyId');
     }
 
-    final entries = await (db.select(db.ledgerEntries)
-          ..where((t) => t.companyId.equals(currentCompanyId) & t.partyId.equals(partyId)))
-        .get();
+    final balances = await readLedgerPartyBalances(db, currentCompanyId);
     return Party(
       id: row.id,
       name: row.name,
       phoneNumber: row.phoneNumber,
       type: row.type,
-      netBalanceInCents: entries.isEmpty ? row.netBalanceInCents : calculatePartyBalanceFromRows(entries),
+      netBalanceInCents: balances[partyId] ??
+          (await hasLedgerWorkspace(db, currentCompanyId) ? 0 : row.netBalanceInCents),
       lastUpdated: row.lastUpdated,
     );
   }
@@ -134,6 +135,11 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
 
     await db.transaction(() async {
       await requireLedgerProfile();
+      final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
+      if (commands != null && await (db.select(db.parties)
+          ..where((row) => row.id.equals(effectiveParty.id))).getSingleOrNull() != null) {
+        throw StateError('Ledger party ID is already in use.');
+      }
       if (checkDuplicates &&
           (await findImportDuplicates([effectiveParty])).isNotEmpty) {
         throw const DuplicatePartyException();
@@ -153,7 +159,10 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
             ),
           );
 
-      await recordOutboxEntry(
+      if (commands != null) {
+        await commands.party(effectiveParty.id, const {});
+      } else {
+        await recordOutboxEntry(
         targetTable: 'parties',
         recordId: effectiveParty.id,
         mutationType: 'INSERT',
@@ -161,7 +170,8 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
           ...effectiveParty.toMap(),
           'companyId': currentCompanyId,
         },
-      );
+        );
+      }
 
       await recordAuditLog(
         entityType: 'party',
@@ -209,6 +219,7 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
 
     await db.transaction(() async {
       await requireLedgerProfile();
+      final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
       await (db.update(db.parties)..where((t) => t.id.equals(party.id) & t.companyId.equals(currentCompanyId))).write(
         PartiesCompanion(
           name: Value(party.name),
@@ -220,7 +231,12 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
         ),
       );
 
-      await recordOutboxEntry(
+      if (commands != null) {
+        await commands.party(party.id, {
+          'name': party.name, 'phone': party.phoneNumber, 'party_type': party.type.name,
+        });
+      } else {
+        await recordOutboxEntry(
         targetTable: 'parties',
         recordId: party.id,
         mutationType: 'UPDATE',
@@ -228,7 +244,8 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
           ...party.toMap(),
           'companyId': currentCompanyId,
         },
-      );
+        );
+      }
 
       await recordAuditLog(
         entityType: 'party',
@@ -260,6 +277,10 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
             ? UserAction.updateCustomerParty : UserAction.updateSupplierParty,
       );
       final now = DateTime.now();
+      final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
+      if (commands != null) {
+        await commands.party(partyId, {'archived_at': null}, allowArchived: true);
+      }
       final revision = party.revision + 1;
       await target.write(PartiesCompanion(
         isDeleted: const Value(false),
@@ -267,7 +288,8 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
         updatedAt: Value(now),
         syncStatus: const Value(SyncRecordStatus.pending),
       ));
-      await recordOutboxEntry(
+      if (commands == null) {
+        await recordOutboxEntry(
         targetTable: 'parties',
         recordId: partyId,
         mutationType: 'UPSERT',
@@ -277,7 +299,8 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
           'revision': revision,
           'updatedAt': now.toUtc().toIso8601String(),
         },
-      );
+        );
+      }
       await recordAuditLog(
         entityType: 'party',
         entityId: partyId,
@@ -301,9 +324,9 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
           row.isDeleted.equals(false))).getSingleOrNull();
       if (party == null) return;
 
-      final entries = await (db.select(db.ledgerEntries)..where((row) =>
-          row.partyId.equals(partyId) & row.companyId.equals(currentCompanyId))).get();
-      final balance = entries.isEmpty ? party.netBalanceInCents : calculatePartyBalanceFromRows(entries);
+      final balances = await readLedgerPartyBalances(db, currentCompanyId);
+      final balance = balances[partyId] ??
+          (await hasLedgerWorkspace(db, currentCompanyId) ? 0 : party.netBalanceInCents);
       if (balance != 0) {
         throw const ActiveBalanceException('Settle the balance before archiving this party.');
       }
@@ -317,18 +340,24 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
       'isDeleted': false,
     };
 
-      // Soft-delete party to maintain referential integrity
+      final commands = await LedgerCommandWriter.forCompany(db, currentCompanyId);
+      final now = DateTime.now();
+      if (commands != null) {
+        await commands.party(partyId, {'archived_at': now.toUtc().toIso8601String()});
+      }
+      // Soft-delete locally to preserve existing read and restore behavior.
       await (db.update(db.parties)..where((t) => t.id.equals(partyId) & t.companyId.equals(currentCompanyId))).write(
         PartiesCompanion(
           isDeleted: const Value(true),
           revision: Value(party.revision + 1),
-          updatedAt: Value(DateTime.now()),
+          updatedAt: Value(now),
           syncStatus: const Value(SyncRecordStatus.pending),
         ),
       );
 
-      final archived = await (db.select(db.parties)..where((row) => row.id.equals(partyId))).getSingle();
-      await recordOutboxEntry(
+      if (commands == null) {
+        final archived = await (db.select(db.parties)..where((row) => row.id.equals(partyId))).getSingle();
+        await recordOutboxEntry(
         targetTable: 'parties',
         recordId: partyId,
         mutationType: 'UPSERT',
@@ -344,7 +373,8 @@ mixin DriftPartiesMixin on DriftLedgerRepositoryBase {
           'updatedAt': archived.updatedAt.toUtc().toIso8601String(),
           'revision': archived.revision,
         },
-      );
+        );
+      }
 
       await recordAuditLog(
         entityType: 'party',

@@ -41,6 +41,63 @@ class ImportParseResult {
 }
 
 class DataImportService {
+  static List<({String code, int debit, int credit, String? partyId})>
+      parseOpeningBalanceCsv(String text) {
+    if (text.length > 250000) throw const FormatException('Opening balance CSV is too large.');
+    final rows = text.replaceFirst(RegExp(r'^\uFEFF'), '').split(RegExp(r'\r\n|\r|\n'))
+        .where((row) => row.trim().isNotEmpty).toList();
+    const column = r'[ \t]*("(?:[^"]|"")*"|[^",]*)[ \t]*';
+    final record = RegExp('^$column,$column,$column,$column\$');
+    if (rows.isEmpty || rows.length > 501 ||
+        _splitCsvLine(rows.first).map((v) => v.trim().toLowerCase()).join(',') !=
+          'account code,debit,credit,party id') {
+      throw const FormatException('Use Account Code,Debit,Credit,Party ID and at most 500 rows.');
+    }
+    int minor(String value) {
+      final amount = value.trim();
+      if (amount.isEmpty) return 0;
+      if (!RegExp(r'^\d{1,12}(?:\.\d{1,2})?$').hasMatch(amount)) {
+        throw const FormatException('Amounts must be nonnegative with up to two decimals.');
+      }
+      final parts = amount.split('.');
+      return int.parse(parts.first) * 100 +
+          (parts.length == 2 ? int.parse(parts.last.padRight(2, '0')) : 0);
+    }
+
+    final lines = <({String code, int debit, int credit, String? partyId})>[];
+    for (final (index, row) in rows.skip(1).indexed) {
+      try {
+        final match = record.firstMatch(row);
+        if (match == null) {
+          throw const FormatException('Enter an account code and four columns.');
+        }
+        final fields = List.generate(4, (index) {
+          final value = match[index + 1]!.trim();
+          return value.startsWith('"') ? value.substring(1, value.length - 1).replaceAll('""', '"') : value;
+        });
+        if (fields.first.isEmpty) throw const FormatException('Enter an account code.');
+        final debit = minor(fields[1]);
+        final credit = minor(fields[2]);
+        if ((debit == 0) == (credit == 0)) {
+          throw const FormatException('Enter a debit or a credit.');
+        }
+        lines.add((code: fields[0], debit: debit, credit: credit,
+          partyId: fields[3].isEmpty ? null : fields[3]));
+      } on FormatException catch (error) {
+        throw FormatException('Row ${index + 2}. ${error.message}');
+      }
+    }
+    final debit = lines.fold(BigInt.zero, (sum, line) => sum + BigInt.from(line.debit));
+    final credit = lines.fold(BigInt.zero, (sum, line) => sum + BigInt.from(line.credit));
+    if (debit > BigInt.from(9007199254740991)) {
+      throw const FormatException('Opening totals exceed the supported precision.');
+    }
+    if (lines.length < 2 || debit != credit) {
+      throw const FormatException('Opening debits and credits must balance.');
+    }
+    return lines;
+  }
+
   static String normalizePartyName(String name) =>
       name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 

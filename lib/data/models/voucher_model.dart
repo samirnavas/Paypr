@@ -240,6 +240,76 @@ class VoucherItemModel {
   }
 }
 
+class VoucherAllocationModel {
+  final String id;
+  final String companyId;
+  final String paymentVoucherId;
+  final String targetVoucherId;
+  final String? partyId;
+  final int amountInCents;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const VoucherAllocationModel({
+    required this.id,
+    required this.companyId,
+    required this.paymentVoucherId,
+    required this.targetVoucherId,
+    this.partyId,
+    required this.amountInCents,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  VoucherAllocationModel copyWith({
+    String? id,
+    String? companyId,
+    String? paymentVoucherId,
+    String? targetVoucherId,
+    String? partyId,
+    int? amountInCents,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return VoucherAllocationModel(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      paymentVoucherId: paymentVoucherId ?? this.paymentVoucherId,
+      targetVoucherId: targetVoucherId ?? this.targetVoucherId,
+      partyId: partyId ?? this.partyId,
+      amountInCents: amountInCents ?? this.amountInCents,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'companyId': companyId,
+      'paymentVoucherId': paymentVoucherId,
+      'targetVoucherId': targetVoucherId,
+      'partyId': partyId,
+      'amountInCents': amountInCents,
+      'createdAt': encodeTime(createdAt),
+      'updatedAt': encodeTime(updatedAt),
+    };
+  }
+
+  factory VoucherAllocationModel.fromMap(Map<String, dynamic> map) {
+    return VoucherAllocationModel(
+      id: map['id'] as String,
+      companyId: (map['companyId'] as String?) ?? 'cmp_default',
+      paymentVoucherId: map['paymentVoucherId'] as String,
+      targetVoucherId: map['targetVoucherId'] as String,
+      partyId: map['partyId'] as String?,
+      amountInCents: (map['amountInCents'] as int?) ?? 0,
+      createdAt: decodeTime(map['createdAt'] ?? map['created_at']),
+      updatedAt: decodeTime(map['updatedAt'] ?? map['updated_at']),
+    );
+  }
+}
+
 class VoucherModel {
   final String id;
   final String companyId;
@@ -273,6 +343,7 @@ class VoucherModel {
   final String? categoryAccountId;
   final String? walletAccountId;
   final String? toWalletAccountId;
+  final List<VoucherAllocationModel> allocations;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -309,6 +380,7 @@ class VoucherModel {
     this.categoryAccountId,
     this.walletAccountId,
     this.toWalletAccountId,
+    this.allocations = const [],
     required this.createdAt,
     required this.updatedAt,
   });
@@ -346,6 +418,7 @@ class VoucherModel {
     String? categoryAccountId,
     String? walletAccountId,
     String? toWalletAccountId,
+    List<VoucherAllocationModel>? allocations,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -382,6 +455,7 @@ class VoucherModel {
       categoryAccountId: categoryAccountId ?? this.categoryAccountId,
       walletAccountId: walletAccountId ?? this.walletAccountId,
       toWalletAccountId: toWalletAccountId ?? this.toWalletAccountId,
+      allocations: allocations ?? this.allocations,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -421,6 +495,8 @@ class VoucherModel {
       'categoryAccountId': categoryAccountId,
       'walletAccountId': walletAccountId,
       'toWalletAccountId': toWalletAccountId,
+      if (allocations.isNotEmpty)
+        'allocations': allocations.map((a) => a.toMap()).toList(),
       'createdAt': encodeTime(createdAt),
       'updatedAt': encodeTime(updatedAt),
     };
@@ -490,6 +566,11 @@ class VoucherModel {
       categoryAccountId: (map['categoryAccountId'] ?? map['category_account_id']) as String?,
       walletAccountId: (map['walletAccountId'] ?? map['wallet_account_id']) as String?,
       toWalletAccountId: (map['toWalletAccountId'] ?? map['to_wallet_account_id']) as String?,
+      allocations: map['allocations'] is List
+          ? (map['allocations'] as List<dynamic>)
+              .map((a) => VoucherAllocationModel.fromMap(a as Map<String, dynamic>))
+              .toList()
+          : const [],
       createdAt: decodeTime(map['createdAt'] ?? map['created_at']),
       updatedAt: decodeTime(map['updatedAt'] ?? map['updated_at']),
     );

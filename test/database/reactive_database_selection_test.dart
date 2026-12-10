@@ -418,7 +418,7 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, equals(15));
+      expect(db.schemaVersion, equals(16));
     });
 
     test('an unscoped SQLite file stays separate from a different account', () async {

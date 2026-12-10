@@ -339,7 +339,7 @@ void main() {
 
       final migratedDb = AppDatabase(schema.newConnection());
       await migratedDb.customSelect('SELECT 1').get();
-      expect(migratedDb.schemaVersion, 15);
+      expect(migratedDb.schemaVersion, 16);
       final entryColumns = await migratedDb.customSelect('PRAGMA table_info(ledger_entries)').get();
       expect(entryColumns.map((row) => row.read<String>('name')),
           containsAll(['note', 'payment_method', 'entry_kind']));

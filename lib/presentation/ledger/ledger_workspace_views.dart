@@ -5,17 +5,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/adaptive_theme.dart';
+import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_segmented_control.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/local/database.dart';
+import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/transaction_model.dart';
+import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
+import '../reports/receivables_payables_screen.dart';
 import 'add_entry_bottom_sheet.dart';
+import 'manual_journal_screen.dart';
+import 'voucher_composer_screen.dart';
 import 'widgets/party_transaction_voucher_sheet.dart';
 
 typedef _ActivityRow = ({Party party, LedgerEntry entry, bool archived});
@@ -111,12 +117,23 @@ Stream<List<_ActivityRow>> _watchActivity(
           ],
           Variable.withInt(filter.limit),
         ],
-        readsFrom: {db.ledgerEntries, db.parties},
+        readsFrom: {db.ledgerEntries, db.parties, db.journalLines, db.journals},
       )
       .watch()
-      .map(
-        (result) => result.map((item) {
+      .asyncMap((result) async {
+        final canonical = await hasLedgerWorkspace(db, companyId);
+        final postings = canonical
+            ? await readLedgerPartyPostings(db, companyId, partyId: filter.partyId)
+            : const <LedgerPartyPosting>[];
+        final running = ledgerRunningBalances(postings);
+        final projected = ledgerEntryPostings(postings);
+        final balances = <String, int>{};
+        for (final posting in postings) {
+          balances[posting.party] = running[(posting.party, posting.journal)]!;
+        }
+        return result.map((item) {
           final row = db.ledgerEntries.map(item.data);
+          final posting = projected[(row.partyId, row.id)];
           return (
             archived: item.read<bool>('archived'),
             party: Party(
@@ -124,25 +141,27 @@ Stream<List<_ActivityRow>> _watchActivity(
               name: item.read<String>('party_name'),
               phoneNumber: item.read<String>('party_phone'),
               type: PartyType.values.byName(item.read<String>('party_type')),
-              netBalanceInCents: item.read<int>('party_balance'),
+              netBalanceInCents: canonical ? balances[row.partyId] ?? 0 : item.read<int>('party_balance'),
               lastUpdated: item.read<DateTime>('party_updated'),
             ),
             entry: LedgerEntry(
               id: row.id,
               partyId: row.partyId,
-              type: row.type,
-              amountInCents: row.amountInCents,
+              type: posting == null ? row.type : posting.delta > 0 ? EntryType.gave : EntryType.got,
+              amountInCents: posting?.delta.abs() ?? row.amountInCents,
               date: row.date,
               note: row.note,
               paymentMethod: LedgerPaymentMethod.fromName(row.paymentMethod),
               kind: row.entryKind,
               receiptPhotoUrl: row.receiptPhotoUrl,
               isVoided: row.isVoided,
-              runningBalanceInCents: item.read<int>('running_balance'),
+              runningBalanceInCents: canonical
+                  ? running[(row.partyId, posting?.journal)]
+                  : item.read<int>('running_balance'),
             ),
           );
-        }).toList(),
-      );
+        }).toList();
+      });
 }
 
 final _transactionParties = StreamProvider.autoDispose<Map<String, String>>((
@@ -601,6 +620,35 @@ class _LedgerTransactionsViewState
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(() => _range = null),
                     ),
+                  ActionChip(
+                    avatar: const Icon(Icons.receipt_long_outlined, size: 16),
+                    label: const Text('Voucher'),
+                    onPressed: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const VoucherComposerScreen(
+                          initialType: VoucherType.receipt,
+                        ),
+                      ),
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.menu_book_outlined, size: 16),
+                    label: const Text('Journal'),
+                    onPressed: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const ManualJournalScreen(),
+                      ),
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.pending_actions_outlined, size: 16),
+                    label: const Text('Due & Aging'),
+                    onPressed: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const ReceivablesPayablesScreen(),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

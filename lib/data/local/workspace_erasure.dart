@@ -37,6 +37,7 @@ Map<TableInfo, (String, List<String>)> _workspaceScope(
     db.journalLines,
     db.journals,
     db.stockLedger,
+    db.voucherAllocations,
     db.vouchers,
     db.accounts,
     db.inventoryItems,
@@ -98,6 +99,7 @@ Set<String> workspaceReceiptSources(
 const _commandTables = [
   'workspace_command_outbox',
   'workspace_command_checkpoint',
+  'workspace_ledger_facts',
 ];
 
 Future<void> _deleteCommands(AppDatabase db, [String? id]) async {

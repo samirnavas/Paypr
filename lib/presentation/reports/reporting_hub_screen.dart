@@ -8,13 +8,18 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
+import '../../data/models/voucher_model.dart';
 import '../../data/reporting/report_models.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../integrations/third_party_import_screen.dart';
 import '../ledger/ledger_workspace_views.dart';
+import '../ledger/chart_of_accounts_screen.dart';
+import '../ledger/manual_journal_screen.dart';
+import '../ledger/voucher_composer_screen.dart';
 import '../providers/reporting_providers.dart';
 import '../settings/delete_account_tile.dart' show exportActiveWorkspaceJson;
+import 'receivables_payables_screen.dart';
 import 'statement_preview_screen.dart';
 
 class ReportingHubScreen extends ConsumerWidget {
@@ -74,12 +79,22 @@ class ReportingHubScreen extends ConsumerWidget {
       );
     }
 
+    final reports = ref.watch(reportCatalogProvider);
     final body = AdaptivePageEntrance(
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          for (final report in ref.watch(reportCatalogProvider))
+          for (final report in reports
+              .where((report) => !ledgerStatementIds.contains(report.id))
+              .take(3))
             _buildReportCard(context, report, isIos, isDark),
+          ListTile(
+            leading: const Icon(Icons.account_tree_outlined),
+            title: const Text('Chart of accounts'),
+            onTap: () => Navigator.of(context).push(
+              createAdaptivePageRoute(builder: (_) => const ChartOfAccountsScreen()),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.description_outlined),
             title: const Text('Party statements'),
@@ -107,6 +122,54 @@ class ReportingHubScreen extends ConsumerWidget {
             subtitle: const Text('Save full workspace backup as JSON'),
             onTap: () => exportActiveWorkspaceJson(context: context, ref: ref),
           ),
+          for (final report in reports
+              .where((report) => !ledgerStatementIds.contains(report.id))
+              .skip(3))
+            _buildReportCard(context, report, isIos, isDark),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('New voucher (Receipt / Payment / Invoice / Bill / Contra)'),
+            onTap: () => Navigator.of(context).push(
+              createAdaptivePageRoute(
+                builder: (_) => const VoucherComposerScreen(
+                  initialType: VoucherType.receipt,
+                ),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: const Text('Manual journal entry'),
+            onTap: () => Navigator.of(context).push(
+              createAdaptivePageRoute(
+                builder: (_) => const ManualJournalScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.call_received_outlined),
+            title: const Text('Accounts receivable & overdue'),
+            onTap: () => Navigator.of(context).push(
+              createAdaptivePageRoute(
+                builder: (_) => const ReceivablesPayablesScreen(
+                  initialIsPayables: false,
+                ),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.call_made_outlined),
+            title: const Text('Accounts payable & bills'),
+            onTap: () => Navigator.of(context).push(
+              createAdaptivePageRoute(
+                builder: (_) => const ReceivablesPayablesScreen(
+                  initialIsPayables: true,
+                ),
+              ),
+            ),
+          ),
+          for (final report in reports.where((report) => ledgerStatementIds.contains(report.id)))
+            _buildReportCard(context, report, isIos, isDark),
         ],
       ),
     );

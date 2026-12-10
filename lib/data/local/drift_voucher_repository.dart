@@ -1,4 +1,6 @@
 import 'package:drift/drift.dart';
+import '../../core/network/drift_ledger_projection.dart' show readLedgerVoucherDetails;
+import '../../core/network/ledger_sync_serializer.dart';
 import '../accounting/voucher_posting_engine.dart';
 import '../local/audit_service.dart';
 import '../local/database.dart';
@@ -42,7 +44,7 @@ class DriftVoucherRepository {
     String? partyId,
   }) async {
     final query = _db.select(_db.vouchers)
-      ..where((t) => t.companyId.equals(_currentCompanyId))
+      ..where((t) => t.companyId.equals(_currentCompanyId) & t.isDeleted.equals(false))
       ..orderBy([(t) => OrderingTerm.desc(t.date), (t) => OrderingTerm.desc(t.createdAt)]);
 
     if (type != null) {
@@ -56,44 +58,62 @@ class DriftVoucherRepository {
     }
 
     final rows = await query.get();
-    return rows.map((r) => VoucherModel.fromMap({
-      'id': r.id,
-      'companyId': r.companyId,
-      'voucherNumber': r.voucherNumber,
-      'type': r.type,
-      'date': r.date,
-      'dueDate': r.dueDate,
-      'partyId': r.partyId,
-      'partyName': r.partyName,
-      'status': r.status,
-      'paymentMode': r.paymentMode,
-      'subtotalInCents': r.subtotalInCents,
-      'taxInCents': r.taxInCents,
-      'discountInCents': r.discountInCents,
-      'totalAmountInCents': r.totalAmountInCents,
-      'narration': r.narration,
-      'referenceNumber': r.referenceNumber,
-      'sourceVoucherId': r.sourceVoucherId,
-      'receiptPhotoUrl': r.receiptPhotoUrl,
-      'itemsJson': r.itemsJson,
-      'categoryAccountId': r.categoryAccountId,
-      'walletAccountId': r.walletAccountId,
-      'toWalletAccountId': r.toWalletAccountId,
-      'createdAt': r.createdAt,
-      'updatedAt': r.updatedAt,
-    })).toList();
+    return _withHostedDetails(rows);
   }
 
   Future<VoucherModel> getVoucherById(String id) async {
     final r = await (_db.select(_db.vouchers)
-          ..where((t) => t.id.equals(id) & t.companyId.equals(_currentCompanyId)))
+          ..where((t) => t.id.equals(id) & t.companyId.equals(_currentCompanyId) & t.isDeleted.equals(false)))
         .getSingleOrNull();
 
     if (r == null) {
       throw Exception('Voucher not found: $id');
     }
 
-    return VoucherModel.fromMap({
+    return (await _withHostedDetails([r])).single;
+  }
+
+  Future<List<VoucherModel>> _withHostedDetails(List<VoucherTableData> rows) async {
+    if (rows.isEmpty) return [];
+    final companyId = rows.first.companyId;
+    final details = await readLedgerVoucherDetails(_db, companyId);
+    final workspace = details.isEmpty ? null : details.values.first['workspace_id'] as String;
+    final allocRows = await (_db.select(_db.voucherAllocations)
+          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
+        .get();
+    final allocsByPayment = <String, List<VoucherAllocationModel>>{};
+    for (final a in allocRows) {
+      allocsByPayment.putIfAbsent(a.paymentVoucherId, () => []).add(
+            VoucherAllocationModel(
+              id: a.id,
+              companyId: a.companyId,
+              paymentVoucherId: a.paymentVoucherId,
+              targetVoucherId: a.targetVoucherId,
+              partyId: a.partyId,
+              amountInCents: a.amountInCents,
+              createdAt: a.createdAt,
+              updatedAt: a.updatedAt,
+            ),
+          );
+    }
+    return [
+      for (final row in rows)
+        _model(
+          row,
+          workspace == null
+              ? null
+              : details[LedgerSyncSerializer.entityId(workspace, 'voucher', row.id)],
+          allocsByPayment[row.id] ?? const [],
+        ),
+    ];
+  }
+
+  VoucherModel _model(
+    VoucherTableData r,
+    Map<String, dynamic>? hosted, [
+    List<VoucherAllocationModel> allocations = const [],
+  ]) =>
+    VoucherModel.fromMap({
       'id': r.id,
       'companyId': r.companyId,
       'voucherNumber': r.voucherNumber,
@@ -118,8 +138,14 @@ class DriftVoucherRepository {
       'toWalletAccountId': r.toWalletAccountId,
       'createdAt': r.createdAt,
       'updatedAt': r.updatedAt,
-    });
-  }
+      'placeOfSupplyStateCode': hosted?['place_of_supply_code'],
+      'shipToAddress': hosted?['ship_to_address'],
+      'shipToGstin': hosted?['ship_to_tax_registration_no'],
+      'isBillToShipToDifferent': hosted?['separate_ship_to'],
+      'irn': hosted?['tax_invoice_reference'],
+      'signedQrCode': hosted?['signed_qr'],
+      'eWayBillNumber': hosted?['waybill_number'],
+    }).copyWith(allocations: allocations);
 
   /// Generates the next sequential unique voucher number for a company and document type.
   /// Format: EST-0001, SO-0001, INV-0001, PUR-0001, etc.
@@ -323,11 +349,72 @@ class DriftVoucherRepository {
   }
 
   Future<VoucherModel> editVoucher(VoucherModel voucher) async {
-    return await createVoucher(voucher);
+    AccessControlService.verifyPermission(_currentRole, UserAction.updateEntry);
+    return await _postingEngine.editVoucher(
+      voucher: voucher.copyWith(companyId: _currentCompanyId),
+      userId: _currentUserId,
+    );
   }
 
   Future<VoucherModel> updateVoucher(VoucherModel voucher) async {
-    return await createVoucher(voucher);
+    return await editVoucher(voucher);
+  }
+
+  Future<VoucherModel> replaceVoucher({
+    required String originalVoucherId,
+    required VoucherModel replacement,
+  }) async {
+    AccessControlService.verifyPermission(_currentRole, UserAction.updateEntry);
+    AccessControlService.verifyPermission(_currentRole, UserAction.voidEntry);
+    return await _postingEngine.replaceVoucher(
+      originalVoucherId: originalVoucherId,
+      replacement: replacement.copyWith(companyId: _currentCompanyId),
+      userId: _currentUserId,
+    );
+  }
+
+  Future<void> cancelVoucher(String voucherId) async {
+    AccessControlService.verifyPermission(_currentRole, UserAction.voidEntry);
+    await _postingEngine.cancelVoucher(
+      voucherId: voucherId,
+      companyId: _currentCompanyId,
+      userId: _currentUserId,
+    );
+  }
+
+  Future<List<VoucherModel>> findDuplicateReferenceVouchers(
+    String referenceNumber, {
+    String? excludeVoucherId,
+  }) {
+    return _postingEngine.findDuplicateReferenceVouchers(
+      companyId: _currentCompanyId,
+      referenceNumber: referenceNumber,
+      excludeVoucherId: excludeVoucherId,
+    );
+  }
+
+  Future<Map<String, VoucherSettlementSummary>> getVoucherSettlementSummaries({
+    String? partyId,
+  }) {
+    return _postingEngine.getVoucherSettlementSummaries(
+      companyId: _currentCompanyId,
+      partyId: partyId,
+    );
+  }
+
+  Future<AccountLedgerReport> getAccountLedger({
+    required String accountId,
+    DateTime? start,
+    DateTime? end,
+    String? search,
+  }) {
+    return _postingEngine.getAccountLedger(
+      accountId: accountId,
+      companyId: _currentCompanyId,
+      start: start,
+      end: end,
+      search: search,
+    );
   }
 
   Future<void> voidVoucher(String voucherId) async {

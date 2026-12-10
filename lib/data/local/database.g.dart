@@ -13103,6 +13103,745 @@ class VouchersCompanion extends UpdateCompanion<VoucherTableData> {
   }
 }
 
+class $VoucherAllocationsTable extends VoucherAllocations
+    with TableInfo<$VoucherAllocationsTable, VoucherAllocationTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VoucherAllocationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _companyIdMeta = const VerificationMeta(
+    'companyId',
+  );
+  @override
+  late final GeneratedColumn<String> companyId = GeneratedColumn<String>(
+    'company_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('cmp_default'),
+  );
+  static const VerificationMeta _paymentVoucherIdMeta = const VerificationMeta(
+    'paymentVoucherId',
+  );
+  @override
+  late final GeneratedColumn<String> paymentVoucherId = GeneratedColumn<String>(
+    'payment_voucher_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetVoucherIdMeta = const VerificationMeta(
+    'targetVoucherId',
+  );
+  @override
+  late final GeneratedColumn<String> targetVoucherId = GeneratedColumn<String>(
+    'target_voucher_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _partyIdMeta = const VerificationMeta(
+    'partyId',
+  );
+  @override
+  late final GeneratedColumn<String> partyId = GeneratedColumn<String>(
+    'party_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _amountInCentsMeta = const VerificationMeta(
+    'amountInCents',
+  );
+  @override
+  late final GeneratedColumn<int> amountInCents = GeneratedColumn<int>(
+    'amount_in_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<SyncRecordStatus, String>
+  syncStatus =
+      GeneratedColumn<String>(
+        'sync_status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('pending'),
+      ).withConverter<SyncRecordStatus>(
+        $VoucherAllocationsTable.$convertersyncStatus,
+      );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _remoteUpdatedAtMeta = const VerificationMeta(
+    'remoteUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> remoteUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'remote_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    companyId,
+    paymentVoucherId,
+    targetVoucherId,
+    partyId,
+    amountInCents,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'voucher_allocations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VoucherAllocationTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('company_id')) {
+      context.handle(
+        _companyIdMeta,
+        companyId.isAcceptableOrUnknown(data['company_id']!, _companyIdMeta),
+      );
+    }
+    if (data.containsKey('payment_voucher_id')) {
+      context.handle(
+        _paymentVoucherIdMeta,
+        paymentVoucherId.isAcceptableOrUnknown(
+          data['payment_voucher_id']!,
+          _paymentVoucherIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_paymentVoucherIdMeta);
+    }
+    if (data.containsKey('target_voucher_id')) {
+      context.handle(
+        _targetVoucherIdMeta,
+        targetVoucherId.isAcceptableOrUnknown(
+          data['target_voucher_id']!,
+          _targetVoucherIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_targetVoucherIdMeta);
+    }
+    if (data.containsKey('party_id')) {
+      context.handle(
+        _partyIdMeta,
+        partyId.isAcceptableOrUnknown(data['party_id']!, _partyIdMeta),
+      );
+    }
+    if (data.containsKey('amount_in_cents')) {
+      context.handle(
+        _amountInCentsMeta,
+        amountInCents.isAcceptableOrUnknown(
+          data['amount_in_cents']!,
+          _amountInCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    if (data.containsKey('remote_updated_at')) {
+      context.handle(
+        _remoteUpdatedAtMeta,
+        remoteUpdatedAt.isAcceptableOrUnknown(
+          data['remote_updated_at']!,
+          _remoteUpdatedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VoucherAllocationTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VoucherAllocationTableData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      companyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}company_id'],
+      )!,
+      paymentVoucherId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_voucher_id'],
+      )!,
+      targetVoucherId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_voucher_id'],
+      )!,
+      partyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}party_id'],
+      ),
+      amountInCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_in_cents'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
+      syncStatus: $VoucherAllocationsTable.$convertersyncStatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}sync_status'],
+        )!,
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      remoteUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}remote_updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $VoucherAllocationsTable createAlias(String alias) {
+    return $VoucherAllocationsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<SyncRecordStatus, String, String>
+  $convertersyncStatus = const EnumNameConverter<SyncRecordStatus>(
+    SyncRecordStatus.values,
+  );
+}
+
+class VoucherAllocationTableData extends DataClass
+    implements Insertable<VoucherAllocationTableData> {
+  final String id;
+  final String companyId;
+  final String paymentVoucherId;
+  final String targetVoucherId;
+  final String? partyId;
+  final int amountInCents;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool isDeleted;
+  final SyncRecordStatus syncStatus;
+  final int revision;
+  final DateTime? remoteUpdatedAt;
+  const VoucherAllocationTableData({
+    required this.id,
+    required this.companyId,
+    required this.paymentVoucherId,
+    required this.targetVoucherId,
+    this.partyId,
+    required this.amountInCents,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.isDeleted,
+    required this.syncStatus,
+    required this.revision,
+    this.remoteUpdatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['company_id'] = Variable<String>(companyId);
+    map['payment_voucher_id'] = Variable<String>(paymentVoucherId);
+    map['target_voucher_id'] = Variable<String>(targetVoucherId);
+    if (!nullToAbsent || partyId != null) {
+      map['party_id'] = Variable<String>(partyId);
+    }
+    map['amount_in_cents'] = Variable<int>(amountInCents);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    {
+      map['sync_status'] = Variable<String>(
+        $VoucherAllocationsTable.$convertersyncStatus.toSql(syncStatus),
+      );
+    }
+    map['revision'] = Variable<int>(revision);
+    if (!nullToAbsent || remoteUpdatedAt != null) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt);
+    }
+    return map;
+  }
+
+  VoucherAllocationsCompanion toCompanion(bool nullToAbsent) {
+    return VoucherAllocationsCompanion(
+      id: Value(id),
+      companyId: Value(companyId),
+      paymentVoucherId: Value(paymentVoucherId),
+      targetVoucherId: Value(targetVoucherId),
+      partyId: partyId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(partyId),
+      amountInCents: Value(amountInCents),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
+      syncStatus: Value(syncStatus),
+      revision: Value(revision),
+      remoteUpdatedAt: remoteUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteUpdatedAt),
+    );
+  }
+
+  factory VoucherAllocationTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VoucherAllocationTableData(
+      id: serializer.fromJson<String>(json['id']),
+      companyId: serializer.fromJson<String>(json['companyId']),
+      paymentVoucherId: serializer.fromJson<String>(json['paymentVoucherId']),
+      targetVoucherId: serializer.fromJson<String>(json['targetVoucherId']),
+      partyId: serializer.fromJson<String?>(json['partyId']),
+      amountInCents: serializer.fromJson<int>(json['amountInCents']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
+      syncStatus: $VoucherAllocationsTable.$convertersyncStatus.fromJson(
+        serializer.fromJson<String>(json['syncStatus']),
+      ),
+      revision: serializer.fromJson<int>(json['revision']),
+      remoteUpdatedAt: serializer.fromJson<DateTime?>(json['remoteUpdatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'companyId': serializer.toJson<String>(companyId),
+      'paymentVoucherId': serializer.toJson<String>(paymentVoucherId),
+      'targetVoucherId': serializer.toJson<String>(targetVoucherId),
+      'partyId': serializer.toJson<String?>(partyId),
+      'amountInCents': serializer.toJson<int>(amountInCents),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
+      'syncStatus': serializer.toJson<String>(
+        $VoucherAllocationsTable.$convertersyncStatus.toJson(syncStatus),
+      ),
+      'revision': serializer.toJson<int>(revision),
+      'remoteUpdatedAt': serializer.toJson<DateTime?>(remoteUpdatedAt),
+    };
+  }
+
+  VoucherAllocationTableData copyWith({
+    String? id,
+    String? companyId,
+    String? paymentVoucherId,
+    String? targetVoucherId,
+    Value<String?> partyId = const Value.absent(),
+    int? amountInCents,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool? isDeleted,
+    SyncRecordStatus? syncStatus,
+    int? revision,
+    Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+  }) => VoucherAllocationTableData(
+    id: id ?? this.id,
+    companyId: companyId ?? this.companyId,
+    paymentVoucherId: paymentVoucherId ?? this.paymentVoucherId,
+    targetVoucherId: targetVoucherId ?? this.targetVoucherId,
+    partyId: partyId.present ? partyId.value : this.partyId,
+    amountInCents: amountInCents ?? this.amountInCents,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
+    syncStatus: syncStatus ?? this.syncStatus,
+    revision: revision ?? this.revision,
+    remoteUpdatedAt: remoteUpdatedAt.present
+        ? remoteUpdatedAt.value
+        : this.remoteUpdatedAt,
+  );
+  VoucherAllocationTableData copyWithCompanion(
+    VoucherAllocationsCompanion data,
+  ) {
+    return VoucherAllocationTableData(
+      id: data.id.present ? data.id.value : this.id,
+      companyId: data.companyId.present ? data.companyId.value : this.companyId,
+      paymentVoucherId: data.paymentVoucherId.present
+          ? data.paymentVoucherId.value
+          : this.paymentVoucherId,
+      targetVoucherId: data.targetVoucherId.present
+          ? data.targetVoucherId.value
+          : this.targetVoucherId,
+      partyId: data.partyId.present ? data.partyId.value : this.partyId,
+      amountInCents: data.amountInCents.present
+          ? data.amountInCents.value
+          : this.amountInCents,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      remoteUpdatedAt: data.remoteUpdatedAt.present
+          ? data.remoteUpdatedAt.value
+          : this.remoteUpdatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VoucherAllocationTableData(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('paymentVoucherId: $paymentVoucherId, ')
+          ..write('targetVoucherId: $targetVoucherId, ')
+          ..write('partyId: $partyId, ')
+          ..write('amountInCents: $amountInCents, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    companyId,
+    paymentVoucherId,
+    targetVoucherId,
+    partyId,
+    amountInCents,
+    createdAt,
+    updatedAt,
+    isDeleted,
+    syncStatus,
+    revision,
+    remoteUpdatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VoucherAllocationTableData &&
+          other.id == this.id &&
+          other.companyId == this.companyId &&
+          other.paymentVoucherId == this.paymentVoucherId &&
+          other.targetVoucherId == this.targetVoucherId &&
+          other.partyId == this.partyId &&
+          other.amountInCents == this.amountInCents &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted &&
+          other.syncStatus == this.syncStatus &&
+          other.revision == this.revision &&
+          other.remoteUpdatedAt == this.remoteUpdatedAt);
+}
+
+class VoucherAllocationsCompanion
+    extends UpdateCompanion<VoucherAllocationTableData> {
+  final Value<String> id;
+  final Value<String> companyId;
+  final Value<String> paymentVoucherId;
+  final Value<String> targetVoucherId;
+  final Value<String?> partyId;
+  final Value<int> amountInCents;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<bool> isDeleted;
+  final Value<SyncRecordStatus> syncStatus;
+  final Value<int> revision;
+  final Value<DateTime?> remoteUpdatedAt;
+  final Value<int> rowid;
+  const VoucherAllocationsCompanion({
+    this.id = const Value.absent(),
+    this.companyId = const Value.absent(),
+    this.paymentVoucherId = const Value.absent(),
+    this.targetVoucherId = const Value.absent(),
+    this.partyId = const Value.absent(),
+    this.amountInCents = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VoucherAllocationsCompanion.insert({
+    required String id,
+    this.companyId = const Value.absent(),
+    required String paymentVoucherId,
+    required String targetVoucherId,
+    this.partyId = const Value.absent(),
+    this.amountInCents = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.remoteUpdatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       paymentVoucherId = Value(paymentVoucherId),
+       targetVoucherId = Value(targetVoucherId);
+  static Insertable<VoucherAllocationTableData> custom({
+    Expression<String>? id,
+    Expression<String>? companyId,
+    Expression<String>? paymentVoucherId,
+    Expression<String>? targetVoucherId,
+    Expression<String>? partyId,
+    Expression<int>? amountInCents,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isDeleted,
+    Expression<String>? syncStatus,
+    Expression<int>? revision,
+    Expression<DateTime>? remoteUpdatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (companyId != null) 'company_id': companyId,
+      if (paymentVoucherId != null) 'payment_voucher_id': paymentVoucherId,
+      if (targetVoucherId != null) 'target_voucher_id': targetVoucherId,
+      if (partyId != null) 'party_id': partyId,
+      if (amountInCents != null) 'amount_in_cents': amountInCents,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (revision != null) 'revision': revision,
+      if (remoteUpdatedAt != null) 'remote_updated_at': remoteUpdatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VoucherAllocationsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? companyId,
+    Value<String>? paymentVoucherId,
+    Value<String>? targetVoucherId,
+    Value<String?>? partyId,
+    Value<int>? amountInCents,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<bool>? isDeleted,
+    Value<SyncRecordStatus>? syncStatus,
+    Value<int>? revision,
+    Value<DateTime?>? remoteUpdatedAt,
+    Value<int>? rowid,
+  }) {
+    return VoucherAllocationsCompanion(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      paymentVoucherId: paymentVoucherId ?? this.paymentVoucherId,
+      targetVoucherId: targetVoucherId ?? this.targetVoucherId,
+      partyId: partyId ?? this.partyId,
+      amountInCents: amountInCents ?? this.amountInCents,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+      syncStatus: syncStatus ?? this.syncStatus,
+      revision: revision ?? this.revision,
+      remoteUpdatedAt: remoteUpdatedAt ?? this.remoteUpdatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (companyId.present) {
+      map['company_id'] = Variable<String>(companyId.value);
+    }
+    if (paymentVoucherId.present) {
+      map['payment_voucher_id'] = Variable<String>(paymentVoucherId.value);
+    }
+    if (targetVoucherId.present) {
+      map['target_voucher_id'] = Variable<String>(targetVoucherId.value);
+    }
+    if (partyId.present) {
+      map['party_id'] = Variable<String>(partyId.value);
+    }
+    if (amountInCents.present) {
+      map['amount_in_cents'] = Variable<int>(amountInCents.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(
+        $VoucherAllocationsTable.$convertersyncStatus.toSql(syncStatus.value),
+      );
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (remoteUpdatedAt.present) {
+      map['remote_updated_at'] = Variable<DateTime>(remoteUpdatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VoucherAllocationsCompanion(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('paymentVoucherId: $paymentVoucherId, ')
+          ..write('targetVoucherId: $targetVoucherId, ')
+          ..write('partyId: $partyId, ')
+          ..write('amountInCents: $amountInCents, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('revision: $revision, ')
+          ..write('remoteUpdatedAt: $remoteUpdatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $JournalsTable extends Journals
     with TableInfo<$JournalsTable, JournalTableData> {
   @override
@@ -21797,6 +22536,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StockLedgerTable stockLedger = $StockLedgerTable(this);
   late final $AccountsTable accounts = $AccountsTable(this);
   late final $VouchersTable vouchers = $VouchersTable(this);
+  late final $VoucherAllocationsTable voucherAllocations =
+      $VoucherAllocationsTable(this);
   late final $JournalsTable journals = $JournalsTable(this);
   late final $JournalLinesTable journalLines = $JournalLinesTable(this);
   late final $BudgetsTable budgets = $BudgetsTable(this);
@@ -21842,6 +22583,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index vouchersCompanyTypeStatusIdx = Index(
     'vouchers_company_type_status_idx',
     'CREATE INDEX vouchers_company_type_status_idx ON vouchers (company_id, type, status)',
+  );
+  late final Index voucherAllocationsCompanyTargetIdx = Index(
+    'voucher_allocations_company_target_idx',
+    'CREATE INDEX voucher_allocations_company_target_idx ON voucher_allocations (company_id, target_voucher_id)',
+  );
+  late final Index voucherAllocationsCompanyPaymentIdx = Index(
+    'voucher_allocations_company_payment_idx',
+    'CREATE INDEX voucher_allocations_company_payment_idx ON voucher_allocations (company_id, payment_voucher_id)',
   );
   late final Index accountsCompanyKindIdx = Index(
     'accounts_company_kind_idx',
@@ -21907,6 +22656,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stockLedger,
     accounts,
     vouchers,
+    voucherAllocations,
     journals,
     journalLines,
     budgets,
@@ -21925,6 +22675,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncOutboxTableRecordIdx,
     vouchersCompanyDateIdx,
     vouchersCompanyTypeStatusIdx,
+    voucherAllocationsCompanyTargetIdx,
+    voucherAllocationsCompanyPaymentIdx,
     accountsCompanyKindIdx,
     journalLinesJournalIdx,
     journalLinesAccountIdx,
@@ -30544,6 +31296,364 @@ typedef $$VouchersTableProcessedTableManager =
         bool toWalletAccountId,
       })
     >;
+typedef $$VoucherAllocationsTableCreateCompanionBuilder =
+    VoucherAllocationsCompanion Function({
+      required String id,
+      Value<String> companyId,
+      required String paymentVoucherId,
+      required String targetVoucherId,
+      Value<String?> partyId,
+      Value<int> amountInCents,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+typedef $$VoucherAllocationsTableUpdateCompanionBuilder =
+    VoucherAllocationsCompanion Function({
+      Value<String> id,
+      Value<String> companyId,
+      Value<String> paymentVoucherId,
+      Value<String> targetVoucherId,
+      Value<String?> partyId,
+      Value<int> amountInCents,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<bool> isDeleted,
+      Value<SyncRecordStatus> syncStatus,
+      Value<int> revision,
+      Value<DateTime?> remoteUpdatedAt,
+      Value<int> rowid,
+    });
+
+class $$VoucherAllocationsTableFilterComposer
+    extends Composer<_$AppDatabase, $VoucherAllocationsTable> {
+  $$VoucherAllocationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get companyId => $composableBuilder(
+    column: $table.companyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentVoucherId => $composableBuilder(
+    column: $table.paymentVoucherId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetVoucherId => $composableBuilder(
+    column: $table.targetVoucherId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get partyId => $composableBuilder(
+    column: $table.partyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountInCents => $composableBuilder(
+    column: $table.amountInCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<SyncRecordStatus, SyncRecordStatus, String>
+  get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VoucherAllocationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $VoucherAllocationsTable> {
+  $$VoucherAllocationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get companyId => $composableBuilder(
+    column: $table.companyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paymentVoucherId => $composableBuilder(
+    column: $table.paymentVoucherId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetVoucherId => $composableBuilder(
+    column: $table.targetVoucherId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get partyId => $composableBuilder(
+    column: $table.partyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountInCents => $composableBuilder(
+    column: $table.amountInCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VoucherAllocationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VoucherAllocationsTable> {
+  $$VoucherAllocationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get companyId =>
+      $composableBuilder(column: $table.companyId, builder: (column) => column);
+
+  GeneratedColumn<String> get paymentVoucherId => $composableBuilder(
+    column: $table.paymentVoucherId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetVoucherId => $composableBuilder(
+    column: $table.targetVoucherId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get partyId =>
+      $composableBuilder(column: $table.partyId, builder: (column) => column);
+
+  GeneratedColumn<int> get amountInCents => $composableBuilder(
+    column: $table.amountInCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<SyncRecordStatus, String> get syncStatus =>
+      $composableBuilder(
+        column: $table.syncStatus,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get remoteUpdatedAt => $composableBuilder(
+    column: $table.remoteUpdatedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$VoucherAllocationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VoucherAllocationsTable,
+          VoucherAllocationTableData,
+          $$VoucherAllocationsTableFilterComposer,
+          $$VoucherAllocationsTableOrderingComposer,
+          $$VoucherAllocationsTableAnnotationComposer,
+          $$VoucherAllocationsTableCreateCompanionBuilder,
+          $$VoucherAllocationsTableUpdateCompanionBuilder,
+          (
+            VoucherAllocationTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $VoucherAllocationsTable,
+              VoucherAllocationTableData
+            >,
+          ),
+          VoucherAllocationTableData,
+          PrefetchHooks Function()
+        > {
+  $$VoucherAllocationsTableTableManager(
+    _$AppDatabase db,
+    $VoucherAllocationsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VoucherAllocationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VoucherAllocationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VoucherAllocationsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> companyId = const Value.absent(),
+                Value<String> paymentVoucherId = const Value.absent(),
+                Value<String> targetVoucherId = const Value.absent(),
+                Value<String?> partyId = const Value.absent(),
+                Value<int> amountInCents = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VoucherAllocationsCompanion(
+                id: id,
+                companyId: companyId,
+                paymentVoucherId: paymentVoucherId,
+                targetVoucherId: targetVoucherId,
+                partyId: partyId,
+                amountInCents: amountInCents,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> companyId = const Value.absent(),
+                required String paymentVoucherId,
+                required String targetVoucherId,
+                Value<String?> partyId = const Value.absent(),
+                Value<int> amountInCents = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
+                Value<SyncRecordStatus> syncStatus = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime?> remoteUpdatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VoucherAllocationsCompanion.insert(
+                id: id,
+                companyId: companyId,
+                paymentVoucherId: paymentVoucherId,
+                targetVoucherId: targetVoucherId,
+                partyId: partyId,
+                amountInCents: amountInCents,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                syncStatus: syncStatus,
+                revision: revision,
+                remoteUpdatedAt: remoteUpdatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VoucherAllocationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VoucherAllocationsTable,
+      VoucherAllocationTableData,
+      $$VoucherAllocationsTableFilterComposer,
+      $$VoucherAllocationsTableOrderingComposer,
+      $$VoucherAllocationsTableAnnotationComposer,
+      $$VoucherAllocationsTableCreateCompanionBuilder,
+      $$VoucherAllocationsTableUpdateCompanionBuilder,
+      (
+        VoucherAllocationTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $VoucherAllocationsTable,
+          VoucherAllocationTableData
+        >,
+      ),
+      VoucherAllocationTableData,
+      PrefetchHooks Function()
+    >;
 typedef $$JournalsTableCreateCompanionBuilder =
     JournalsCompanion Function({
       required String id,
@@ -36626,6 +37736,8 @@ class $AppDatabaseManager {
       $$AccountsTableTableManager(_db, _db.accounts);
   $$VouchersTableTableManager get vouchers =>
       $$VouchersTableTableManager(_db, _db.vouchers);
+  $$VoucherAllocationsTableTableManager get voucherAllocations =>
+      $$VoucherAllocationsTableTableManager(_db, _db.voucherAllocations);
   $$JournalsTableTableManager get journals =>
       $$JournalsTableTableManager(_db, _db.journals);
   $$JournalLinesTableTableManager get journalLines =>

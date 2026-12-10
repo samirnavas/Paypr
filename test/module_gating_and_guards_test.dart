@@ -260,17 +260,17 @@ void main() {
   });
 
   group('UI and Deep Link Gating Tests', () {
-    test('ledger navigation defaults to Parties and has three destinations', () {
+    test('ledger navigation defaults to Home and has five destinations', () {
       final container = ProviderContainer(
         overrides: [activeCompanyIdProvider.overrideWithValue('ledger-test')],
       );
       addTearDown(container.dispose);
       expect(container.read(dashboardTabProvider), 0);
       final tabs = container.read(dashboardTabProvider.notifier);
-      tabs.setTab(2);
-      expect(container.read(dashboardTabProvider), 2);
+      tabs.setTab(4);
+      expect(container.read(dashboardTabProvider), 4);
       tabs.setTab(9);
-      expect(container.read(dashboardTabProvider), 2);
+      expect(container.read(dashboardTabProvider), 4);
     });
 
     test('AppModule.fromName parses correctly and validates enabled state', () {

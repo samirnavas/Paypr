@@ -5,7 +5,10 @@ import 'package:uuid/uuid.dart';
 import '../../core/network/sync_codec.dart';
 import 'database.dart';
 
+const ledgerCommandOutboxTable = 'ledger_commands';
+
 const realTableNames = <String>{
+  ledgerCommandOutboxTable,
   'profiles',
   'companies',
   'user_profiles',

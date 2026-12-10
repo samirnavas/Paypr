@@ -15,6 +15,85 @@ import '../../../data/reporting/report_export_service.dart';
 import '../../../data/reporting/report_models.dart';
 import '../../providers/company_providers.dart';
 import '../../providers/reporting_providers.dart';
+import '../../providers/voucher_providers.dart';
+
+class _ReportFilterBar extends ConsumerWidget {
+  const _ReportFilterBar({required this.reportId});
+  final String reportId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final range = ref.watch(reportDateRangeProvider);
+    final selectedAccount = ref.watch(reportAccountIdProvider);
+    final showAccountFilter =
+        reportId == 'rpt_general_ledger' || reportId == 'rpt_cash_bank_book';
+    final accounts = showAccountFilter
+        ? ref.watch(accountsListProvider).asData?.value ?? const []
+        : const [];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+              label: Text(
+                range == null
+                    ? 'All dates'
+                    : '${DateFormatter.formatShortDate(range.start)} – ${DateFormatter.formatShortDate(range.end)}',
+              ),
+              onPressed: () async {
+                final now = DateTime.now();
+                final picked = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(now.year + 5),
+                  initialDateRange: range,
+                );
+                if (picked != null) {
+                  ref.read(reportDateRangeProvider.notifier).setRange(picked);
+                }
+              },
+            ),
+            if (range != null) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Clear dates',
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () =>
+                    ref.read(reportDateRangeProvider.notifier).setRange(null),
+              ),
+            ],
+            if (showAccountFilter && accounts.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              DropdownButton<String?>(
+                value: accounts.any((a) => a.id == selectedAccount)
+                    ? selectedAccount
+                    : null,
+                hint: const Text('All accounts'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('All accounts'),
+                  ),
+                  for (final a in accounts)
+                    DropdownMenuItem<String?>(
+                      value: a.id,
+                      child: Text('${a.code} ${a.name}'),
+                    ),
+                ],
+                onChanged: (v) =>
+                    ref.read(reportAccountIdProvider.notifier).setAccount(v),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Dynamic multi-column report preview screen for hub reports (e.g. Daybook, P&L, GST).
 class DynamicReportView extends ConsumerStatefulWidget {
@@ -128,6 +207,8 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
           ],
           body: Column(
             children: [
+              if (ref.watch(activeCompanyProvider).isLedger)
+                _ReportFilterBar(reportId: widget.reportId),
               // Header Card
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),

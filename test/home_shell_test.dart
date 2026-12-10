@@ -167,11 +167,13 @@ void main() {
         expect(container.read(dashboardTabProvider), 0);
 
         final fab = find.byKey(const Key('ledger_add_party_fab'));
+        expect(find.text('Monthly Income vs Expense'), findsOneWidget);
+        await tester.tap(find.text('Parties'));
+        await tester.pumpAndSettle();
         final partyList = find.descendant(
           of: find.byType(PartyListTab),
           matching: find.byType(ListView),
         );
-        expect(find.text('Home'), findsNothing);
         expect(find.text('To receive'), findsOneWidget);
         expect(find.text('To pay'), findsOneWidget);
         expect(tester.getBottomLeft(find.text('To pay')).dy,
@@ -187,7 +189,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getSize(fab).width, expandedWidth);
 
-        await tester.tap(find.text('Transactions'));
+        await tester.tap(find.descendant(
+          of: find.byType(AdaptiveBottomNav),
+          matching: find.text('Transactions'),
+        ));
         await tester.pumpAndSettle();
         expect(find.text('Add Transaction'), findsOneWidget);
         expect(find.text('Add Party'), findsNothing);
@@ -248,8 +253,8 @@ void main() {
         Finder tab(String label) => find.descendant(
           of: find.byType(AdaptiveBottomNav), matching: find.text(label),
         );
-        expect(find.text('To receive'), findsOneWidget);
-        for (final label in ['Parties', 'Transactions', 'Reports']) {
+        expect(find.text('Monthly Income vs Expense'), findsOneWidget);
+        for (final label in ['Home', 'Accounts', 'Transactions', 'Parties', 'Reports']) {
           expect(tab(label), findsOneWidget);
         }
         await tester.tap(tab('Parties'));

@@ -7,10 +7,11 @@ import '../../data/local/workspace_erasure.dart';
 import '../services/expense_receipt_store.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
 import 'sync_engine.dart';
+import 'drift_ledger_projection.dart';
 import 'workspace_sync_engine.dart';
 
-/// Projects normalized workspace details and Expense records into Drift.
-final class DriftWorkspaceReplica implements WorkspaceReplica {
+/// Projects normalized workspace details and financial records into Drift.
+final class DriftWorkspaceReplica implements SequencedWorkspaceReplica {
   final AppDatabase db;
 
   DriftWorkspaceReplica(this.db);
@@ -20,12 +21,112 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
   };
 
   @override
-  Future<void> applyBatch(
+  Future<void> applyBatch(String workspaceId, List<WorkspaceChange> changes) =>
+      applyAt(workspaceId, changes, BigInt.zero);
+
+  static const _ledgerRecoveryKey = 'ledger_replica_version';
+  static const _ledgerRecoveryVersion = '1';
+
+  @override
+  Future<bool> needsLedgerRecovery(String workspace) async {
+    final profile =
+        await (db.select(db.profiles)..where(
+              (row) => row.id.equals(workspace) & row.ownerId.equals(db.userId),
+            ))
+            .getSingleOrNull();
+    if (profile?.profileType != 'ledger') return false;
+    final version =
+        await (db.select(db.userPreferences)..where(
+              (row) =>
+                  row.profileId.equals(workspace) &
+                  row.key.equals(_ledgerRecoveryKey),
+            ))
+            .getSingleOrNull();
+    return version?.value != _ledgerRecoveryVersion;
+  }
+
+  @override
+  Future<void> applyAt(
     String workspaceId,
     List<WorkspaceChange> changes,
-  ) async {
+    BigInt sequence, {
+    bool snapshot = false,
+    bool ledgerRecovery = false,
+    bool reconcile = false,
+  }) => db.transaction(() async {
     if (await isWorkspaceErased(db, workspaceId)) return;
-    for (final change in changes) {
+    for (final change in changes.where(
+      (change) => change.table == 'workspaces',
+    )) {
+      await _apply(workspaceId, change);
+    }
+    final profile =
+        await (db.select(db.profiles)..where(
+              (row) =>
+                  row.id.equals(workspaceId) & row.ownerId.equals(db.userId),
+            ))
+            .getSingleOrNull();
+    if (profile?.profileType == 'ledger') {
+      if (changes.any(
+        (change) =>
+            !const {
+              'workspaces',
+              'workspace_memberships',
+              'ledger_profiles',
+            }.contains(change.table) &&
+            !ledgerFinancialTables.contains(change.table),
+      )) {
+        throw const FormatException('Unsupported row in Ledger workspace');
+      }
+      for (final change in changes.where(
+        (change) =>
+            change.table == 'ledger_profiles' ||
+            change.table == 'workspace_memberships',
+      )) {
+        await _apply(workspaceId, change);
+      }
+      final financial = changes
+          .where((change) => ledgerFinancialTables.contains(change.table))
+          .toList();
+        if (reconcile || ledgerRecovery || snapshot || financial.isNotEmpty) {
+        final company =
+            await (db.select(db.companies)..where(
+                  (row) =>
+                      row.profileId.equals(workspaceId) |
+                      row.id.equals(workspaceId),
+                ))
+                .getSingleOrNull();
+        if (company == null ||
+            company.mode != 'ledger' ||
+            company.ownerId != db.userId) {
+          throw StateError('Ledger company is unavailable for projection');
+        }
+        await DriftLedgerProjection(
+          db,
+          workspaceId,
+          company.id,
+        ).apply(financial, sequence, snapshot: snapshot);
+        if (snapshot) {
+          await db
+              .into(db.userPreferences)
+              .insertOnConflictUpdate(
+                UserPreferencesCompanion.insert(
+                  key: _ledgerRecoveryKey,
+                  profileId: Value(workspaceId),
+                  value: _ledgerRecoveryVersion,
+                ),
+              );
+        }
+      }
+      return;
+    }
+    if (ledgerRecovery ||
+        changes.any((change) => change.table.startsWith('ledger_'))) {
+      throw const FormatException('Ledger row outside Ledger workspace');
+    }
+    for (final change in changes.where(
+      (change) => change.table != 'workspaces',
+    )) {
       await _apply(workspaceId, change);
     }
     if (changes.any(
@@ -35,16 +136,14 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     )) {
       await _reconcileBalances(workspaceId);
     }
-  }
+  });
 
   @override
   Future<void> replaceSnapshot(
     String workspaceId,
     List<WorkspaceChange> rows,
   ) async {
-    // Expense snapshots include all retained tombstones. Applying those rows
-    // directly also keeps device-local attachment metadata intact.
-    await applyBatch(workspaceId, rows);
+    await applyAt(workspaceId, rows, BigInt.zero, snapshot: true);
   }
 
   @override
@@ -57,32 +156,45 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
       throw StateError('Cannot clear an unrelated workspace');
     }
     if (profile.profileType == 'ledger') {
-      await (db.update(db.companies)..where((row) =>
-          row.profileId.equals(workspaceId) | row.id.equals(workspaceId))).write(
-        const CompaniesCompanion(isActive: Value(false), isDeleted: Value(true)),
-      );
+      await (db.update(db.companies)..where(
+            (row) =>
+                row.profileId.equals(workspaceId) | row.id.equals(workspaceId),
+          ))
+          .write(
+            const CompaniesCompanion(
+              isActive: Value(false),
+              isDeleted: Value(true),
+            ),
+          );
+    } else {
+      await (db.delete(
+        db.expenseAttachments,
+      )..where((row) => row.profileId.equals(workspaceId))).go();
+      await (db.delete(
+        db.expenseTransactions,
+      )..where((row) => row.profileId.equals(workspaceId))).go();
+      await (db.delete(
+        db.expenseRecurringRules,
+      )..where((row) => row.profileId.equals(workspaceId))).go();
+      await (db.delete(
+        db.expenseBudgets,
+      )..where((row) => row.profileId.equals(workspaceId))).go();
+      await (db.delete(
+        db.expenseCategories,
+      )..where((row) => row.profileId.equals(workspaceId))).go();
+      await (db.delete(
+        db.expenseWallets,
+      )..where((row) => row.profileId.equals(workspaceId))).go();
+      await (db.delete(db.userPreferences)..where(
+            (row) =>
+                row.profileId.equals(workspaceId) &
+                row.key.isIn([
+                  defaultExpenseWalletKey,
+                  defaultExpenseWalletSyncKey,
+                ]),
+          ))
+          .go();
     }
-    await (db.delete(
-      db.expenseAttachments,
-    )..where((row) => row.profileId.equals(workspaceId))).go();
-    await (db.delete(
-      db.expenseTransactions,
-    )..where((row) => row.profileId.equals(workspaceId))).go();
-    await (db.delete(
-      db.expenseRecurringRules,
-    )..where((row) => row.profileId.equals(workspaceId))).go();
-    await (db.delete(
-      db.expenseBudgets,
-    )..where((row) => row.profileId.equals(workspaceId))).go();
-    await (db.delete(
-      db.expenseCategories,
-    )..where((row) => row.profileId.equals(workspaceId))).go();
-    await (db.delete(
-      db.expenseWallets,
-    )..where((row) => row.profileId.equals(workspaceId))).go();
-    await (db.delete(db.userPreferences)..where((row) =>
-        row.profileId.equals(workspaceId) &
-        row.key.isIn([defaultExpenseWalletKey, defaultExpenseWalletSyncKey]))).go();
     await (db.update(db.profiles)..where(
           (row) => row.id.equals(workspaceId) & row.ownerId.equals(db.userId),
         ))
@@ -99,14 +211,20 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     String workspaceId,
     List<String> operationIds,
   ) async {
-    // The engine owns the durable receipts and checkpoint. Synced financial
-    // rows are marked as part of the same projection transaction.
+    final profile =
+        await (db.select(db.profiles)..where(
+              (row) =>
+                  row.id.equals(workspaceId) & row.ownerId.equals(db.userId),
+            ))
+            .getSingleOrNull();
+    if (profile?.profileType == 'ledger') {
+      await DriftLedgerProjection.verifyReceipts(db, workspaceId, operationIds);
+    }
   }
 
   Future<void> _apply(String workspace, WorkspaceChange change) async {
     final row = change.row;
     if (row == null) {
-      if (change.table == 'ledger_voucher_lines') return;
       throw const FormatException('Unexpected workspace hard delete');
     }
     if (change.table == 'workspaces') {
@@ -129,6 +247,9 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
           'Workspace identity already belongs to another account',
         );
       }
+      if (before != null && before.profileType != row['workspace_type']) {
+        throw const FormatException('Workspace type changed');
+      }
       await db
           .into(db.profiles)
           .insertOnConflictUpdate(
@@ -146,11 +267,23 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
               syncStatus: const Value(SyncRecordStatus.synced),
             ),
           );
+      if (row['workspace_type'] == 'ledger') {
+        await (db.update(db.companies)..where(
+              (company) =>
+                  (company.profileId.equals(workspace) | company.id.equals(workspace)) &
+                  company.ownerId.equals(db.userId) &
+                  company.mode.equals('ledger'),
+            ))
+            .write(CompaniesCompanion(
+              isActive: Value(lifecycle == 'active'),
+              isDeleted: Value(lifecycle == 'deleted'),
+            ));
+      }
       return;
     }
 
     if (row['workspace_id'] != workspace) {
-      throw const FormatException('Foreign row in Expense projection');
+      throw const FormatException('Foreign row in workspace projection');
     }
     if (change.table == 'workspace_memberships') {
       return;
@@ -161,8 +294,10 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
             ))
             .getSingleOrNull();
     if (profile?.profileType == 'ledger') {
-      if (change.table == 'ledger_profiles') await _applyLedgerDetails(profile!, row);
-      return;
+      if (change.table == 'ledger_profiles') {
+        await _applyLedgerDetails(profile!, row);
+        return;
+      }
     }
     if (profile == null || profile.isDeleted) {
       throw StateError('Expense workspace is unavailable for projection');
@@ -170,7 +305,9 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     if (change.table == 'expense_profiles') {
       if (row.containsKey('default_wallet_id')) {
         await applyDefaultWalletPreference(
-          db, workspace, row['default_wallet_id'] as String?,
+          db,
+          workspace,
+          row['default_wallet_id'] as String?,
         );
       }
       return;
@@ -370,18 +507,26 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
     SyncJson row,
   ) async {
     final workspace = profile.id;
-    final existing = await (db.select(db.companies)..where((entry) =>
-        entry.profileId.equals(workspace) | entry.id.equals(workspace)))
-        .getSingleOrNull();
+    final existing =
+        await (db.select(db.companies)..where(
+              (entry) =>
+                  entry.profileId.equals(workspace) |
+                  entry.id.equals(workspace),
+            ))
+            .getSingleOrNull();
     if (existing?.ownerId != null && existing!.ownerId != db.userId) {
       throw StateError('Ledger company belongs to a different account');
     }
 
     final id = existing?.id ?? workspace;
     final revision = _integer(row['revision']);
-    final pending = await (db.select(db.syncOutbox)..where((entry) =>
-        entry.targetTable.equals('companies') & entry.recordId.equals(id)))
-        .getSingleOrNull();
+    final pending =
+        await (db.select(db.syncOutbox)..where(
+              (entry) =>
+                  entry.targetTable.equals('companies') &
+                  entry.recordId.equals(id),
+            ))
+            .getSingleOrNull();
     if (existing != null && pending != null) {
       // Preserve newer local edits while learning the confirmed revision.
       await (db.update(db.companies)..where((entry) => entry.id.equals(id)))
@@ -389,32 +534,50 @@ final class DriftWorkspaceReplica implements WorkspaceReplica {
       return;
     }
 
-    await db.into(db.companies).insertOnConflictUpdate(CompaniesCompanion.insert(
-      id: id,
-      profileId: Value(workspace),
-      ownerId: Value(db.userId),
-      mode: const Value('ledger'),
-      name: profile.name,
-      legalName: row['legal_name'] as String,
-      currencyCode: Value(profile.currencyCode),
-      gstin: Value(row['tax_registration_no'] as String?),
-      stateCode: Value(row['tax_region_code'] as String?),
-      dealerType: Value(row['dealer_type'] as String? ?? 'regular'),
-      address: Value(row['business_address'] as String?),
-      email: Value(row['business_email'] as String?),
-      phoneNumber: Value(row['business_phone'] as String?),
-      signatoryName: Value(row['signatory_name'] as String?),
-      bankName: Value(row['bank_name'] as String?),
-      bankAccountNumber: Value(row['bank_account_no'] as String?),
-      bankIfsc: Value(row['bank_routing_code'] as String?),
-      upiId: Value(row['payment_address'] as String?),
-      isActive: Value(profile.isActive),
-      isDeleted: Value(profile.isDeleted),
-      revision: Value(revision),
-      syncStatus: const Value(SyncRecordStatus.synced),
-      createdAt: Value(DateTime.parse(row['created_at'] as String)),
-      updatedAt: Value(DateTime.parse(row['updated_at'] as String)),
-    ));
+    await db
+        .into(db.companies)
+        .insertOnConflictUpdate(
+          CompaniesCompanion.insert(
+            id: id,
+            profileId: Value(workspace),
+            ownerId: Value(db.userId),
+            mode: const Value('ledger'),
+            name: profile.name,
+            legalName: row['legal_name'] as String,
+            currencyCode: Value(profile.currencyCode),
+            gstin: Value(row['tax_registration_no'] as String?),
+            stateCode: Value(row['tax_region_code'] as String?),
+            dealerType: Value(row['dealer_type'] as String? ?? 'regular'),
+            address: Value(row['business_address'] as String?),
+            email: Value(row['business_email'] as String?),
+            phoneNumber: Value(row['business_phone'] as String?),
+            signatoryName: Value(row['signatory_name'] as String?),
+            bankName: Value(row['bank_name'] as String?),
+            bankAccountNumber: Value(row['bank_account_no'] as String?),
+            bankIfsc: Value(row['bank_routing_code'] as String?),
+            upiId: Value(row['payment_address'] as String?),
+            logoUrl: Value(
+              ledgerAttachment(
+                workspace,
+                row['logo_object_key'],
+                existing?.logoUrl,
+              ),
+            ),
+            signatureUrl: Value(
+              ledgerAttachment(
+                workspace,
+                row['signature_object_key'],
+                existing?.signatureUrl,
+              ),
+            ),
+            isActive: Value(profile.isActive),
+            isDeleted: Value(profile.isDeleted),
+            revision: Value(revision),
+            syncStatus: const Value(SyncRecordStatus.synced),
+            createdAt: Value(DateTime.parse(row['created_at'] as String)),
+            updatedAt: Value(DateTime.parse(row['updated_at'] as String)),
+          ),
+        );
   }
 
   Future<void> _requireScope<T extends Table, D>(

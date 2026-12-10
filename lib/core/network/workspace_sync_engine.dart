@@ -61,6 +61,20 @@ abstract interface class WorkspaceReplica {
   Future<void> clear(String workspaceId);
 }
 
+/// A sequence-aware replica can distinguish confirmed facts from optimistic
+/// commands that are still ahead of the snapshot or feed batch.
+abstract interface class SequencedWorkspaceReplica implements WorkspaceReplica {
+  Future<bool> needsLedgerRecovery(String workspace);
+  Future<void> applyAt(
+    String workspace,
+    List<WorkspaceChange> changes,
+    BigInt sequence, {
+    bool snapshot = false,
+    bool ledgerRecovery = false,
+    bool reconcile = false,
+  });
+}
+
 final class WorkspaceChange {
   final String table;
   final SyncJson key;
@@ -598,10 +612,26 @@ final class WorkspaceSyncEngine {
       if (rejection != null && !retryAfterMigration) return true;
       final id = row.read<String>('operation_id');
       try {
-        if (kind == 'write_entity') {
-          await prepareWrite?.call(workspace, payload);
+        final posting = switch (kind) {
+          'post_journal' => payload,
+          'replace_journal' => _object(payload['replacement']),
+          _ => null,
+        };
+        final receipt = posting?['receipt_object_key'];
+        final ledgerReceipt = receipt is String ||
+            (payload['table'] == 'ledger_vouchers' && fields is Map && fields['receipt_object_key'] is String);
+        try {
+          if (kind == 'write_entity') await prepareWrite?.call(workspace, payload);
+          if (receipt is String) {
+            await prepareWrite?.call(workspace, {'fields': {'receipt_object_key': receipt}});
+          }
+        } catch (_) {
           ensureScope();
+          // Leave the command retryable, and still pull other devices' postings.
+          if (ledgerReceipt) return true;
+          rethrow;
         }
+        ensureScope();
         final response = await gateway.submit(
           workspace,
           id,
@@ -677,9 +707,20 @@ final class WorkspaceSyncEngine {
     void Function() ensureScope,
   ) async {
     try {
-      final confirmed =
-          await checkpoint(workspace) ??
-          await _snapshot(workspace, actor, ensureScope);
+      final saved = await checkpoint(workspace);
+      final projection = replica;
+      final recover =
+          saved != null &&
+          projection is SequencedWorkspaceReplica &&
+          await projection.needsLedgerRecovery(workspace);
+      final confirmed = recover || saved == null
+          ? await _snapshot(
+              workspace,
+              actor,
+              ensureScope,
+              recoveryFloor: recover ? saved : null,
+            )
+          : saved;
       if (confirmed == null) return WorkspaceSyncOutcome.deleted;
       var cursor = confirmed;
       while (true) {
@@ -714,7 +755,7 @@ final class WorkspaceSyncEngine {
         if (batches.isEmpty) {
           await db.transaction(() async {
             ensureScope();
-            await _recordCheckpoint(workspace, head);
+            await _recordCheckpoint(workspace, head, refreshProjection: true);
             ensureScope();
           });
         }
@@ -729,7 +770,11 @@ final class WorkspaceSyncEngine {
               .toList(growable: false);
           await db.transaction(() async {
             ensureScope();
-            await replica.applyBatch(workspace, changes);
+            if (projection is SequencedWorkspaceReplica) {
+              await projection.applyAt(workspace, changes, next);
+            } else {
+              await replica.applyBatch(workspace, changes);
+            }
             await _recordCheckpoint(workspace, next);
             ensureScope();
           });
@@ -757,8 +802,9 @@ final class WorkspaceSyncEngine {
   Future<BigInt?> _snapshot(
     String workspace,
     String actor,
-    void Function() ensureScope,
-  ) async {
+    void Function() ensureScope, {
+    BigInt? recoveryFloor,
+  }) async {
     ensureScope();
     final snapshot = await gateway.snapshot(workspace);
     ensureScope();
@@ -767,6 +813,12 @@ final class WorkspaceSyncEngine {
     }
     final root = _object(snapshot['workspace']);
     final head = _sequence(snapshot['head']);
+    if (recoveryFloor != null &&
+        (root['workspace_type'] != 'ledger' || head < recoveryFloor)) {
+      throw const FormatException(
+        'Ledger recovery snapshot does not cover the saved checkpoint',
+      );
+    }
     final rows = [
       _checkedChange(
         {
@@ -782,6 +834,14 @@ final class WorkspaceSyncEngine {
     final tables = _object(snapshot['tables']);
     if (deleted && tables.isNotEmpty) {
       throw const FormatException('Deleted workspace contains financial data');
+    }
+    if (!deleted &&
+        root['workspace_type'] == 'ledger' &&
+        (_tables
+                .where((table) => table.startsWith('ledger_'))
+                .any((table) => tables[table] is! List) ||
+            (tables['ledger_profiles'] as List).length != 1)) {
+      throw const FormatException('Incomplete Ledger snapshot');
     }
     for (final entry in tables.entries) {
       if (!_tables.contains(entry.key) || entry.key == 'workspaces') {
@@ -806,6 +866,14 @@ final class WorkspaceSyncEngine {
       ensureScope();
       if (deleted) {
         await replica.clear(workspace);
+      } else if (replica case final SequencedWorkspaceReplica projection) {
+        await projection.applyAt(
+          workspace,
+          rows,
+          head,
+          snapshot: true,
+          ledgerRecovery: recoveryFloor != null,
+        );
       } else {
         await replica.replaceSnapshot(workspace, rows);
       }
@@ -819,6 +887,7 @@ final class WorkspaceSyncEngine {
     String workspace,
     BigInt sequence, {
     bool retainCursor = true,
+    bool refreshProjection = false,
   }) async {
     if (retainCursor) {
       await db.customStatement(
@@ -850,7 +919,19 @@ final class WorkspaceSyncEngine {
         if (_sequence(row.read<String>('accepted_sequence')) <= sequence)
           row.read<String>('operation_id'),
     ];
-    if (confirmed.isNotEmpty) {
+    final deletedLedger =
+        !retainCursor &&
+        await (db.select(db.profiles)..where(
+                  (row) =>
+                      row.id.equals(workspace) &
+                      row.profileType.equals('ledger'),
+                ))
+                .getSingleOrNull() !=
+            null;
+    if (confirmed.isNotEmpty && !deletedLedger) {
+      if (replica case final SequencedWorkspaceReplica projection when refreshProjection) {
+        await projection.applyAt(workspace, const [], sequence, reconcile: true);
+      }
       await replica.confirmOperations(workspace, confirmed);
       for (final id in confirmed) {
         await db.customStatement(

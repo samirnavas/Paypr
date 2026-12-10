@@ -1,10 +1,11 @@
-import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/typography.dart';
+import '../../../core/services/expense_receipt_store.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -523,25 +524,11 @@ void showReceiptImageDialog(BuildContext context, LedgerEntry entry) {
                           context,
                         ).colorScheme.surfaceContainerLow,
                         child: const Center(
-                          child: Text('Receipt Preview (Offline Mock)'),
+                          child: Text('Receipt unavailable'),
                         ),
                       ),
                     )
-                  : Image.file(
-                      File(entry.receiptPhotoUrl!),
-                      height: 280,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, _, _) => Container(
-                        height: 180,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerLow,
-                        child: const Center(
-                          child: Text('Receipt Preview (Local File)'),
-                        ),
-                      ),
-                    ),
+                  : _LedgerReceiptImage(source: entry.receiptPhotoUrl!),
             ),
             const SizedBox(height: 16),
             if (entry.note != null && entry.note!.trim().isNotEmpty) ...[
@@ -561,6 +548,43 @@ void showReceiptImageDialog(BuildContext context, LedgerEntry entry) {
           ],
         ),
       );
+    },
+  );
+}
+
+class _LedgerReceiptImage extends StatefulWidget {
+  const _LedgerReceiptImage({required this.source});
+  final String source;
+
+  @override
+  State<_LedgerReceiptImage> createState() => _LedgerReceiptImageState();
+}
+
+class _LedgerReceiptImageState extends State<_LedgerReceiptImage> {
+  late final Future<Uint8List> receipt = _load();
+
+  Future<Uint8List> _load() async {
+    if (!widget.source.startsWith(cloudExpenseReceiptPrefix)) {
+      return readLocalExpenseReceipt(widget.source);
+    }
+    final client = Supabase.instance.client;
+    final actor = client.auth.currentUser?.id;
+    if (actor == null) throw StateError('Sign in to open this receipt.');
+    return readCloudExpenseReceipt(client, actor,
+      widget.source.substring(cloudExpenseReceiptPrefix.length));
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: receipt,
+    builder: (context, snapshot) {
+      if (snapshot.data case final bytes?) {
+        return Image.memory(bytes, width: double.infinity, height: 280, fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const Center(child: Text('Receipt unavailable')));
+      }
+      return SizedBox(height: 180, child: Center(
+        child: snapshot.hasError ? const Text('Receipt unavailable') : const CircularProgressIndicator(),
+      ));
     },
   );
 }

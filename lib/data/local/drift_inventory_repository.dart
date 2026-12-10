@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 import '../../domain/exceptions/ledger_exceptions.dart';
 import '../local/audit_service.dart';
 import '../local/database.dart';
@@ -8,6 +9,7 @@ import '../models/inventory_item_model.dart';
 import '../models/rbac_model.dart';
 import '../models/stock_ledger_model.dart';
 import '../security/access_control_service.dart';
+import 'ledger_command_writer.dart';
 
 class DriftInventoryRepository {
   final AppDatabase _db;
@@ -180,86 +182,105 @@ class DriftInventoryRepository {
     await _verifyModuleEnabled(company);
     AccessControlService.verifyPermission(_currentRole, UserAction.createSupplierEntry);
 
-    await _db.into(_db.inventoryItems).insertOnConflictUpdate(
-          InventoryItemsCompanion.insert(
-            id: item.id,
-            companyId: Value(_currentCompanyId),
-            sku: item.sku,
-            name: item.name,
-            description: Value(item.description),
-            unit: Value(item.unit),
-            purchasePriceInCents: Value(item.purchasePriceInCents),
-            sellingPriceInCents: Value(item.sellingPriceInCents),
-            currentStockQuantity: Value(item.currentStockQuantity),
-            minimumStockAlert: Value(item.minimumStockAlert),
-            hsnCode: Value(item.hsnCode),
-            taxRatePercent: Value(item.taxRatePercent),
-            isActive: Value(item.isActive),
-            createdAt: Value(item.createdAt),
-            updatedAt: Value(item.updatedAt),
-          ),
-        );
-
-    // Initial stock ledger entry if starting stock > 0
-    if (item.currentStockQuantity > 0) {
-      await _db.into(_db.stockLedger).insert(
-            StockLedgerCompanion.insert(
-              id: 'stk_init_${item.id}',
+    return _db.transaction(() async {
+      final commands = await LedgerCommandWriter.forCompany(_db, _currentCompanyId);
+      if (commands != null && await (_db.select(_db.inventoryItems)
+          ..where((row) => row.id.equals(item.id))).getSingleOrNull() != null) {
+        throw StateError('Ledger inventory item ID is already in use.');
+      }
+      await _db.into(_db.inventoryItems).insertOnConflictUpdate(
+            InventoryItemsCompanion.insert(
+              id: item.id,
               companyId: Value(_currentCompanyId),
-              itemId: item.id,
-              transactionType: StockTransactionType.inward.name,
-              quantity: item.currentStockQuantity,
-              unitCostInCents: Value(item.purchasePriceInCents),
-              totalCostInCents: Value((item.currentStockQuantity * item.purchasePriceInCents).toInt()),
-              runningStockQuantity: Value(item.currentStockQuantity),
-              date: item.createdAt,
-              note: const Value('Initial stock opening balance'),
+              sku: item.sku,
+              name: item.name,
+              description: Value(item.description),
+              unit: Value(item.unit),
+              purchasePriceInCents: Value(item.purchasePriceInCents),
+              sellingPriceInCents: Value(item.sellingPriceInCents),
+              currentStockQuantity: Value(item.currentStockQuantity),
+              minimumStockAlert: Value(item.minimumStockAlert),
+              hsnCode: Value(item.hsnCode),
+              taxRatePercent: Value(item.taxRatePercent),
+              isActive: Value(item.isActive),
+              createdAt: Value(item.createdAt),
+              updatedAt: Value(item.updatedAt),
             ),
           );
-    }
 
-    await _auditService.recordLog(
-      companyId: _currentCompanyId,
-      userId: _currentUserId,
-      entityType: 'inventory_item',
-      entityId: item.id,
-      action: AuditAction.insert,
-      newState: item.toMap(),
-    );
+      await commands?.inventory(item.id);
+      // Initial stock ledger entry if starting stock > 0
+      if (item.currentStockQuantity > 0) {
+        final movement = 'stk_init_${item.id}';
+        await _db.into(_db.stockLedger).insert(
+              StockLedgerCompanion.insert(
+                id: movement,
+                companyId: Value(_currentCompanyId),
+                itemId: item.id,
+                transactionType: StockTransactionType.inward.name,
+                quantity: item.currentStockQuantity,
+                unitCostInCents: Value(item.purchasePriceInCents),
+                totalCostInCents: Value((item.currentStockQuantity * item.purchasePriceInCents).toInt()),
+                runningStockQuantity: Value(item.currentStockQuantity),
+                date: item.createdAt,
+                note: const Value('Initial stock opening balance'),
+              ),
+            );
+        await commands?.stock(
+          movement: movement, item: item.id, kind: 'opening',
+          quantity: item.currentStockQuantity, date: item.createdAt,
+          note: 'Initial stock opening balance',
+        );
+      }
 
-    return item;
+      await _auditService.recordLog(
+        companyId: _currentCompanyId,
+        userId: _currentUserId,
+        entityType: 'inventory_item',
+        entityId: item.id,
+        action: AuditAction.insert,
+        newState: item.toMap(),
+      );
+
+      return item;
+    });
   }
 
   Future<void> updateItem(InventoryItem item, {Company? company}) async {
     await _verifyModuleEnabled(company);
     AccessControlService.verifyPermission(_currentRole, UserAction.updateEntry);
 
-    final existing = await getItemById(item.id);
+    await _db.transaction(() async {
+      final commands = await LedgerCommandWriter.forCompany(_db, _currentCompanyId);
+      final existing = await getItemById(item.id);
 
-    await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(item.id))).write(
-      InventoryItemsCompanion(
-        sku: Value(item.sku),
-        name: Value(item.name),
-        description: Value(item.description),
-        unit: Value(item.unit),
-        purchasePriceInCents: Value(item.purchasePriceInCents),
-        sellingPriceInCents: Value(item.sellingPriceInCents),
-        minimumStockAlert: Value(item.minimumStockAlert),
-        hsnCode: Value(item.hsnCode),
-        taxRatePercent: Value(item.taxRatePercent),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+      await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(item.id))).write(
+        InventoryItemsCompanion(
+          sku: Value(item.sku),
+          name: Value(item.name),
+          description: Value(item.description),
+          unit: Value(item.unit),
+          purchasePriceInCents: Value(item.purchasePriceInCents),
+          sellingPriceInCents: Value(item.sellingPriceInCents),
+          minimumStockAlert: Value(item.minimumStockAlert),
+          hsnCode: Value(item.hsnCode),
+          taxRatePercent: Value(item.taxRatePercent),
+          isActive: commands == null ? const Value.absent() : Value(item.isActive),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+      await commands?.inventory(item.id);
 
-    await _auditService.recordLog(
-      companyId: _currentCompanyId,
-      userId: _currentUserId,
-      entityType: 'inventory_item',
-      entityId: item.id,
-      action: AuditAction.update,
-      oldState: existing.toMap(),
-      newState: item.toMap(),
-    );
+      await _auditService.recordLog(
+        companyId: _currentCompanyId,
+        userId: _currentUserId,
+        entityType: 'inventory_item',
+        entityId: item.id,
+        action: AuditAction.update,
+        oldState: existing.toMap(),
+        newState: item.toMap(),
+      );
+    });
   }
 
   Future<void> adjustStock({
@@ -272,30 +293,44 @@ class DriftInventoryRepository {
     await _verifyModuleEnabled(company);
     AccessControlService.verifyPermission(_currentRole, UserAction.updateEntry);
 
-    final item = await getItemById(itemId);
-    final newStock = item.currentStockQuantity + quantityDelta;
+    await _db.transaction(() async {
+      final commands = await LedgerCommandWriter.forCompany(_db, _currentCompanyId);
+      final item = await getItemById(itemId);
+      final newStock = item.currentStockQuantity + quantityDelta;
 
-    await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemId))).write(
-      InventoryItemsCompanion(
-        currentStockQuantity: Value(newStock),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+      await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemId))).write(
+        InventoryItemsCompanion(
+          currentStockQuantity: Value(newStock),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
 
-    await _db.into(_db.stockLedger).insert(
-          StockLedgerCompanion.insert(
-            id: 'stk_adj_${DateTime.now().millisecondsSinceEpoch}',
-            companyId: Value(_currentCompanyId),
-            itemId: itemId,
-            transactionType: type.name,
-            quantity: quantityDelta.abs(),
-            unitCostInCents: Value(item.purchasePriceInCents),
-            totalCostInCents: Value((quantityDelta.abs() * item.purchasePriceInCents).toInt()),
-            runningStockQuantity: Value(newStock),
-            date: DateTime.now(),
-            note: Value(note ?? 'Manual stock adjustment'),
-          ),
-        );
+      final now = DateTime.now();
+      final movement = commands == null
+          ? 'stk_adj_${now.millisecondsSinceEpoch}'
+          : const Uuid().v4();
+      await _db.into(_db.stockLedger).insert(
+            StockLedgerCompanion.insert(
+              id: movement,
+              companyId: Value(_currentCompanyId),
+              itemId: itemId,
+              transactionType: type.name,
+              quantity: commands != null && type == StockTransactionType.adjustment
+                  ? quantityDelta
+                  : quantityDelta.abs(),
+              unitCostInCents: Value(item.purchasePriceInCents),
+              totalCostInCents: Value((quantityDelta.abs() * item.purchasePriceInCents).toInt()),
+              runningStockQuantity: Value(newStock),
+              date: now,
+              note: Value(note ?? 'Manual stock adjustment'),
+            ),
+          );
+      await commands?.stock(
+        movement: movement, item: itemId,
+        kind: type == StockTransactionType.wastage ? 'wastage' : 'adjustment',
+        quantity: quantityDelta, date: now, note: note,
+      );
+    });
   }
 
   Future<List<StockLedgerEntry>> getStockLedger(String itemId) async {

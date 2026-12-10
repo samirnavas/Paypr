@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show DateTimeRange;
 import '../../data/local/ledger_entry_balance.dart';
 import 'package:drift/drift.dart';
 import '../../core/utils/date_formatter.dart';
@@ -33,11 +34,108 @@ const ledgerReports = [
     category: ReportCategory.financial,
     description: 'Payments received and paid, based on posted cash or bank movements.',
   ),
+  ReportMetadata(
+    id: 'rpt_general_ledger',
+    title: 'General Ledger',
+    category: ReportCategory.financial,
+    description: 'Posted journal lines by account with opening, running, and closing balances.',
+  ),
+  ReportMetadata(
+    id: 'rpt_cash_bank_book',
+    title: 'Cash & Bank Book',
+    category: ReportCategory.financial,
+    description: 'Posted cash and bank inflows, outflows, and running balances.',
+  ),
+  ReportMetadata(
+    id: 'rpt_journal_register',
+    title: 'Journal Register',
+    category: ReportCategory.financial,
+    description: 'Chronological register of posted journals and total debits/credits.',
+  ),
+  ReportMetadata(
+    id: 'rpt_receipt_register',
+    title: 'Receipt Register',
+    category: ReportCategory.salesReceivables,
+    description: 'Posted customer and account receipt vouchers.',
+  ),
+  ReportMetadata(
+    id: 'rpt_payment_register',
+    title: 'Payment Register',
+    category: ReportCategory.purchasesPayables,
+    description: 'Posted supplier and account payment vouchers.',
+  ),
+  ReportMetadata(
+    id: 'rpt_income_expense',
+    title: 'Income & Expense Report',
+    category: ReportCategory.financial,
+    description: 'Posted income and expense accounts for the selected period.',
+  ),
+  ReportMetadata(
+    id: 'rpt_account_group_summary',
+    title: 'Account Group Summary',
+    category: ReportCategory.financial,
+    description: 'Account balances grouped by Asset, Liability, Equity, Income, and Expense.',
+  ),
+  ReportMetadata(
+    id: 'rpt_receivables_aging',
+    title: 'Receivables Ageing',
+    category: ReportCategory.salesReceivables,
+    description: 'Open customer invoices grouped by overdue ageing buckets.',
+  ),
+  ReportMetadata(
+    id: 'rpt_payables_aging',
+    title: 'Payables Ageing',
+    category: ReportCategory.purchasesPayables,
+    description: 'Open supplier bills grouped by overdue ageing buckets.',
+  ),
+  ReportMetadata(
+    id: 'rpt_outstanding_bills',
+    title: 'Outstanding Bills',
+    category: ReportCategory.purchasesPayables,
+    description: 'Open sales invoices and purchase bills with paid and remaining balances.',
+  ),
+  ReportMetadata(
+    id: 'rpt_transaction_audit',
+    title: 'Transaction Audit',
+    category: ReportCategory.financial,
+    description: 'Audit trail of voucher creations, voids, replacements, and journal postings.',
+  ),
 ];
+
+const ledgerStatementIds = {
+  'rpt_balance_sheet',
+  'rpt_pnl',
+  'rpt_trial_balance',
+  'rpt_cash_flow',
+};
+
+class ReportDateRangeNotifier extends Notifier<DateTimeRange?> {
+  @override
+  DateTimeRange? build() => null;
+
+  void setRange(DateTimeRange? range) => state = range;
+}
+
+final reportDateRangeProvider =
+    NotifierProvider<ReportDateRangeNotifier, DateTimeRange?>(
+  ReportDateRangeNotifier.new,
+);
+
+class ReportAccountIdNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void setAccount(String? accountId) => state = accountId;
+}
+
+final reportAccountIdProvider =
+    NotifierProvider<ReportAccountIdNotifier, String?>(
+  ReportAccountIdNotifier.new,
+);
 
 final reportCatalogProvider = Provider<List<ReportMetadata>>((ref) {
   return ref.watch(activeCompanyProvider).isLedger
-      ? ledgerReports
+      ? [...ledgerReports, ...ReportCatalog.allReports.where((report) => ledgerStatementIds.contains(report.id))]
       : ReportCatalog.allReports;
 });
 
@@ -59,11 +157,439 @@ final selectedReportCategoryProvider =
 final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref, reportId) async {
   final company = ref.watch(activeCompanyProvider);
   if (company.isLedger) {
+    final dateRange = ref.watch(reportDateRangeProvider);
+    final selectedAccountId = ref.watch(reportAccountIdProvider);
+    final start = dateRange?.start;
+    final endInclusive = dateRange == null
+        ? null
+        : DateTime(
+            dateRange.end.year,
+            dateRange.end.month,
+            dateRange.end.day,
+            23,
+            59,
+            59,
+            999,
+          );
+    final dateLabel = dateRange == null
+        ? 'All dates'
+        : '${DateFormatter.formatShortDate(dateRange.start)} – ${DateFormatter.formatShortDate(dateRange.end)}';
+
+    if (ledgerStatementIds.contains(reportId)) {
+      final ledger = ref.watch(driftLedgerRepositoryProvider);
+      ref.watch(ledgerUpdatesStreamProvider);
+      final accounts = await ledger.getAccounts();
+      final postedJournals = [
+        for (final journal in await ledger.getJournals())
+          if (journal.status == 'posted') journal,
+      ];
+      final asOfLines = [
+        for (final j in postedJournals)
+          if (endInclusive == null || !j.date.isAfter(endInclusive)) ...j.lines,
+      ];
+      final periodLines = [
+        for (final j in postedJournals)
+          if ((start == null || !j.date.isBefore(start)) &&
+              (endInclusive == null || !j.date.isAfter(endInclusive)))
+            ...j.lines,
+      ];
+      return switch (reportId) {
+        'rpt_trial_balance' => FinancialStatementEngine.generateTrialBalance(
+          companyId: company.id,
+          accounts: accounts,
+          journalLines: asOfLines,
+        ).copyWithDateRange(dateLabel),
+        'rpt_pnl' => FinancialStatementEngine.generateProfitAndLoss(
+          company: company,
+          accounts: accounts,
+          journalLines: periodLines,
+        ).copyWithDateRange(dateLabel),
+        'rpt_cash_flow' => FinancialStatementEngine.generateCashFlowStatement(
+          vouchers: (await ref.watch(voucherRepositoryProvider).getVouchers(
+                status: VoucherStatus.posted,
+              ))
+              .where((v) =>
+                  (start == null || !v.date.isBefore(start)) &&
+                  (endInclusive == null || !v.date.isAfter(endInclusive)))
+              .toList(),
+        ).copyWithDateRange(dateLabel),
+        _ => FinancialStatementEngine.generateBalanceSheet(
+          company: company,
+          accounts: accounts,
+          journalLines: asOfLines,
+        ).copyWithDateRange(dateLabel),
+      };
+    }
     final metadata = ledgerReports.where((report) => report.id == reportId).firstOrNull;
     if (metadata == null) throw ArgumentError.value(reportId, 'reportId');
 
     ref.watch(ledgerUpdatesStreamProvider);
     final db = ref.watch(appDatabaseProvider);
+    final ledger = ref.watch(driftLedgerRepositoryProvider);
+    final voucherRepo = ref.watch(voucherRepositoryProvider);
+
+    if (reportId == 'rpt_general_ledger' || reportId == 'rpt_cash_bank_book') {
+      final allAccounts = await ledger.getAccounts();
+      final targetAccounts = allAccounts.where((a) {
+        if (selectedAccountId != null) return a.id == selectedAccountId;
+        if (reportId == 'rpt_cash_bank_book') {
+          final n = a.name.toLowerCase();
+          return a.type == AccountType.asset &&
+              (a.code.startsWith('10') ||
+                  n.contains('cash') ||
+                  n.contains('bank') ||
+                  n.contains('wallet') ||
+                  n.contains('upi'));
+        }
+        return true;
+      }).toList();
+
+      String fmt(int cents) =>
+          CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
+      final rows = <ReportRow>[];
+      var totalDebit = 0;
+      var totalCredit = 0;
+      var totalClosing = 0;
+
+      for (final account in targetAccounts) {
+        final report = await voucherRepo.getAccountLedger(
+          accountId: account.id,
+          start: start,
+          end: dateRange?.end,
+        );
+        if (report.entries.isEmpty && report.openingBalanceInCents == 0) {
+          continue;
+        }
+        totalClosing += report.closingBalanceInCents;
+        rows.add(
+          ReportRow({
+            'date': start == null ? '-' : DateFormatter.formatShortDate(start),
+            'account': '${account.code} ${account.name}',
+            'ref': 'Opening',
+            'narration': 'Opening balance',
+            'debit': '',
+            'credit': '',
+            'balance': fmt(report.openingBalanceInCents),
+          }),
+        );
+        for (final entry in report.entries) {
+          totalDebit += entry.debitInCents;
+          totalCredit += entry.creditInCents;
+          rows.add(
+            ReportRow({
+              'date': DateFormatter.formatShortDate(entry.date),
+              'account': '${account.code} ${account.name}',
+              'ref': entry.voucherNumber ?? entry.journalNumber,
+              'narration': entry.narration ?? entry.partyName ?? '',
+              'debit': entry.debitInCents > 0 ? fmt(entry.debitInCents) : '',
+              'credit': entry.creditInCents > 0 ? fmt(entry.creditInCents) : '',
+              'balance': fmt(entry.runningBalanceInCents),
+            }),
+          );
+        }
+      }
+      return ReportData(
+        metadata: metadata,
+        columns: const [
+          ReportColumn(key: 'date', label: 'Date'),
+          ReportColumn(key: 'account', label: 'Account'),
+          ReportColumn(key: 'ref', label: 'Ref #'),
+          ReportColumn(key: 'narration', label: 'Narration'),
+          ReportColumn(key: 'debit', label: 'Debit', isCurrency: true),
+          ReportColumn(key: 'credit', label: 'Credit', isCurrency: true),
+          ReportColumn(key: 'balance', label: 'Running Bal', isCurrency: true),
+        ],
+        rows: rows,
+        summary: {
+          'Total Debit': fmt(totalDebit),
+          'Total Credit': fmt(totalCredit),
+          'Net Closing': fmt(totalClosing),
+        },
+        dateRangeLabel: dateLabel,
+        generatedAt: DateTime.now(),
+      );
+    }
+
+    if (reportId == 'rpt_journal_register') {
+      final journals = (await ledger.getJournals())
+          .where((j) =>
+              j.status == 'posted' &&
+              (start == null || !j.date.isBefore(start)) &&
+              (endInclusive == null || !j.date.isAfter(endInclusive)))
+          .toList();
+      String fmt(int cents) =>
+          CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
+      final total = journals.fold<int>(0, (s, j) => s + j.totalDebit);
+      return ReportData(
+        metadata: metadata,
+        columns: const [
+          ReportColumn(key: 'date', label: 'Date'),
+          ReportColumn(key: 'number', label: 'Journal #'),
+          ReportColumn(key: 'narration', label: 'Narration'),
+          ReportColumn(key: 'debit', label: 'Debit', isCurrency: true),
+          ReportColumn(key: 'credit', label: 'Credit', isCurrency: true),
+        ],
+        rows: [
+          for (final j in journals)
+            ReportRow({
+              'date': DateFormatter.formatShortDate(j.date),
+              'number': j.journalNumber,
+              'narration': j.narration ?? '',
+              'debit': fmt(j.totalDebit),
+              'credit': fmt(j.totalCredit),
+            }),
+        ],
+        summary: {'Journals': '${journals.length}', 'Total': fmt(total)},
+        dateRangeLabel: dateLabel,
+        generatedAt: DateTime.now(),
+      );
+    }
+
+    if (reportId == 'rpt_receipt_register' || reportId == 'rpt_payment_register') {
+      final targetType = reportId == 'rpt_receipt_register'
+          ? VoucherType.receipt
+          : VoucherType.payment;
+      final vouchers = (await voucherRepo.getVouchers(
+        type: targetType,
+        status: VoucherStatus.posted,
+      ))
+          .where((v) =>
+              (start == null || !v.date.isBefore(start)) &&
+              (endInclusive == null || !v.date.isAfter(endInclusive)))
+          .toList();
+      final accountsById = {
+        for (final a in await ledger.getAccounts()) a.id: a.name,
+      };
+      String fmt(int cents) =>
+          CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
+      final total = vouchers.fold<int>(0, (s, v) => s + v.totalAmountInCents);
+      return ReportData(
+        metadata: metadata,
+        columns: const [
+          ReportColumn(key: 'date', label: 'Date'),
+          ReportColumn(key: 'voucher', label: 'Voucher #'),
+          ReportColumn(key: 'party', label: 'Party'),
+          ReportColumn(key: 'account', label: 'Cash/Bank'),
+          ReportColumn(key: 'method', label: 'Method'),
+          ReportColumn(key: 'ref', label: 'Reference'),
+          ReportColumn(key: 'amount', label: 'Amount', isCurrency: true),
+        ],
+        rows: [
+          for (final v in vouchers)
+            ReportRow({
+              'date': DateFormatter.formatShortDate(v.date),
+              'voucher': v.voucherNumber,
+              'party': v.partyName ?? 'Direct Account',
+              'account': accountsById[v.walletAccountId] ?? 'Cash/Bank',
+              'method': v.paymentMode.displayName,
+              'ref': v.referenceNumber ?? '',
+              'amount': fmt(v.totalAmountInCents),
+            }),
+        ],
+        summary: {'Count': '${vouchers.length}', 'Total': fmt(total)},
+        dateRangeLabel: dateLabel,
+        generatedAt: DateTime.now(),
+      );
+    }
+
+    if (reportId == 'rpt_income_expense' ||
+        reportId == 'rpt_account_group_summary') {
+      final accounts = await ledger.getAccounts();
+      final postedJournals = (await ledger.getJournals())
+          .where((j) => j.status == 'posted')
+          .toList();
+      final lineDeltas = <String, int>{};
+      for (final j in postedJournals) {
+        if (reportId == 'rpt_income_expense') {
+          if (start != null && j.date.isBefore(start)) continue;
+          if (endInclusive != null && j.date.isAfter(endInclusive)) continue;
+        } else {
+          if (endInclusive != null && j.date.isAfter(endInclusive)) continue;
+        }
+        for (final l in j.lines) {
+          lineDeltas[l.accountId] =
+              (lineDeltas[l.accountId] ?? 0) + (l.debitInCents - l.creditInCents);
+        }
+      }
+      String fmt(int cents) =>
+          CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
+      if (reportId == 'rpt_income_expense') {
+        var totalIncome = 0;
+        var totalExpense = 0;
+        final rows = <ReportRow>[];
+        for (final a in accounts.where(
+            (a) => a.type == AccountType.income || a.type == AccountType.expense)) {
+          final raw = lineDeltas[a.id] ?? 0;
+          final bal = a.type == AccountType.income ? -raw : raw;
+          if (bal == 0) continue;
+          if (a.type == AccountType.income) {
+            totalIncome += bal;
+          } else {
+            totalExpense += bal;
+          }
+          rows.add(
+            ReportRow({
+              'code': a.code,
+              'account': a.name,
+              'type': a.type.displayName,
+              'amount': fmt(bal),
+            }),
+          );
+        }
+        return ReportData(
+          metadata: metadata,
+          columns: const [
+            ReportColumn(key: 'code', label: 'Code'),
+            ReportColumn(key: 'account', label: 'Account'),
+            ReportColumn(key: 'type', label: 'Category'),
+            ReportColumn(key: 'amount', label: 'Amount', isCurrency: true),
+          ],
+          rows: rows,
+          summary: {
+            'Income': fmt(totalIncome),
+            'Expenses': fmt(totalExpense),
+            'Net': fmt(totalIncome - totalExpense),
+          },
+          dateRangeLabel: dateLabel,
+          generatedAt: DateTime.now(),
+        );
+      } else {
+        final groupTotals = {for (final t in AccountType.values) t: 0};
+        for (final a in accounts) {
+          final raw = lineDeltas[a.id] ?? 0;
+          final normalBal =
+              (a.type == AccountType.asset || a.type == AccountType.expense)
+                  ? raw
+                  : -raw;
+          groupTotals[a.type] = (groupTotals[a.type] ?? 0) + normalBal;
+        }
+        return ReportData(
+          metadata: metadata,
+          columns: const [
+            ReportColumn(key: 'group', label: 'Account Group'),
+            ReportColumn(key: 'balance', label: 'Balance', isCurrency: true),
+          ],
+          rows: [
+            for (final t in AccountType.values)
+              ReportRow({
+                'group': t.displayName,
+                'balance': fmt(groupTotals[t] ?? 0),
+              }),
+          ],
+          dateRangeLabel: dateLabel,
+          generatedAt: DateTime.now(),
+        );
+      }
+    }
+
+    if (reportId == 'rpt_receivables_aging' ||
+        reportId == 'rpt_payables_aging' ||
+        reportId == 'rpt_outstanding_bills') {
+      final summaries = await voucherRepo.getVoucherSettlementSummaries();
+      final allPosted = [
+        ...await voucherRepo.getVouchers(
+          type: VoucherType.sales,
+          status: VoucherStatus.posted,
+        ),
+        ...await voucherRepo.getVouchers(
+          type: VoucherType.purchase,
+          status: VoucherStatus.posted,
+        ),
+      ];
+      final now = DateTime.now();
+      String fmt(int cents) =>
+          CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
+      final filteredDocs = allPosted.where((v) {
+        if (reportId == 'rpt_receivables_aging' && v.type != VoucherType.sales) {
+          return false;
+        }
+        if (reportId == 'rpt_payables_aging' && v.type != VoucherType.purchase) {
+          return false;
+        }
+        final outstanding =
+            summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
+        return outstanding > 0;
+      }).toList();
+
+      var totalOpen = 0;
+      final rows = <ReportRow>[];
+      for (final v in filteredDocs) {
+        final s = summaries[v.id];
+        final paid = s?.allocatedInCents ?? 0;
+        final open = s?.outstandingInCents ?? v.totalAmountInCents;
+        totalOpen += open;
+        final daysPast = now.difference(v.dueDate ?? v.date).inDays;
+        final bucket = daysPast <= 0
+            ? 'Current'
+            : (daysPast <= 30
+                ? '1-30d'
+                : (daysPast <= 60
+                    ? '31-60d'
+                    : (daysPast <= 90 ? '61-90d' : '90+d')));
+        rows.add(
+          ReportRow({
+            'voucher': v.voucherNumber,
+            'type': v.type == VoucherType.sales ? 'Invoice' : 'Bill',
+            'party': v.partyName ?? 'Party',
+            'due': DateFormatter.formatShortDate(v.dueDate ?? v.date),
+            'bucket': bucket,
+            'paid': fmt(paid),
+            'open': fmt(open),
+          }),
+        );
+      }
+      return ReportData(
+        metadata: metadata,
+        columns: const [
+          ReportColumn(key: 'voucher', label: 'Doc #'),
+          ReportColumn(key: 'type', label: 'Type'),
+          ReportColumn(key: 'party', label: 'Party'),
+          ReportColumn(key: 'due', label: 'Due Date'),
+          ReportColumn(key: 'bucket', label: 'Ageing'),
+          ReportColumn(key: 'paid', label: 'Paid', isCurrency: true),
+          ReportColumn(key: 'open', label: 'Outstanding', isCurrency: true),
+        ],
+        rows: rows,
+        summary: {
+          'Open Documents': '${filteredDocs.length}',
+          'Total Outstanding': fmt(totalOpen),
+        },
+        generatedAt: DateTime.now(),
+      );
+    }
+
+    if (reportId == 'rpt_transaction_audit') {
+      final logs = await (db.select(db.auditLogs)
+            ..where((t) => t.companyId.equals(company.id))
+            ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+            ..limit(200))
+          .get();
+      final filteredLogs = logs.where((l) =>
+          (start == null || !l.timestamp.isBefore(start)) &&
+          (endInclusive == null || !l.timestamp.isAfter(endInclusive)));
+      return ReportData(
+        metadata: metadata,
+        columns: const [
+          ReportColumn(key: 'time', label: 'Timestamp'),
+          ReportColumn(key: 'entity', label: 'Entity'),
+          ReportColumn(key: 'action', label: 'Action'),
+          ReportColumn(key: 'entityId', label: 'Record ID'),
+          ReportColumn(key: 'user', label: 'User'),
+        ],
+        rows: [
+          for (final l in filteredLogs)
+            ReportRow({
+              'time': DateFormatter.formatShortDate(l.timestamp),
+              'entity': l.entityType,
+              'action': l.action,
+              'entityId': l.entityId,
+              'user': l.userId,
+            }),
+        ],
+        dateRangeLabel: dateLabel,
+        generatedAt: DateTime.now(),
+      );
+    }
     final parties = await (db.select(db.parties)
           ..where((t) => t.companyId.equals(company.id))
           ..orderBy([(t) => OrderingTerm.asc(t.name), (t) => OrderingTerm.asc(t.id)]))
@@ -71,8 +597,9 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
 
     if (reportId == 'rpt_party_balances') {
       final balances = await readLedgerPartyBalances(db, company.id);
+      final canonical = await hasLedgerWorkspace(db, company.id);
       final outstanding = {
-        for (final party in parties) party.id: balances[party.id] ?? party.netBalanceInCents,
+        for (final party in parties) party.id: balances[party.id] ?? (canonical ? 0 : party.netBalanceInCents),
       };
       return ReportData(
         metadata: metadata,

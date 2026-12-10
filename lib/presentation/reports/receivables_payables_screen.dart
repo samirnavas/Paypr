@@ -11,15 +11,18 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
+import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_segmented_control.dart';
 import '../../core/widgets/liquid_glass_card.dart';
+import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/gst_models.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/voucher_model.dart';
+import '../ledger/voucher_composer_screen.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/sync_providers.dart';
@@ -113,6 +116,9 @@ class _ReceivablesPayablesScreenState
     final vouchersAsync = _isPayables
         ? ref.watch(payablesVouchersProvider)
         : ref.watch(receivablesVouchersProvider);
+    final summaries =
+        ref.watch(voucherSettlementSummariesProvider).asData?.value ??
+            const <String, VoucherSettlementSummary>{};
     final partiesList = ref.watch(partyListProvider).asData?.value ?? [];
 
     return AdaptiveScaffold(
@@ -133,8 +139,13 @@ class _ReceivablesPayablesScreenState
 
           return vouchersAsync.when(
             data: (vouchers) {
-              // Filter by bucket and search
-              final filtered = vouchers.where((v) {
+              // Filter by bucket, open status, and search
+              final openVouchers = vouchers.where((v) {
+                final outstanding =
+                    summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
+                return outstanding > 0;
+              }).toList();
+              final filtered = openVouchers.where((v) {
                 if (!_matchesBucket(v, _selectedBucket)) return false;
                 if (_searchQuery.isNotEmpty) {
                   final party = (v.partyName ?? '').toLowerCase();
@@ -147,13 +158,15 @@ class _ReceivablesPayablesScreenState
                 return true;
               }).toList();
 
-              // Compute metrics
+              // Compute metrics using remaining outstanding amounts
               int totalOutstandingCents = 0;
               int overdueCents = 0;
-              for (final v in vouchers) {
-                totalOutstandingCents += v.totalAmountInCents;
+              for (final v in openVouchers) {
+                final outstanding =
+                    summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
+                totalOutstandingCents += outstanding;
                 if (_calculateDaysPastDue(v) > 0) {
-                  overdueCents += v.totalAmountInCents;
+                  overdueCents += outstanding;
                 }
               }
 
@@ -230,6 +243,7 @@ class _ReceivablesPayablesScreenState
                                 return _buildInvoiceItemCard(
                                   context,
                                   voucher: voucher,
+                                  summary: summaries[voucher.id],
                                   party: party,
                                   company: company,
                                   isIos: isIos,
@@ -477,6 +491,7 @@ class _ReceivablesPayablesScreenState
   Widget _buildInvoiceItemCard(
     BuildContext context, {
     required VoucherModel voucher,
+    VoucherSettlementSummary? summary,
     required Party? party,
     required Company company,
     required bool isIos,
@@ -484,6 +499,9 @@ class _ReceivablesPayablesScreenState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final daysPastDue = _calculateDaysPastDue(voucher);
     final isOverdue = daysPastDue > 0;
+    final outstandingCents =
+        summary?.outstandingInCents ?? voucher.totalAmountInCents;
+    final paidCents = summary?.allocatedInCents ?? 0;
 
     final cardContent = Padding(
       padding: const EdgeInsets.all(16),
@@ -548,7 +566,7 @@ class _ReceivablesPayablesScreenState
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    CurrencyFormatter.format(voucher.totalAmountInCents),
+                    CurrencyFormatter.format(outstandingCents),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -557,6 +575,11 @@ class _ReceivablesPayablesScreenState
                           : Theme.of(context).colorScheme.transfer,
                     ),
                   ),
+                  if (paidCents > 0)
+                    Text(
+                      'Paid ${CurrencyFormatter.format(paidCents)} of ${CurrencyFormatter.format(voucher.totalAmountInCents)}',
+                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
                   const SizedBox(height: 2),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -592,14 +615,38 @@ class _ReceivablesPayablesScreenState
           const Divider(height: 1),
           const SizedBox(height: 10),
 
-          // One-Click Action Buttons: Remind / Remittance Advice / View PDF
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // One-Click Action Buttons: Settle / Remind / Remittance Advice / View PDF
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
             children: [
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  createAdaptivePageRoute(
+                    builder: (_) => VoucherComposerScreen(
+                      initialType: _isPayables
+                          ? VoucherType.payment
+                          : VoucherType.receipt,
+                      initialPartyId: voucher.partyId,
+                      initialAllocateVoucherId: voucher.id,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.payments_outlined, size: 16),
+                label: const Text(
+                  'Settle',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
               // 1. One-click Payment Reminder (WhatsApp/SMS/Share)
               TextButton.icon(
-                onPressed: () =>
-                    _sendPaymentReminder(context, voucher, party, company),
+                onPressed: () => _sendPaymentReminder(
+                  context,
+                  voucher,
+                  party,
+                  company,
+                  outstandingCents: outstandingCents,
+                ),
                 icon: Icon(
                   isIos
                       ? CupertinoIcons.bell_fill
@@ -615,7 +662,6 @@ class _ReceivablesPayablesScreenState
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
 
               // 2. One-click Remittance Advice / Receipt Export
               TextButton.icon(
@@ -717,12 +763,13 @@ class _ReceivablesPayablesScreenState
     BuildContext context,
     VoucherModel voucher,
     Party? party,
-    Company company,
-  ) async {
+    Company company, {
+    int? outstandingCents,
+  }) async {
     HapticFeedback.mediumImpact();
     final partyName = voucher.partyName ?? party?.name ?? 'Valued Customer';
     final amountFormatted = CurrencyFormatter.format(
-      voucher.totalAmountInCents,
+      outstandingCents ?? voucher.totalAmountInCents,
     );
     final dueDateFormatted = voucher.dueDate != null
         ? DateFormatter.formatShortDate(voucher.dueDate!)

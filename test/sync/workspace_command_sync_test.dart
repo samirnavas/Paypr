@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:paypr/core/network/drift_workspace_replica.dart';
+import 'package:paypr/core/network/drift_ledger_projection.dart';
 import 'package:paypr/core/network/sync_engine.dart'
     show SyncEngine, SyncEngineStatus;
 import 'package:paypr/core/network/workspace_sync_engine.dart';
@@ -1461,6 +1462,11 @@ class _Gateway implements WorkspaceCommandGateway {
               () => {},
             )[(change['key'] as SyncJson).values.join('/')] =
             change['row'] as SyncJson;
+      }
+    }
+    if (tables.containsKey('ledger_profiles')) {
+      for (final table in ledgerFinancialTables) {
+        tables.putIfAbsent(table, () => {});
       }
     }
     return {

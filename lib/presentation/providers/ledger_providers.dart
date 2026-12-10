@@ -244,7 +244,7 @@ class LedgerActionController {
     required PartyType type,
     int initialBalanceInCents = 0,
   }) async {
-    final partyId = 'party_${DateTime.now().millisecondsSinceEpoch}';
+    final partyId = const Uuid().v4();
     final party = Party(
       id: partyId,
       name: name.trim(),

@@ -85,4 +85,13 @@ class ReportData {
     required this.generatedAt,
     this.dateRangeLabel,
   });
+
+  ReportData copyWithDateRange(String label) => ReportData(
+    metadata: metadata,
+    columns: columns,
+    rows: rows,
+    summary: summary,
+    generatedAt: generatedAt,
+    dateRangeLabel: label,
+  );
 }
