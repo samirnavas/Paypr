@@ -7,6 +7,7 @@ import '../../data/models/company_mode.dart';
 import 'company_providers.dart';
 import 'database_providers.dart';
 import 'expense_providers.dart';
+import 'rbac_providers.dart';
 
 // Month selection is normalized to day 1. Weekly budgets in the current
 // month must use today's week rather than the week containing that day.
@@ -20,12 +21,14 @@ final budgetRepositoryProvider = Provider<DriftBudgetRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final syncEngine = ref.watch(syncEngineProvider);
   final company = ref.watch(activeCompanyProvider);
+  final activeRole = ref.watch(activeUserRoleProvider);
 
   final repo = DriftBudgetRepository(
     db: db,
     syncEngine: syncEngine,
     currentCompanyId: company.id,
     company: company,
+    currentRole: activeRole,
   );
 
   ref.onDispose(repo.dispose);

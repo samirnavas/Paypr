@@ -68,6 +68,13 @@ class Companies extends Table {
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
   TextColumn get ownerId => text().named('owner_id').nullable()();
+  IntColumn get financialYearStartMonth => integer().named('financial_year_start_month').withDefault(const Constant(4))();
+  TextColumn get dateFormat => text().named('date_format').withDefault(const Constant('dd/MM/yyyy'))();
+  TextColumn get numberFormat => text().named('number_format').withDefault(const Constant('auto'))();
+  TextColumn get voucherNumberingJson => text().named('voucher_numbering_json').nullable()();
+  DateTimeColumn get booksLockedBefore => dateTime().named('books_locked_before').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -116,6 +123,8 @@ class Parties extends Table {
   TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -244,6 +253,8 @@ class InventoryItems extends Table {
   TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -293,6 +304,8 @@ class Accounts extends Table {
   TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -333,6 +346,8 @@ class Vouchers extends Table {
   TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -375,6 +390,8 @@ class Journals extends Table {
   TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -561,6 +578,8 @@ class ExpenseTransactions extends Table {
   TextColumn get syncStatus => textEnum<SyncRecordStatus>().withDefault(const Constant('pending'))();
   IntColumn get revision => integer().withDefault(const Constant(0))();
   DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -630,6 +649,88 @@ class ExpenseAttachments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@DataClassName('AccountingPeriodTableData')
+@TableIndex(name: 'accounting_periods_company_dates_idx', columns: {#companyId, #startDate, #endDate})
+class AccountingPeriods extends Table {
+  TextColumn get id => text()();
+  TextColumn get companyId => text().references(Companies, #id)();
+  TextColumn get name => text()();
+  DateTimeColumn get startDate => dateTime().named('start_date')();
+  DateTimeColumn get endDate => dateTime().named('end_date')();
+  TextColumn get status => text().withDefault(const Constant('open'))(); // open, closed, locked
+  TextColumn get closedBy => text().named('closed_by').nullable()();
+  DateTimeColumn get closedAt => dateTime().named('closed_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
+  DateTimeColumn get createdAt => dateTime().named('created_at').withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at').withDefault(currentDateAndTime)();
+  BoolColumn get isDeleted => boolean().named('is_deleted').withDefault(const Constant(false))();
+  TextColumn get syncStatus => textEnum<SyncRecordStatus>().named('sync_status').withDefault(const Constant('pending'))();
+  IntColumn get revision => integer().withDefault(const Constant(0))();
+  DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('BankStatementTableData')
+@TableIndex(name: 'bank_statements_company_account_idx', columns: {#companyId, #bankAccountId})
+class BankStatements extends Table {
+  TextColumn get id => text()();
+  TextColumn get companyId => text().references(Companies, #id)();
+  TextColumn get bankAccountId => text().named('bank_account_id').references(Accounts, #id)();
+  TextColumn get statementName => text().named('statement_name')();
+  DateTimeColumn get startDate => dateTime().named('start_date')();
+  DateTimeColumn get endDate => dateTime().named('end_date')();
+  IntColumn get openingBalanceInCents => integer().named('opening_balance_in_cents').withDefault(const Constant(0))();
+  IntColumn get closingBalanceInCents => integer().named('closing_balance_in_cents').withDefault(const Constant(0))();
+  TextColumn get status => text().withDefault(const Constant('draft'))(); // draft, inProgress, reconciled
+  TextColumn get reconciledBy => text().named('reconciled_by').nullable()();
+  DateTimeColumn get reconciledAt => dateTime().named('reconciled_at').nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
+  DateTimeColumn get createdAt => dateTime().named('created_at').withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at').withDefault(currentDateAndTime)();
+  BoolColumn get isDeleted => boolean().named('is_deleted').withDefault(const Constant(false))();
+  TextColumn get syncStatus => textEnum<SyncRecordStatus>().named('sync_status').withDefault(const Constant('pending'))();
+  IntColumn get revision => integer().withDefault(const Constant(0))();
+  DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('BankStatementLineTableData')
+@TableIndex(name: 'bank_statement_lines_stmt_idx', columns: {#statementId, #transactionDate})
+class BankStatementLines extends Table {
+  TextColumn get id => text()();
+  TextColumn get companyId => text().references(Companies, #id)();
+  TextColumn get statementId => text().named('statement_id').references(BankStatements, #id)();
+  DateTimeColumn get transactionDate => dateTime().named('transaction_date')();
+  TextColumn get description => text()();
+  TextColumn get referenceNumber => text().named('reference_number').nullable()();
+  IntColumn get debitInCents => integer().named('debit_in_cents').withDefault(const Constant(0))();
+  IntColumn get creditInCents => integer().named('credit_in_cents').withDefault(const Constant(0))();
+  IntColumn get balanceInCents => integer().named('balance_in_cents').nullable()();
+  TextColumn get matchStatus => text().named('match_status').withDefault(const Constant('unmatched'))();
+  TextColumn get matchedJournalId => text().named('matched_journal_id').nullable()();
+  TextColumn get matchedJournalLineId => text().named('matched_journal_line_id').nullable()();
+  TextColumn get matchedVoucherId => text().named('matched_voucher_id').nullable()();
+  TextColumn get adjustmentJournalId => text().named('adjustment_journal_id').nullable()();
+  TextColumn get notes => text().nullable()();
+  TextColumn get createdBy => text().named('created_by').nullable()();
+  TextColumn get modifiedBy => text().named('modified_by').nullable()();
+  DateTimeColumn get createdAt => dateTime().named('created_at').withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at').withDefault(currentDateAndTime)();
+  BoolColumn get isDeleted => boolean().named('is_deleted').withDefault(const Constant(false))();
+  TextColumn get syncStatus => textEnum<SyncRecordStatus>().named('sync_status').withDefault(const Constant('pending'))();
+  IntColumn get revision => integer().withDefault(const Constant(0))();
+  DateTimeColumn get remoteUpdatedAt => dateTime().named('remote_updated_at').nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(tables: [
   Profiles,
   Companies,
@@ -657,6 +758,9 @@ class ExpenseAttachments extends Table {
   ExpenseBudgets,
   ExpenseRecurringRules,
   ExpenseAttachments,
+  AccountingPeriods,
+  BankStatements,
+  BankStatementLines,
 ])
 class AppDatabase extends _$AppDatabase {
   final String userId;
@@ -672,6 +776,9 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
+          await customStatement(
+            'CREATE UNIQUE INDEX IF NOT EXISTS vouchers_company_type_number_idx ON vouchers (company_id, type, voucher_number) WHERE is_deleted = 0;',
+          );
         },
         onUpgrade: (m, from, to) async {
           if (from < 12) await _upgradeLegacySchema(m, from, to < 12 ? to : 12);
@@ -718,6 +825,39 @@ class AppDatabase extends _$AppDatabase {
           if (from < 16 && to >= 16) {
             await transaction(() async {
               await m.createTable(voucherAllocations);
+
+              await m.addColumn(companies, companies.financialYearStartMonth);
+              await m.addColumn(companies, companies.dateFormat);
+              await m.addColumn(companies, companies.numberFormat);
+              await m.addColumn(companies, companies.voucherNumberingJson);
+              await m.addColumn(companies, companies.booksLockedBefore);
+              await m.addColumn(companies, companies.createdBy);
+              await m.addColumn(companies, companies.modifiedBy);
+
+              await m.addColumn(parties, parties.createdBy);
+              await m.addColumn(parties, parties.modifiedBy);
+              await m.addColumn(inventoryItems, inventoryItems.createdBy);
+              await m.addColumn(inventoryItems, inventoryItems.modifiedBy);
+              await m.addColumn(accounts, accounts.createdBy);
+              await m.addColumn(accounts, accounts.modifiedBy);
+              await m.addColumn(vouchers, vouchers.createdBy);
+              await m.addColumn(vouchers, vouchers.modifiedBy);
+              await m.addColumn(journals, journals.createdBy);
+              await m.addColumn(journals, journals.modifiedBy);
+              await m.addColumn(expenseTransactions, expenseTransactions.createdBy);
+              await m.addColumn(expenseTransactions, expenseTransactions.modifiedBy);
+
+              await m.createTable(accountingPeriods);
+              await m.createTable(bankStatements);
+              await m.createTable(bankStatementLines);
+
+              await m.createIndex(accountingPeriodsCompanyDatesIdx);
+              await m.createIndex(bankStatementsCompanyAccountIdx);
+              await m.createIndex(bankStatementLinesStmtIdx);
+
+              await customStatement(
+                'CREATE UNIQUE INDEX IF NOT EXISTS vouchers_company_type_number_idx ON vouchers (company_id, type, voucher_number) WHERE is_deleted = 0;',
+              );
             });
           }
         },

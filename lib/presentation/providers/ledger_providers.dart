@@ -9,6 +9,7 @@ import '../../data/models/transaction_model.dart';
 import '../../domain/repositories/i_ledger_repository.dart';
 import 'company_providers.dart';
 import 'database_providers.dart';
+import 'rbac_providers.dart';
 
 export 'database_providers.dart';
 export '../../data/models/account_model.dart';
@@ -20,12 +21,14 @@ final ledgerRepositoryProvider = Provider<ILedgerRepository>((ref) {
   final syncEngine = ref.watch(syncEngineProvider);
   final userId = ref.watch(activeUserIdProvider);
   final activeCompanyId = ref.watch(activeCompanyIdProvider);
+  final activeRole = ref.watch(activeUserRoleProvider);
 
   final repo = DriftLedgerRepository(
     db: db,
     syncEngine: syncEngine,
     currentCompanyId: activeCompanyId.isEmpty ? 'cmp_default' : activeCompanyId,
     currentUserId: userId,
+    currentRole: activeRole,
   );
   ref.onDispose(() {
     repo.dispose();

@@ -11,6 +11,7 @@ import '../local/ledger_command_writer.dart';
 import '../../core/network/ledger_sync_serializer.dart';
 import '../../core/network/drift_ledger_projection.dart' show hasLedgerJournalReversal;
 import '../models/account_model.dart';
+import '../models/accounting_period_model.dart';
 import '../models/audit_log_model.dart';
 import '../models/company_model.dart';
 import '../models/journal_model.dart';
@@ -23,6 +24,44 @@ class VoucherPostingEngine {
   final AuditService _auditService;
 
   VoucherPostingEngine(this._db, this._auditService);
+
+  Future<void> _assertPeriodOpen(String companyId, DateTime date) async {
+    final normalized = DateTime(date.year, date.month, date.day);
+    final company = await (_db.select(_db.companies)
+          ..where((t) => t.id.equals(companyId)))
+        .getSingleOrNull();
+    if (company?.booksLockedBefore != null) {
+      final lock = DateTime(
+        company!.booksLockedBefore!.year,
+        company.booksLockedBefore!.month,
+        company.booksLockedBefore!.day,
+      );
+      if (!normalized.isAfter(lock)) {
+        throw ClosedPeriodException(
+          'Books are locked on or before ${lock.toIso8601String().split('T').first}.',
+          transactionDate: date,
+        );
+      }
+    }
+
+    final periods = await (_db.select(_db.accountingPeriods)
+          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
+        .get();
+    for (final row in periods) {
+      final start = DateTime(row.startDate.year, row.startDate.month, row.startDate.day);
+      final end = DateTime(row.endDate.year, row.endDate.month, row.endDate.day);
+      if (!normalized.isBefore(start) && !normalized.isAfter(end)) {
+        final status = AccountingPeriodStatus.fromName(row.status);
+        if (status.blocksPosting) {
+          throw ClosedPeriodException(
+            'Accounting period "${row.name}" is ${status.name} and cannot be modified.',
+            transactionDate: date,
+            periodName: row.name,
+          );
+        }
+      }
+    }
+  }
 
   /// Seeds the initial Chart of Accounts for [company].
   /// Branches on [company.mode] to seed either standard double-entry ledger accounts
@@ -403,6 +442,7 @@ class VoucherPostingEngine {
     return await _db.transaction(() async {
       final now = DateTime.now();
       final commands = await LedgerCommandWriter.forCompany(_db, voucher.companyId);
+      await _assertPeriodOpen(voucher.companyId, voucher.date);
       final existing = await (_db.select(_db.vouchers)
             ..where((row) => row.id.equals(voucher.id)))
           .getSingleOrNull();
@@ -425,10 +465,7 @@ class VoucherPostingEngine {
           );
           Map<String, dynamic> comparable(VoucherModel model) => model.toMap()
             ..removeWhere((key, _) => const {
-              'createdAt', 'updatedAt', 'cgstInCents', 'sgstInCents',
-              'igstInCents', 'placeOfSupplyStateCode', 'irn', 'signedQrCode',
-              'eWayBillNumber', 'shipToAddress', 'shipToGstin',
-              'isBillToShipToDifferent',
+              'createdAt', 'updatedAt',
             }.contains(key))
             ..['date'] = model.date.millisecondsSinceEpoch ~/ 1000
             ..['dueDate'] = model.dueDate == null
@@ -441,6 +478,21 @@ class VoucherPostingEngine {
           }
           return previous;
         }
+      }
+
+      // Prevent duplicate voucher numbers for the same company and voucher type
+      final duplicateNumber = await (_db.select(_db.vouchers)
+            ..where((row) =>
+                row.companyId.equals(voucher.companyId) &
+                row.type.equals(voucher.type.name) &
+                row.voucherNumber.equals(voucher.voucherNumber) &
+                row.isDeleted.equals(false) &
+                row.id.equals(voucher.id).not()))
+          .getSingleOrNull();
+      if (duplicateNumber != null) {
+        throw VoucherValidationException(
+          'Duplicate voucher number "${voucher.voucherNumber}" for ${voucher.type.name}.',
+        );
       }
 
       // Ensure accounts exist for this company
@@ -475,6 +527,8 @@ class VoucherPostingEngine {
               categoryAccountId: Value(voucher.categoryAccountId),
               walletAccountId: Value(voucher.walletAccountId),
               toWalletAccountId: Value(voucher.toWalletAccountId),
+              createdBy: Value(existing?.createdBy ?? userId),
+              modifiedBy: Value(userId),
               createdAt: Value(voucher.createdAt),
               updatedAt: Value(now),
               syncStatus: const Value(SyncRecordStatus.pending),
@@ -1138,6 +1192,7 @@ class VoucherPostingEngine {
   }) async {
     return await _db.transaction(() async {
       final commands = await LedgerCommandWriter.forCompany(_db, journal.companyId);
+      await _assertPeriodOpen(journal.companyId, journal.date);
       await ensureCompanyAccounts(journal.companyId, fillLedgerDefaults: commands != null);
 
       final totalDebit = journal.totalDebit;
@@ -1261,8 +1316,11 @@ class VoucherPostingEngine {
               narration: Value(journal.narration),
               totalAmountInCents: Value(totalDebit),
               status: Value(journal.status),
+              createdBy: Value(existing?.createdBy ?? userId),
+              modifiedBy: Value(userId),
               createdAt: Value(journal.createdAt),
               updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
             ),
           );
 
@@ -1403,6 +1461,7 @@ class VoucherPostingEngine {
       ),
       userId: userId, opening: true,
     );
+
   }
 
   /// Voids a voucher and all its associated double-entry ledger entries.
@@ -1417,6 +1476,7 @@ class VoucherPostingEngine {
                 row.companyId.equals(companyId)))
           .getSingleOrNull();
       if (existing == null || existing.isDeleted || existing.status == 'voided') return;
+      await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
       final commands = await LedgerCommandWriter.forCompany(_db, companyId);
       final hostedJournal = commands == null ? null :
@@ -1444,6 +1504,7 @@ class VoucherPostingEngine {
         VouchersCompanion(
           status: const Value('voided'),
           revision: commands == null ? const Value.absent() : Value(existing.revision + 1),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1453,6 +1514,7 @@ class VoucherPostingEngine {
       await (_db.update(_db.journals)..where((t) => t.id.equals(journalId) & t.companyId.equals(companyId))).write(
         JournalsCompanion(
           status: const Value('voided'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1493,29 +1555,39 @@ class VoucherPostingEngine {
         );
       }
 
-      // 4. Void Stock Ledger Entry
-      if (commands != null) {
-        final movements = await (_db.select(_db.stockLedger)..where((row) =>
-          row.voucherId.equals(voucherId) & row.companyId.equals(companyId) &
-          row.isDeleted.equals(false))).get();
-        for (final movement in movements) {
-          final item = await (_db.select(_db.inventoryItems)..where((row) =>
-            row.id.equals(movement.itemId) & row.companyId.equals(companyId)))
-              .getSingle();
-          final delta = movement.transactionType == StockTransactionType.inward.name
-              ? movement.quantity : -movement.quantity;
-          await (_db.update(_db.inventoryItems)..where((row) =>
-            row.id.equals(item.id) & row.companyId.equals(companyId))).write(
-              InventoryItemsCompanion(
-                currentStockQuantity: Value(item.currentStockQuantity - delta),
-                updatedAt: Value(now),
-              ),
-            );
+      // 4. Void Stock Ledger Entry & reverse inventory quantities
+      final stockRows = await (_db.select(_db.stockLedger)
+            ..where((t) =>
+                t.voucherId.equals(voucherId) &
+                t.companyId.equals(companyId) &
+                t.isDeleted.equals(false)))
+          .get();
+      for (final s in stockRows) {
+        final itemRow = await (_db.select(_db.inventoryItems)
+              ..where((t) => t.id.equals(s.itemId) & t.companyId.equals(companyId)))
+            .getSingleOrNull();
+        if (itemRow != null) {
+          final delta = s.transactionType == StockTransactionType.inward.name
+              ? -s.quantity
+              : s.quantity;
+          final nextStock = itemRow.currentStockQuantity + delta;
+          await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemRow.id)))
+              .write(
+            InventoryItemsCompanion(
+              currentStockQuantity: Value(nextStock),
+              modifiedBy: Value(userId),
+              updatedAt: Value(now),
+              syncStatus: commands == null
+                  ? const Value(SyncRecordStatus.pending)
+                  : const Value.absent(),
+            ),
+          );
         }
       }
       await (_db.update(_db.stockLedger)..where((t) => t.voucherId.equals(voucherId) & t.companyId.equals(companyId))).write(
         StockLedgerCompanion(
           isDeleted: const Value(true),
+          syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
       );
@@ -1617,12 +1689,20 @@ class VoucherPostingEngine {
       if (await LedgerCommandWriter.forCompany(_db, companyId) != null) {
         throw const VoucherValidationException('A reversed Ledger voucher cannot be restored.');
       }
+      final existing = await (_db.select(_db.vouchers)
+            ..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId)))
+          .getSingleOrNull();
+      if (existing == null || existing.isDeleted || existing.status != 'voided') {
+        throw const VoucherValidationException('Only voided vouchers can be restored.');
+      }
+      await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
 
       // 1. Mark voucher posted, updated, and pending sync
       await (_db.update(_db.vouchers)..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId))).write(
         VouchersCompanion(
           status: const Value('posted'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1633,6 +1713,7 @@ class VoucherPostingEngine {
       await (_db.update(_db.journals)..where((t) => t.id.equals(journalId) & t.companyId.equals(companyId))).write(
         JournalsCompanion(
           status: const Value('posted'),
+          modifiedBy: Value(userId),
           syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
@@ -1656,10 +1737,34 @@ class VoucherPostingEngine {
         ),
       );
 
-      // 4. Restore Stock Ledger Entry
+      // 4. Restore Stock Ledger Entry & inventory quantities
+      final voidedStockRows = await (_db.select(_db.stockLedger)
+            ..where((t) =>
+                t.voucherId.equals(voucherId) &
+                t.companyId.equals(companyId) &
+                t.isDeleted.equals(true)))
+          .get();
+      for (final s in voidedStockRows) {
+        final itemRow = await (_db.select(_db.inventoryItems)
+              ..where((t) => t.id.equals(s.itemId) & t.companyId.equals(companyId)))
+            .getSingleOrNull();
+        if (itemRow != null) {
+          final delta = s.transactionType == 'inward' ? s.quantity : -s.quantity;
+          await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemRow.id)))
+              .write(
+            InventoryItemsCompanion(
+              currentStockQuantity: Value(itemRow.currentStockQuantity + delta),
+              modifiedBy: Value(userId),
+              updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
+        }
+      }
       await (_db.update(_db.stockLedger)..where((t) => t.voucherId.equals(voucherId) & t.companyId.equals(companyId))).write(
         StockLedgerCompanion(
           isDeleted: const Value(false),
+          syncStatus: const Value(SyncRecordStatus.pending),
           updatedAt: Value(now),
         ),
       );
@@ -1693,15 +1798,18 @@ class VoucherPostingEngine {
         );
       }
 
-      // Recalculate account balances
-      if (voucherRow?.walletAccountId != null) {
-        await recalculateAccountBalance(voucherRow!.walletAccountId!, companyId);
-      }
-      if (voucherRow?.categoryAccountId != null) {
-        await recalculateAccountBalance(voucherRow!.categoryAccountId!, companyId);
-      }
-      if (voucherRow?.toWalletAccountId != null) {
-        await recalculateAccountBalance(voucherRow!.toWalletAccountId!, companyId);
+      // Recalculate all affected account balances from journal lines
+      final restoredLines = await (_db.select(_db.journalLines)
+            ..where((t) => t.journalId.equals(journalId) & t.companyId.equals(companyId)))
+          .get();
+      final affectedAccounts = <String>{
+        ...restoredLines.map((l) => l.accountId),
+        if (voucherRow?.walletAccountId != null) voucherRow!.walletAccountId!,
+        if (voucherRow?.categoryAccountId != null) voucherRow!.categoryAccountId!,
+        if (voucherRow?.toWalletAccountId != null) voucherRow!.toWalletAccountId!,
+      };
+      for (final accId in affectedAccounts) {
+        await recalculateAccountBalance(accId, companyId);
       }
 
       await _auditService.recordLog(

@@ -12,6 +12,7 @@ import '../../core/utils/date_formatter.dart';
 import '../models/company_model.dart';
 import '../models/voucher_model.dart';
 import 'report_models.dart';
+import 'xlsx_codec.dart';
 
 class ReportExportService {
   static Future<pw.ThemeData> _pdfTheme() async {
@@ -528,6 +529,95 @@ class ReportExportService {
       [XFile(file.path)],
       subject: subject,
       text: text,
+    );
+  }
+
+  /// Builds a genuine OOXML (.xlsx) workbook for any [ReportData].
+  static Uint8List buildReportXlsxBytes({required ReportData report}) {
+    final headers = report.columns.map((c) => c.label).toList();
+    final rows = <List<dynamic>>[];
+    for (final row in report.rows) {
+      rows.add(
+        report.columns.map((col) => row.cells[col.key] ?? '').toList(),
+      );
+    }
+    if (report.summary.isNotEmpty) {
+      rows.add([]);
+      rows.add(['SUMMARY']);
+      for (final entry in report.summary.entries) {
+        rows.add([entry.key, entry.value]);
+      }
+    }
+    return XlsxCodec.encode(
+      sheetName: report.metadata.title,
+      headers: headers,
+      rows: rows,
+    );
+  }
+
+  /// Exports a [ReportData] to a genuine `.xlsx` Excel file.
+  static Future<File> exportToXlsx({
+    required ReportData report,
+    Directory? outputDirectory,
+  }) async {
+    final bytes = buildReportXlsxBytes(report: report);
+    Directory tempDir;
+    if (outputDirectory != null) {
+      tempDir = outputDirectory;
+    } else {
+      try {
+        tempDir = await getTemporaryDirectory();
+      } catch (_) {
+        tempDir = Directory.systemTemp;
+      }
+    }
+    final sanitizedName =
+        report.metadata.title.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    final file = File(
+      '${tempDir.path}/${sanitizedName}_${DateTime.now().millisecondsSinceEpoch}.xlsx',
+    );
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  /// Builds a genuine OOXML (.xlsx) workbook for transactions.
+  static Uint8List buildTransactionsXlsxBytes({
+    required List<VoucherModel> transactions,
+    Map<String, String> categoryNames = const {},
+    Map<String, String> walletNames = const {},
+    String dateFormat = 'dd/MM/yyyy',
+  }) {
+    const headers = [
+      'Date',
+      'Voucher No',
+      'Type',
+      'Category',
+      'Wallet / Account',
+      'To Wallet',
+      'Amount',
+      'Narration',
+      'Reference',
+      'Status',
+    ];
+    final rows = transactions.map((txn) {
+      return <dynamic>[
+        DateFormatter.formatShortDate(txn.date, pattern: dateFormat),
+        txn.voucherNumber,
+        txn.type.displayName,
+        (txn.categoryAccountId != null ? categoryNames[txn.categoryAccountId] : null) ?? '',
+        (txn.walletAccountId != null ? walletNames[txn.walletAccountId] : null) ?? '',
+        (txn.toWalletAccountId != null ? walletNames[txn.toWalletAccountId] : null) ?? '',
+        double.parse((txn.totalAmountInCents / 100.0).toStringAsFixed(2)),
+        txn.narration ?? '',
+        txn.referenceNumber ?? '',
+        txn.status.name,
+      ];
+    }).toList();
+
+    return XlsxCodec.encode(
+      sheetName: 'Transactions',
+      headers: headers,
+      rows: rows,
     );
   }
 }

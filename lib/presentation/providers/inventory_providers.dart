@@ -3,18 +3,23 @@ import '../../data/local/audit_service.dart';
 import '../../data/local/drift_inventory_repository.dart';
 import '../../data/models/inventory_item_model.dart';
 import '../../data/models/stock_ledger_model.dart';
+import 'company_providers.dart';
 import 'ledger_providers.dart';
 import 'profile_provider.dart';
+import 'rbac_providers.dart';
 
 final inventoryRepositoryProvider = Provider<DriftInventoryRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final profile = ref.watch(userProfileProvider);
+  final companyId = ref.watch(activeCompanyIdProvider);
+  final userId = ref.watch(activeUserIdProvider);
+  final activeRole = ref.watch(activeUserRoleProvider);
   return DriftInventoryRepository(
     db: db,
     auditService: AuditService(db),
-    currentCompanyId: profile.activeCompanyId,
-    currentUserId: profile.id,
-    currentRole: profile.role,
+    currentCompanyId: companyId.isEmpty ? profile.activeCompanyId : companyId,
+    currentUserId: userId.isEmpty ? profile.id : userId,
+    currentRole: activeRole,
   );
 });
 

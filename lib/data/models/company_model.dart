@@ -1,8 +1,10 @@
 import 'dart:convert';
 import '../../core/network/sync_codec.dart';
 import 'company_mode.dart';
+import 'voucher_numbering_config.dart';
 
 export 'company_mode.dart';
+export 'voucher_numbering_config.dart';
 
 class Company {
   final String id;
@@ -30,6 +32,13 @@ class Company {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? ownerId;
+  final int financialYearStartMonth;
+  final String dateFormat;
+  final String numberFormat;
+  final String? voucherNumberingJson;
+  final DateTime? booksLockedBefore;
+  final String? createdBy;
+  final String? modifiedBy;
 
   const Company({
     required this.id,
@@ -57,7 +66,17 @@ class Company {
     required this.createdAt,
     required this.updatedAt,
     this.ownerId,
+    this.financialYearStartMonth = 4,
+    this.dateFormat = 'dd/MM/yyyy',
+    this.numberFormat = 'auto',
+    this.voucherNumberingJson,
+    this.booksLockedBefore,
+    this.createdBy,
+    this.modifiedBy,
   });
+
+  VoucherNumberingConfig get voucherNumberingConfig =>
+      VoucherNumberingConfig.fromJsonString(voucherNumberingJson);
 
   /// Effective availability for this release. Saved flags remain serializable.
   bool isModuleEnabled(AppModule module) => isLedger
@@ -92,6 +111,14 @@ class Company {
     DateTime? createdAt,
     DateTime? updatedAt,
     String? ownerId,
+    int? financialYearStartMonth,
+    String? dateFormat,
+    String? numberFormat,
+    String? voucherNumberingJson,
+    DateTime? booksLockedBefore,
+    bool clearBooksLockedBefore = false,
+    String? createdBy,
+    String? modifiedBy,
   }) {
     if (mode != null && mode != this.mode) {
       throw StateError(
@@ -124,6 +151,16 @@ class Company {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       ownerId: ownerId ?? this.ownerId,
+      financialYearStartMonth:
+          (financialYearStartMonth ?? this.financialYearStartMonth).clamp(1, 12),
+      dateFormat: dateFormat ?? this.dateFormat,
+      numberFormat: numberFormat ?? this.numberFormat,
+      voucherNumberingJson: voucherNumberingJson ?? this.voucherNumberingJson,
+      booksLockedBefore: clearBooksLockedBefore
+          ? null
+          : (booksLockedBefore ?? this.booksLockedBefore),
+      createdBy: createdBy ?? this.createdBy,
+      modifiedBy: modifiedBy ?? this.modifiedBy,
     );
   }
 
@@ -175,6 +212,22 @@ class Company {
       'updated_at': encodeTime(updatedAt),
       'ownerId': ownerId,
       'owner_id': ownerId,
+      'financialYearStartMonth': financialYearStartMonth,
+      'financial_year_start_month': financialYearStartMonth,
+      'dateFormat': dateFormat,
+      'date_format': dateFormat,
+      'numberFormat': numberFormat,
+      'number_format': numberFormat,
+      'voucherNumberingJson': voucherNumberingJson,
+      'voucher_numbering_json': voucherNumberingJson,
+      'booksLockedBefore':
+          booksLockedBefore != null ? encodeTime(booksLockedBefore!) : null,
+      'books_locked_before':
+          booksLockedBefore != null ? encodeTime(booksLockedBefore!) : null,
+      'createdBy': createdBy,
+      'created_by': createdBy,
+      'modifiedBy': modifiedBy,
+      'modified_by': modifiedBy,
     };
   }
 
@@ -211,6 +264,24 @@ class Company {
       createdAt: decodeTime(map['createdAt'] ?? map['created_at']),
       updatedAt: decodeTime(map['updatedAt'] ?? map['updated_at']),
       ownerId: (map['ownerId'] ?? map['owner_id']) as String?,
+      financialYearStartMonth: ((map['financialYearStartMonth'] ??
+                  map['financial_year_start_month']) as num?)
+              ?.toInt()
+              .clamp(1, 12) ??
+          4,
+      dateFormat:
+          (map['dateFormat'] ?? map['date_format'] as String?) ?? 'dd/MM/yyyy',
+      numberFormat:
+          (map['numberFormat'] ?? map['number_format'] as String?) ?? 'auto',
+      voucherNumberingJson: (map['voucherNumberingJson'] ??
+          map['voucher_numbering_json']) as String?,
+      booksLockedBefore: (map['booksLockedBefore'] ??
+                  map['books_locked_before']) !=
+              null
+          ? decodeTime(map['booksLockedBefore'] ?? map['books_locked_before'])
+          : null,
+      createdBy: (map['createdBy'] ?? map['created_by']) as String?,
+      modifiedBy: (map['modifiedBy'] ?? map['modified_by']) as String?,
     );
   }
 
@@ -243,7 +314,14 @@ class Company {
         other.enabledModules.containsAll(enabledModules) &&
         other.createdAt == createdAt &&
         other.updatedAt == updatedAt &&
-        other.ownerId == ownerId;
+        other.ownerId == ownerId &&
+        other.financialYearStartMonth == financialYearStartMonth &&
+        other.dateFormat == dateFormat &&
+        other.numberFormat == numberFormat &&
+        other.voucherNumberingJson == voucherNumberingJson &&
+        other.booksLockedBefore == booksLockedBefore &&
+        other.createdBy == createdBy &&
+        other.modifiedBy == modifiedBy;
   }
 
   @override
@@ -273,5 +351,12 @@ class Company {
         createdAt,
         updatedAt,
         ownerId,
+        financialYearStartMonth,
+        dateFormat,
+        numberFormat,
+        voucherNumberingJson,
+        booksLockedBefore,
+        createdBy,
+        modifiedBy,
       ]);
 }

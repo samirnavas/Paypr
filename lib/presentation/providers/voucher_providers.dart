@@ -3,8 +3,10 @@ import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/local/audit_service.dart';
 import '../../data/local/drift_voucher_repository.dart';
 import '../../data/models/voucher_model.dart';
+import 'company_providers.dart';
 import 'ledger_providers.dart';
 import 'profile_provider.dart';
+import 'rbac_providers.dart';
 
 final voucherPostingEngineProvider = Provider<VoucherPostingEngine>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -14,14 +16,17 @@ final voucherPostingEngineProvider = Provider<VoucherPostingEngine>((ref) {
 final voucherRepositoryProvider = Provider<DriftVoucherRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final profile = ref.watch(userProfileProvider);
+  final companyId = ref.watch(activeCompanyIdProvider);
+  final userId = ref.watch(activeUserIdProvider);
+  final activeRole = ref.watch(activeUserRoleProvider);
   final engine = ref.watch(voucherPostingEngineProvider);
   return DriftVoucherRepository(
     db: db,
     postingEngine: engine,
     auditService: AuditService(db),
-    currentCompanyId: profile.activeCompanyId,
-    currentUserId: profile.id,
-    currentRole: profile.role,
+    currentCompanyId: companyId.isEmpty ? profile.activeCompanyId : companyId,
+    currentUserId: userId.isEmpty ? profile.id : userId,
+    currentRole: activeRole,
   );
 });
 

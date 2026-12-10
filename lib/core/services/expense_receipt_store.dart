@@ -123,7 +123,8 @@ Future<Directory> _receiptDirectory() async {
 
 Future<File> _cacheFile(String account, String key) async {
   if (!RegExp(r'^[0-9a-f-]{36}$').hasMatch(account) ||
-      !RegExp(r'^workspaces/[0-9a-f-]{36}/[0-9a-f-]{36}$').hasMatch(key)) {
+      !RegExp(r'^(workspaces|users)/[0-9a-f-]{36}/[0-9a-f-]{36}$')
+          .hasMatch(key)) {
     throw ArgumentError('Invalid private receipt path.');
   }
   final folder = await _receiptDirectory();
@@ -193,7 +194,10 @@ Future<void> eraseCloudData(
                 )
                 .timeout(const Duration(seconds: 30))
             as Map;
-    if (response['completed'] == true) return;
+    if (response['completed'] == true) {
+      await beforeFinalizing?.call();
+      return;
+    }
     final paths = (response['objects'] as List).cast<String>();
     if (paths.any((path) => !allowedPrefixes.any(path.startsWith)) ||
         (paths.isNotEmpty &&
@@ -203,7 +207,6 @@ Future<void> eraseCloudData(
     }
     if (paths.isEmpty) {
       if (finish) throw StateError('Could not confirm deletion.');
-      await beforeFinalizing?.call();
       finish = true;
     } else {
       if (client.auth.currentUser?.id != account) {

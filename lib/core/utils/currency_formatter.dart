@@ -13,6 +13,15 @@ class CurrencyFormatter {
     'SGD': 'Singapore dollar',
   };
 
+  static const supportedNumberFormats = {
+    'auto': 'Currency default',
+    'en_IN': 'Indian (12,34,567.89)',
+    'en_US': 'International (1,234,567.89)',
+    'de_DE': 'European (1.234.567,89)',
+  };
+
+  static String defaultNumberFormat = 'auto';
+
   static String workspaceCurrencyLabel(String code) =>
       '$code · ${workspaceCurrencies[code]} (${getSymbol(code).trim()})';
 
@@ -43,8 +52,12 @@ class CurrencyFormatter {
     }
   }
 
-  /// Resolves number formatting locale for a currency code.
-  static String getLocale(String currencyCode) {
+  /// Resolves number formatting locale for a currency code and optional format override.
+  static String getLocale(String currencyCode, {String? numberFormat}) {
+    final override = numberFormat ?? defaultNumberFormat;
+    if (override != 'auto' && supportedNumberFormats.containsKey(override)) {
+      return override;
+    }
     switch (currencyCode.toUpperCase()) {
       case 'USD':
       case 'CAD':
@@ -70,6 +83,7 @@ class CurrencyFormatter {
   static String format(
     int amountInCents, {
     String currencyCode = 'INR',
+    String? numberFormat,
     bool includeSymbol = true,
     bool showSign = false,
     bool absolute = false,
@@ -78,7 +92,7 @@ class CurrencyFormatter {
     final int valueToFormat = absolute ? amountInCents.abs() : amountInCents;
     final double units = valueToFormat / 100.0;
     final sym = getSymbol(currencyCode);
-    final loc = getLocale(currencyCode);
+    final loc = getLocale(currencyCode, numberFormat: numberFormat);
 
     final NumberFormat format = NumberFormat.currency(
       locale: loc,
@@ -102,13 +116,15 @@ class CurrencyFormatter {
   static String formatCompact(
     int amountInCents, {
     String currencyCode = 'INR',
+    String? numberFormat,
     bool includeSymbol = true,
   }) {
     final double absUnits = (amountInCents.abs()) / 100.0;
     final sym = getSymbol(currencyCode);
     final String symbolPrefix = includeSymbol ? (sym.endsWith(' ') ? sym : '$sym ') : '';
+    final effectiveLocale = getLocale(currencyCode, numberFormat: numberFormat);
 
-    if (currencyCode.toUpperCase() == 'INR') {
+    if (effectiveLocale == 'en_IN') {
       if (absUnits >= 10000000) {
         return '$symbolPrefix${(absUnits / 10000000).toStringAsFixed(1)}Cr';
       } else if (absUnits >= 100000) {
@@ -116,7 +132,7 @@ class CurrencyFormatter {
       } else if (absUnits >= 1000) {
         return '$symbolPrefix${(absUnits / 1000).toStringAsFixed(1)}K';
       } else {
-        return format(amountInCents, currencyCode: currencyCode, includeSymbol: includeSymbol, showDecimalsAlways: false);
+        return format(amountInCents, currencyCode: currencyCode, numberFormat: numberFormat, includeSymbol: includeSymbol, showDecimalsAlways: false);
       }
     } else {
       if (absUnits >= 1000000000) {
@@ -126,7 +142,7 @@ class CurrencyFormatter {
       } else if (absUnits >= 1000) {
         return '$symbolPrefix${(absUnits / 1000).toStringAsFixed(1)}K';
       } else {
-        return format(amountInCents, currencyCode: currencyCode, includeSymbol: includeSymbol, showDecimalsAlways: false);
+        return format(amountInCents, currencyCode: currencyCode, numberFormat: numberFormat, includeSymbol: includeSymbol, showDecimalsAlways: false);
       }
     }
   }
