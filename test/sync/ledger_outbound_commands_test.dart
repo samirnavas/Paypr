@@ -15,6 +15,7 @@ import 'package:paypr/data/local/drift_ledger_repository.dart';
 import 'package:paypr/data/local/drift_voucher_repository.dart';
 import 'package:paypr/data/local/guest_workspace_transfer.dart';
 import 'package:paypr/data/local/ledger_command_writer.dart';
+import 'package:paypr/data/local/ledger_entry_balance.dart';
 import 'package:paypr/data/local/outbox_helper.dart';
 import 'package:paypr/data/models/journal_model.dart';
 import 'package:paypr/data/models/account_model.dart';
@@ -30,6 +31,136 @@ const partyId = 'party_before_uuid';
 final day = DateTime(2026, 11, 21, 23, 40);
 
 void main() {
+  test(
+    'one legacy entity posts and settles both trade controls independently',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory(), actor);
+      addTearDown(db.close);
+      await setup(db);
+      final remote = RecordingGateway();
+      final sync = engine(db, remote);
+      final repo = repository(db, sync);
+      await repo.addParty(party());
+      final vouchers = DriftVoucherRepository(
+        db: db,
+        currentCompanyId: company,
+        currentUserId: actor,
+      );
+
+      Future<void> post(VoucherType type, {String? settles}) async {
+        final id = type.name;
+        final date = settles == null ? day : day.add(const Duration(days: 1));
+        await vouchers.createVoucher(
+          VoucherModel(
+            id: id,
+            companyId: company,
+            voucherNumber: id,
+            type: type,
+            partyId: partyId,
+            date: date,
+            status: VoucherStatus.posted,
+            paymentMode: settles == null
+                ? PaymentMode.credit
+                : PaymentMode.cash,
+            subtotalInCents: 100,
+            totalAmountInCents: 100,
+            createdAt: date,
+            updatedAt: date,
+            allocations: [
+              if (settles != null)
+                VoucherAllocationModel(
+                  id: 'allocation-$id',
+                  companyId: company,
+                  partyId: partyId,
+                  paymentVoucherId: id,
+                  targetVoucherId: settles,
+                  amountInCents: 100,
+                  createdAt: date,
+                  updatedAt: date,
+                ),
+            ],
+          ),
+        );
+      }
+
+      Future<(int, int)> position({DateTime? before}) async {
+        final trade = (await readLedgerTradePositions(
+          db,
+          company,
+          before: before,
+        ))[partyId]!;
+        return (trade.receivables, trade.payables);
+      }
+
+      await post(VoucherType.sales);
+      expect(await position(), (100, 0));
+      await post(VoucherType.purchase);
+      expect(await position(), (100, 100));
+      expect(await repo.getBusinessSummary(), (100, 100));
+      expect((await repo.getPartyById(partyId)).netBalanceInCents, 0);
+      await expectLater(repo.deleteParty(partyId), throwsException);
+      await post(VoucherType.receipt, settles: 'sales');
+      expect(await position(), (0, 100));
+      await post(VoucherType.payment, settles: 'purchase');
+      expect(await position(), (0, 0));
+      expect(await position(before: day.add(const Duration(hours: 1))), (
+        100,
+        100,
+      ));
+      expect(
+        (await vouchers.getVoucherSettlementSummaries()).values.where(
+          (summary) => summary.outstandingInCents != 0,
+        ),
+        isEmpty,
+      );
+      expect((await repo.getParties()).single.id, partyId);
+      expect(await db.select(db.syncOutbox).get(), isNotEmpty);
+      expect((await sync.syncAll(companyId: ledger)).success, isTrue);
+      final writes = remote.commands.where(
+        (c) => c.data['table'] == 'ledger_parties',
+      );
+      expect(writes.single.data['fields']['party_type'], 'customer');
+      final hostedId = writes.single.data['id'];
+      final posts = remote.commands.where((c) => c.kind == 'post_journal');
+      expect(posts, hasLength(4));
+      final controlLines = posts
+          .expand((post) => post.data['lines'] as List)
+          .where((line) => line['party_id'] != null);
+      expect(controlLines.map((line) => line['party_id']).toSet(), {hostedId});
+      expect(
+        controlLines.map((line) => line['account_id']).toSet(),
+        hasLength(2),
+      );
+      expect((await db.select(db.parties).get()).single.id, partyId);
+    },
+  );
+
+  test("unreadable outbox rows do not prevent Ledger edit upload", () async {
+    final db = AppDatabase(NativeDatabase.memory(), actor);
+    addTearDown(db.close);
+    await setup(db);
+    final remote = RecordingGateway();
+    final sync = engine(db, remote);
+    await db
+        .into(db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            id: "corrupt-payload",
+            targetTable: "exp_recurring_rules",
+            recordId: "invalid-record",
+            mutationType: "UPSERT",
+            payload: "[",
+            createdAt: Value(day),
+          ),
+        );
+    await repository(db, sync).addParty(party());
+    final result = await sync.pushQueue(companyId: company);
+    expect(result.success, isTrue);
+    expect(
+      remote.commands.any((command) => command.kind == "write_entity"),
+      isTrue,
+    );
+  });
   test(
     'chart edits, opening imports and adjustments converge with canonical journals',
     () async {

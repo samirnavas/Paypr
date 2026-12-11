@@ -1,6 +1,9 @@
+import 'dart:math' show max;
+
 import 'package:drift/drift.dart';
 
 import '../models/account_model.dart';
+import '../models/journal_model.dart';
 import '../models/transaction_model.dart';
 import 'database.dart';
 
@@ -73,6 +76,53 @@ Future<bool> hasLedgerWorkspace(AppDatabase db, String companyId) async =>
         )
         .getSingleOrNull() !=
     null;
+
+/// Reads the two trade controls independently, including from older postings.
+/// The optional date is exclusive and supports period-end entity statements.
+Future<Map<String?, TradeBalances>> readLedgerTradePositions(
+  AppDatabase db,
+  String companyId, {
+  String? entityId,
+  DateTime? before,
+}) async {
+  final ar = '${companyId}_${DefaultAccounts.arId}';
+  final ap = '${companyId}_${DefaultAccounts.apId}';
+  final rows = await db
+      .customSelect(
+        '''
+    SELECT l.party_id,
+      SUM(CASE WHEN l.account_id = ? THEN l.debit_in_cents - l.credit_in_cents ELSE 0 END) AS ar,
+      SUM(CASE WHEN l.account_id = ? THEN l.credit_in_cents - l.debit_in_cents ELSE 0 END) AS ap
+    FROM journal_lines l
+    JOIN journals j ON j.id = l.journal_id AND j.company_id = l.company_id
+    WHERE l.company_id = ? AND NOT l.is_deleted AND NOT j.is_deleted
+      AND j.status = 'posted' AND l.account_id IN (?, ?)
+      ${entityId == null ? '' : 'AND l.party_id = ?'}
+      ${before == null ? '' : 'AND j.date < ?'}
+    GROUP BY l.party_id
+    ''',
+        variables: [
+          Variable(ar),
+          Variable(ap),
+          Variable(companyId),
+          Variable(ar),
+          Variable(ap),
+          if (entityId != null) Variable(entityId),
+          if (before != null) Variable(before),
+        ],
+        readsFrom: {db.journals, db.journalLines},
+      )
+      .get();
+  return {
+    for (final row in rows)
+      row.readNullable<String>('party_id'): (
+        receivables: max(0, row.read<int>('ar')),
+        payables: max(0, row.read<int>('ap')),
+        customerAdvances: max(0, -row.read<int>('ar')),
+        supplierAdvances: max(0, -row.read<int>('ap')),
+      ),
+  };
+}
 
 typedef LedgerPartyPosting = ({
   String party,

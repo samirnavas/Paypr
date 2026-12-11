@@ -1,3 +1,5 @@
+import 'package:flutter/cupertino.dart';
+import '../../core/theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,143 +10,192 @@ import '../../core/widgets/adaptive_scaffold.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import 'account_ledger_screen.dart';
+import 'ledger_home_view.dart';
 
 final _chart = FutureProvider.autoDispose((ref) async {
-  ref.watch(ledgerUpdatesStreamProvider);
+  ref.watch(ledgerFinancialUpdatesProvider);
   final ledger = ref.watch(driftLedgerRepositoryProvider);
   final accounts = await ledger.getAccounts();
   final openings = await ledger.getOpeningHistory();
-  return (accounts: accounts, openings: openings);
+  final companyId = ref.watch(activeCompanyIdProvider);
+  final db = ref.watch(appDatabaseProvider);
+  final historical =
+      await (db.selectOnly(db.journalLines, distinct: true)
+            ..addColumns([db.journalLines.accountId])
+            ..where(db.journalLines.companyId.equals(companyId)))
+          .map((row) => row.read(db.journalLines.accountId)!)
+          .get();
+  final visible = accounts
+      .where(
+        (account) =>
+            account.currentBalanceInCents != 0 ||
+            !DefaultAccounts.isOptionalSystemAccount(companyId, account.id) ||
+            historical.contains(account.id),
+      )
+      .toList();
+  return (accounts: visible, openings: openings);
 });
 
-class ChartOfAccountsScreen extends ConsumerWidget {
+class ChartOfAccountsScreen extends ConsumerStatefulWidget {
   const ChartOfAccountsScreen({super.key, this.embedded = false});
 
   final bool embedded;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChartOfAccountsScreen> createState() =>
+      _ChartOfAccountsScreenState();
+}
+
+class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
+  String _query = "";
+  @override
+  Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
     final ledger = ref.watch(driftLedgerRepositoryProvider);
     final editable = company.isLedger && company.isActive;
+    final dashboard = ref.watch(ledgerDashboardProvider).value;
     String money(int value) =>
         CurrencyFormatter.format(value, currencyCode: company.currencyCode);
     final body = ref
         .watch(_chart)
         .when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) => Center(
-              child: TextButton(
-                onPressed: () => ref.invalidate(_chart),
-                child: const Text('Reload accounts'),
-              ),
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => Center(
+            child: TextButton(
+              onPressed: () => ref.invalidate(_chart),
+              child: const Text('Reload accounts'),
             ),
-            data: (chart) {
-              final accounts = {
-                for (final account in chart.accounts) account.id: account,
-              };
-              Future<void> edit([AccountModel? existing]) async {
-                final saved = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => _AccountDialog(
-                    company: company.id,
-                    accounts: chart.accounts,
-                    existing: existing,
-                    save: (account) async {
-                      if (ref.read(activeCompanyIdProvider) != company.id) {
-                        throw StateError('Workspace changed.');
-                      }
-                      if (existing == null) {
-                        await ledger.addAccount(account);
-                      } else {
-                        await ledger.updateAccount(account);
-                      }
-                    },
-                  ),
-                );
-                if (saved == true && context.mounted) ref.invalidate(_chart);
-              }
+          ),
+          data: (chart) {
+            Future<void> edit([AccountModel? existing]) async {
+              final saved = await showDialog<bool>(
+                context: context,
+                builder: (_) => _AccountDialog(
+                  company: company.id,
+                  accounts: chart.accounts,
+                  existing: existing,
+                  save: (account) async {
+                    if (ref.read(activeCompanyIdProvider) != company.id) {
+                      throw StateError('Workspace changed.');
+                    }
+                    if (existing == null) {
+                      await ledger.addAccount(account);
+                    } else {
+                      await ledger.updateAccount(account);
+                    }
+                  },
+                ),
+              );
+              if (saved == true && context.mounted) ref.invalidate(_chart);
+            }
 
-              Future<void> importOpening([JournalModel? original]) async {
-                final saved = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => _OpeningDialog(
-                    original: original,
-                    money: money,
-                    preview: (csv, date) {
-                      if (ref.read(activeCompanyIdProvider) != company.id) {
-                        throw StateError('Workspace changed.');
-                      }
-                      return ledger.previewOpeningImport(
-                        csv,
-                        date,
-                        replaces: original?.id,
-                      );
-                    },
-                    post: (journal) async {
-                      if (ref.read(activeCompanyIdProvider) != company.id) {
-                        throw StateError('Workspace changed.');
-                      }
-                      await ledger.postOpeningImport(
-                        journal,
-                        replaces: original?.id,
-                      );
-                    },
-                  ),
-                );
-                if (saved == true && context.mounted) ref.invalidate(_chart);
-              }
+            Future<void> importOpening([JournalModel? original]) async {
+              final saved = await showDialog<bool>(
+                context: context,
+                builder: (_) => _OpeningDialog(
+                  original: original,
+                  money: money,
+                  preview: (csv, date) {
+                    if (ref.read(activeCompanyIdProvider) != company.id) {
+                      throw StateError('Workspace changed.');
+                    }
+                    return ledger.previewOpeningImport(
+                      csv,
+                      date,
+                      replaces: original?.id,
+                    );
+                  },
+                  post: (journal) async {
+                    if (ref.read(activeCompanyIdProvider) != company.id) {
+                      throw StateError('Workspace changed.');
+                    }
+                    await ledger.postOpeningImport(
+                      journal,
+                      replaces: original?.id,
+                    );
+                  },
+                ),
+              );
+              if (saved == true && context.mounted) ref.invalidate(_chart);
+            }
 
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (editable)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton.icon(
-                        onPressed: () => edit(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add account'),
-                      ),
+            final isIos = AdaptiveThemeHelper.isIos(context);
+            final matches = chart.accounts.where(
+              (a) => "${a.code} ${a.name}".toLowerCase().contains(_query),
+            );
+            void search(String value) =>
+                setState(() => _query = value.trim().toLowerCase());
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (editable)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: () => edit(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add account'),
                     ),
-                  for (final type in AccountType.values) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-                      child: Text(
-                        type.displayName,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    for (final account in chart.accounts.where(
-                      (account) => account.type == type,
-                    ))
-                      Builder(
-                        builder: (context) {
-                          final details = [
-                            if (accounts[account.parentAccountId]
-                                case final parent?)
-                              'Under ${parent.code} ${parent.name}',
-                            if (account.description
-                                case final String description
-                                when description.isNotEmpty)
-                              description,
-                            if (!account.isActive) 'Inactive',
-                          ];
-                          return ListTile(
-                            title: Text('${account.code}  ${account.name}'),
-                            subtitle: details.isEmpty
-                                ? null
-                                : Text(details.join(' · ')),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: isIos
+                      ? CupertinoSearchTextField(
+                          placeholder: "Search accounts",
+                          onChanged: search,
+                        )
+                      : SearchBar(
+                          hintText: "Search accounts",
+                          leading: const Icon(Icons.search),
+                          onChanged: search,
+                        ),
+                ),
+                if (_query.isNotEmpty && matches.isEmpty)
+                  const ListTile(title: Text("No matching accounts")),
+                for (final type in AccountType.values)
+                  if (_query.isEmpty || matches.any((a) => a.type == type))
+                    ExpansionTile(
+                      key: ValueKey((type, _query)),
+                      initiallyExpanded:
+                          _query.isNotEmpty || type == AccountType.asset,
+                      title: Text(type.displayName),
+                      children: [
+                        for (final account in matches.where(
+                          (a) => a.type == type,
+                        ))
+                          ListTile(
+                            dense: true,
+                            title: Text(account.name),
+                            subtitle: Text(switch (account.id) {
+                              final id
+                                  when id ==
+                                          "${company.id}_${DefaultAccounts.arId}" &&
+                                      dashboard != null &&
+                                      dashboard.customerAdvances != 0 =>
+                                "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
+                              final id
+                                  when id ==
+                                          "${company.id}_${DefaultAccounts.apId}" &&
+                                      dashboard != null &&
+                                      dashboard.supplierAdvances != 0 =>
+                                "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
+                              _ =>
+                                account.isActive
+                                    ? account.code
+                                    : "${account.code} \u00b7 Inactive",
+                            }),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  money(account.currentBalanceInCents),
-                                ),
+                                Text(money(account.currentBalanceInCents)),
                                 if (editable)
                                   IconButton(
-                                    tooltip: 'Edit account',
-                                    icon: const Icon(Icons.edit_outlined, size: 18),
+                                    tooltip: "Edit ${account.name}",
+                                    icon: Icon(
+                                      isIos
+                                          ? CupertinoIcons.pencil
+                                          : Icons.edit_outlined,
+                                    ),
                                     onPressed: () => edit(account),
                                   ),
                               ],
@@ -153,48 +204,45 @@ class ChartOfAccountsScreen extends ConsumerWidget {
                               createAdaptivePageRoute(
                                 builder: (_) => AccountLedgerScreen(
                                   accountId: account.id,
-                                  accountName: '${account.code} · ${account.name}',
+                                  accountName: account.name,
                                 ),
                               ),
                             ),
-                          );
-                        },
-                      ),
-                  ],
-                  const Divider(height: 32),
+                          ),
+                      ],
+                    ),
+                const Divider(height: 32),
+                ListTile(
+                  title: const Text('Opening balances'),
+                  trailing: editable
+                      ? TextButton(
+                          onPressed: () => importOpening(),
+                          child: const Text('Import CSV'),
+                        )
+                      : null,
+                ),
+                if (chart.openings.isEmpty)
+                  const ListTile(subtitle: Text('No opening balances posted.')),
+                for (final journal in chart.openings)
                   ListTile(
-                    title: const Text('Opening balances'),
-                    trailing: editable
+                    title: Text(DateFormatter.formatFull(journal.date)),
+                    subtitle: Text(
+                      journal.status == 'voided'
+                          ? 'Adjusted'
+                          : money(journal.totalDebit),
+                    ),
+                    trailing: editable && journal.status == 'posted'
                         ? TextButton(
-                            onPressed: () => importOpening(),
-                            child: const Text('Import CSV'),
+                            onPressed: () => importOpening(journal),
+                            child: const Text('Adjust'),
                           )
                         : null,
                   ),
-                  if (chart.openings.isEmpty)
-                    const ListTile(
-                      subtitle: Text('No opening balances posted.'),
-                    ),
-                  for (final journal in chart.openings)
-                    ListTile(
-                      title: Text(DateFormatter.formatFull(journal.date)),
-                      subtitle: Text(
-                        journal.status == 'voided'
-                            ? 'Adjusted'
-                            : money(journal.totalDebit),
-                      ),
-                      trailing: editable && journal.status == 'posted'
-                          ? TextButton(
-                              onPressed: () => importOpening(journal),
-                              child: const Text('Adjust'),
-                            )
-                          : null,
-                    ),
-                ],
-              );
-            },
-          );
-    return embedded
+              ],
+            );
+          },
+        );
+    return widget.embedded
         ? body
         : AdaptiveScaffold(title: 'Chart of accounts', body: body);
   }

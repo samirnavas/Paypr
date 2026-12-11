@@ -297,45 +297,13 @@ class _BusinessAccountingSettingsScreenState
                 ),
               ),
             ),
-          const Text('Business & Tax Details',
+          const Text('Business details',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           TextField(
             controller: _legalNameCtrl,
             enabled: canEdit,
             decoration: const InputDecoration(labelText: 'Legal Name'),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _gstinCtrl,
-                  enabled: canEdit,
-                  decoration: const InputDecoration(labelText: 'GSTIN / Tax ID'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 110,
-                child: TextField(
-                  controller: _stateCodeCtrl,
-                  enabled: canEdit,
-                  decoration: const InputDecoration(labelText: 'State Code'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: _dealerType,
-            decoration: const InputDecoration(labelText: 'GST Dealer Type'),
-            items: const [
-              DropdownMenuItem(value: 'regular', child: Text('Regular')),
-              DropdownMenuItem(value: 'composition', child: Text('Composition')),
-              DropdownMenuItem(value: 'unregistered', child: Text('Unregistered')),
-            ],
-            onChanged: canEdit ? (v) => setState(() => _dealerType = v ?? 'regular') : null,
           ),
           const SizedBox(height: 8),
           TextField(

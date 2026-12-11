@@ -17,6 +17,12 @@ declare
   wallet constant uuid := '30000000-0000-4000-8000-000000000001';
   posting constant uuid := '50000000-0000-4000-8000-000000000001';
   operation uuid := gen_random_uuid();
+  entity_id uuid := gen_random_uuid();
+  ar_id uuid := gen_random_uuid();
+  ap_id uuid := gen_random_uuid();
+  settlement_id constant uuid := '60000000-0000-4000-8000-000000000001';
+  trade record;
+  trade_voucher uuid;
   request jsonb;
   receipt jsonb;
 begin
@@ -278,6 +284,60 @@ begin
     or (select sum(quantity_delta) from public.ledger_stock_movements) <> 0 then
     raise exception 'voucher reversal did not reverse its stock effect';
   end if;
+
+  perform public.ledgerpulse_command(ledger, gen_random_uuid(), 'write_entity',
+    jsonb_build_object('table','ledger_parties','id',entity_id,'expected_revision',0,
+      'fields',jsonb_build_object('name','Legacy dual-role entity','party_type','customer')));
+  perform public.ledgerpulse_command(ledger, gen_random_uuid(), 'write_entity',
+    jsonb_build_object('table','ledger_accounts','id',ar_id,'expected_revision',0,
+      'fields',jsonb_build_object('code','1100','name','Trade receivables',
+        'account_type','asset','system_key','accounts_receivable')));
+  perform public.ledgerpulse_command(ledger, gen_random_uuid(), 'write_entity',
+    jsonb_build_object('table','ledger_accounts','id',ap_id,'expected_revision',0,
+      'fields',jsonb_build_object('code','2100','name','Trade payables',
+        'account_type','liability','system_key','accounts_payable')));
+
+  for trade in select * from (values
+    ('sales',ar_id,100,0), ('purchase',ap_id,0,100),
+    ('receipt',ar_id,0,100), ('payment',ap_id,100,0)
+  ) as postings(kind, control_id, debit, credit)
+  loop
+    trade_voucher := gen_random_uuid();
+    perform public.ledgerpulse_command(ledger, gen_random_uuid(), 'write_entity',
+      jsonb_build_object('table','ledger_vouchers','id',trade_voucher,'expected_revision',0,
+        'fields',jsonb_build_object('document_type',trade.kind,'document_on','2026-01-02',
+          'party_id',entity_id,'subtotal_minor',100,'total_minor',100)));
+    request := jsonb_build_object('id',gen_random_uuid(),'source_kind','voucher',
+      'voucher_id',trade_voucher,'expected_revision',1,'lines',jsonb_build_array(
+        jsonb_build_object('id',gen_random_uuid(),'account_id',trade.control_id,'party_id',entity_id,
+          'debit_minor',trade.debit,'credit_minor',trade.credit),
+        jsonb_build_object('id',gen_random_uuid(),'account_id',settlement_id,
+          'debit_minor',trade.credit,'credit_minor',trade.debit)));
+    operation := gen_random_uuid();
+    perform public.ledgerpulse_command(ledger,operation,'post_journal',request);
+    receipt := public.ledgerpulse_command(ledger,operation,'post_journal',request);
+    if receipt->>'replayed' <> 'true' then raise exception 'trade posting failed to replay'; end if;
+    if trade.kind = 'purchase' then
+      if (select count(*) from public.ledger_journal_lines
+          where party_id = entity_id and debit_minor + credit_minor = 100) <> 2 then
+        raise exception 'dual-role entity did not retain both obligations';
+      end if;
+      begin
+        perform public.ledgerpulse_command(ledger,gen_random_uuid(),'write_entity',
+          jsonb_build_object('table','ledger_parties','id',entity_id,'expected_revision',1,
+            'fields',jsonb_build_object('archived_at','2026-01-02T00:00:00Z')));
+        raise exception 'archived entity with offsetting open obligations';
+      exception when check_violation then null;
+      end;
+    end if;
+  end loop;
+  if exists (select 1 from public.ledger_journal_lines where party_id = entity_id
+      group by account_id having sum(debit_minor-credit_minor) <> 0) then
+    raise exception 'receipts and payments did not independently settle both controls';
+  end if;
+  perform public.ledgerpulse_command(ledger,gen_random_uuid(),'write_entity',
+    jsonb_build_object('table','ledger_parties','id',entity_id,'expected_revision',1,
+      'fields',jsonb_build_object('archived_at','2026-01-02T00:00:00Z')));
 
   -- Two intents from the same base revision. The later stale edit must keep
   -- the tombstone, preserve the original amount and leave the feed head fixed.

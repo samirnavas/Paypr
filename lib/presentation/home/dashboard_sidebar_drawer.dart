@@ -334,7 +334,7 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                             ? CupertinoIcons.archivebox
                             : Icons.archive_outlined,
                       ),
-                      title: const Text('Archived parties'),
+                      title: const Text('Archived entities'),
                       onTap: () {
                         HapticFeedback.lightImpact();
                         Scaffold.of(context).closeDrawer();

@@ -1,5 +1,7 @@
 import '../../core/network/sync_codec.dart';
 
+/// Compatibility value carried by existing rows and used to interpret legacy
+/// activity. Current entities can post to either trade control account.
 enum PartyType {
   customer,
   supplier;
@@ -14,23 +16,26 @@ enum PartyType {
   }
 }
 
-class Party {
+typedef Party = Entity;
+
+class Entity {
   final String id;
   final String name;
   final String phoneNumber;
   final PartyType type;
-  final int netBalanceInCents; // Positive = Receivable (You will get), Negative = Payable (You owe)
+  final int
+  netBalanceInCents; // Positive = Receivable (You will get), Negative = Payable (You owe)
   final String? gstin;
   final String? stateCode;
   final String? address;
   final String? dealerType; // regular, composition, unregistered, consumer
   final DateTime lastUpdated;
 
-  const Party({
+  const Entity({
     required this.id,
     required this.name,
     required this.phoneNumber,
-    required this.type,
+    this.type = PartyType.customer,
     required this.netBalanceInCents,
     this.gstin,
     this.stateCode,
@@ -42,6 +47,16 @@ class Party {
   bool get isReceivable => netBalanceInCents > 0;
   bool get isPayable => netBalanceInCents < 0;
   bool get isSettled => netBalanceInCents == 0;
+
+  String get balanceLabel {
+    if (netBalanceInCents == 0) return "Settled";
+    return switch ((type, netBalanceInCents > 0)) {
+      (PartyType.customer, true) => "Receivable",
+      (PartyType.customer, false) => "Customer advance",
+      (PartyType.supplier, true) => "Supplier advance",
+      (PartyType.supplier, false) => "Payable",
+    };
+  }
 
   Party copyWith({
     String? id,
@@ -84,17 +99,21 @@ class Party {
     };
   }
 
-  factory Party.fromMap(Map<String, dynamic> map) {
+  factory Entity.fromMap(Map<String, dynamic> map) {
     return Party(
       id: map['id'] as String,
       name: map['name'] as String,
       phoneNumber: (map['phoneNumber'] ?? map['phone_number'] ?? '') as String,
       type: PartyType.values.byName(map['type'] as String),
-      netBalanceInCents: (map['netBalanceInCents'] as int?) ?? (map['net_balance_in_cents'] as int?) ?? 0,
+      netBalanceInCents:
+          (map['netBalanceInCents'] as int?) ??
+          (map['net_balance_in_cents'] as int?) ??
+          0,
       gstin: map['gstin'] as String?,
       stateCode: (map['stateCode'] ?? map['state_code']) as String?,
       address: map['address'] as String?,
-      dealerType: (map['dealerType'] ?? map['dealer_type'] as String?) ?? 'regular',
+      dealerType:
+          (map['dealerType'] ?? map['dealer_type'] as String?) ?? 'regular',
       lastUpdated: decodeTime(map['lastUpdated'] ?? map['last_updated']),
     );
   }
@@ -117,15 +136,15 @@ class Party {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        name,
-        phoneNumber,
-        type,
-        netBalanceInCents,
-        gstin,
-        stateCode,
-        address,
-        dealerType,
-        lastUpdated,
-      );
+    id,
+    name,
+    phoneNumber,
+    type,
+    netBalanceInCents,
+    gstin,
+    stateCode,
+    address,
+    dealerType,
+    lastUpdated,
+  );
 }

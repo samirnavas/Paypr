@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:real_liquid_glass/real_liquid_glass.dart';
-import '../../core/constants/colors.dart';
 import '../../core/constants/strings.dart';
 import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -12,19 +11,71 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_list_row.dart';
-import '../../core/widgets/amount_text.dart';
+import '../../core/widgets/adaptive_button.dart';
+import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
 import '../../data/models/party_model.dart';
+import '../integrations/third_party_import_screen.dart';
+import '../ledger/ledger_workspace_views.dart';
 import '../ledger/party_ledger_screen.dart';
+import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/sync_providers.dart';
 import 'add_party_dialog.dart';
 
+enum EntityPosition { debtor, creditor }
+
+class ManageEntitiesScreen extends ConsumerWidget {
+  const ManageEntitiesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AdaptiveScaffold(
+      title: 'Manage Entities',
+      actions: [
+        IconButton(
+          tooltip: 'Import CSV',
+          icon: const Icon(Icons.file_download_outlined),
+          onPressed: () => Navigator.of(context).push(
+            createAdaptivePageRoute(
+              builder: (_) => const ThirdPartyImportScreen(csvOnly: true),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Archived entities',
+          icon: const Icon(Icons.archive_outlined),
+          onPressed: () => showArchivedLedgerParties(context, ref),
+        ),
+      ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: AdaptiveButton(
+              onPressed: () => showModalBottomSheet<String>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => const AddPartyDialog(),
+              ),
+              child: const Text('Add Entity'),
+            ),
+          ),
+          const Expanded(child: PartyListTab()),
+        ],
+      ),
+    );
+  }
+}
+
 class PartyListTab extends ConsumerStatefulWidget {
-  const PartyListTab({super.key, this.bottomPadding = 4});
+  const PartyListTab({super.key, this.bottomPadding = 4, this.position});
 
   final double bottomPadding;
+  final EntityPosition? position;
 
   @override
   ConsumerState<PartyListTab> createState() => _PartyListTabState();
@@ -89,6 +140,11 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
   void _showSortOptions(BuildContext context, PartySortOption currentSort) {
     HapticFeedback.lightImpact();
     final isIos = AdaptiveThemeHelper.isIos(context);
+    String label(PartySortOption option) =>
+        option == PartySortOption.highestReceivable &&
+            widget.position == EntityPosition.creditor
+        ? 'Highest Payable'
+        : option.label;
 
     if (isIos) {
       showCupertinoModalPopup(
@@ -111,7 +167,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                     const SizedBox(width: 8),
                   ],
                   Text(
-                    option.label,
+                    label(option),
                     style: TextStyle(
                       fontWeight: isSelected
                           ? FontWeight.w700
@@ -188,7 +244,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                             : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       title: Text(
-                        option.label,
+                        label(option),
                         style: TextStyle(
                           fontWeight: isSelected
                               ? FontWeight.w800
@@ -229,14 +285,13 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       elevation: 0,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) =>
-          AddPartyDialog(initialType: party.type, partyToEdit: party),
+      builder: (context) => AddPartyDialog(partyToEdit: party),
     );
   }
 
   Future<bool> _handleDeleteParty(Party party) async {
-    // 1. Safety Check: Verify if party.netBalanceInCents != 0
-    if (party.netBalanceInCents != 0) {
+    final trade = ref.read(ledgerTradePositionsProvider).value?[party.id];
+    if (trade?.hasOutstanding ?? (party.netBalanceInCents != 0)) {
       final formattedBalance = CurrencyFormatter.format(
         party.netBalanceInCents,
         absolute: true,
@@ -244,8 +299,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       await showAdaptiveInfoDialog(
         context: context,
         title: 'Cannot Archive Party',
-        message:
-            'Cannot archive a party with an outstanding balance of $formattedBalance. Settle the dues first.',
+        message: trade != null
+            ? 'Settle both trade balances and any advances before archiving this entity.'
+            : 'Cannot archive a party with an outstanding balance of $formattedBalance. Settle the dues first.',
         buttonLabel: 'OK',
       );
       return false;
@@ -449,8 +505,28 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
 
   @override
   Widget build(BuildContext context) {
-    final partiesAsync = ref.watch(partyListProvider);
+    final entities = ref.watch(partyListProvider);
+    final positions = ref.watch(ledgerTradePositionsProvider);
+    final position = widget.position;
     final currentSort = ref.watch(partySortOptionProvider);
+    final partiesAsync = position == null
+        ? entities
+        : positions.whenData((balances) {
+            int amount(Entity entity) => switch (position) {
+              EntityPosition.debtor => balances[entity.id]?.receivables ?? 0,
+              EntityPosition.creditor => balances[entity.id]?.payables ?? 0,
+            };
+            final outstanding = [
+              for (final entity in entities.value ?? const <Entity>[])
+                if (amount(entity) > 0) entity,
+            ];
+            if (currentSort == PartySortOption.highestReceivable) {
+              outstanding.sort((a, b) => amount(b).compareTo(amount(a)));
+            }
+            return outstanding;
+          });
+    final listState = entities.hasValue ? partiesAsync : entities;
+    final currency = ref.watch(activeCompanyProvider).currencyCode;
     final currentQuery = ref.watch(partySearchQueryProvider);
     final isIos = AdaptiveThemeHelper.isIos(context);
 
@@ -462,7 +538,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       );
     }
 
-    return Column(
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
       children: [
         // 1. Sticky Search Bar & Sort Action Row
         Padding(
@@ -665,7 +743,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                 key: ValueKey<PartyType?>(
                   ref.watch(selectedPartyTypeFilterProvider),
                 ),
-                child: partiesAsync.when(
+                child: listState.when(
                   loading: () => ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -704,11 +782,10 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                   ),
                   data: (parties) {
                     if (parties.isEmpty) {
-                      final filter = ref.watch(selectedPartyTypeFilterProvider);
-                      final tabName = switch (filter) {
-                        PartyType.supplier => 'Suppliers',
-                        PartyType.customer => 'Customers',
-                        null => 'Parties',
+                      final tabName = switch (widget.position) {
+                        EntityPosition.debtor => 'debtors',
+                        EntityPosition.creditor => 'creditors',
+                        null => 'entities',
                       };
 
                       return ListView(
@@ -723,19 +800,17 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                                 ? (isIos
                                       ? CupertinoIcons.search
                                       : Icons.search_off_rounded)
-                                : (filter == PartyType.supplier
-                                      ? (isIos
-                                            ? CupertinoIcons.archivebox
-                                            : Icons.local_shipping_outlined)
-                                      : (isIos
-                                            ? CupertinoIcons.person_2
-                                            : Icons.people_outline_rounded)),
+                                : (isIos
+                                      ? CupertinoIcons.person_2
+                                      : Icons.people_outline_rounded),
                             title: currentQuery.isNotEmpty
                                 ? 'No matches for "$currentQuery"'
-                                : 'No $tabName Found',
+                                : 'No $tabName',
                             subtitle: currentQuery.isNotEmpty
                                 ? 'Try searching by a different name or phone number.'
-                                : 'Add a new ${filter == PartyType.supplier ? 'supplier' : 'customer'} to start tracking transactions.',
+                                : widget.position == null
+                                ? 'Add an entity to start tracking transactions.'
+                                : 'Outstanding balances will appear here.',
                           ),
                         ],
                       );
@@ -761,6 +836,21 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                       ),
                       itemBuilder: (context, index) {
                         final party = parties[index];
+                        final balance = positions.value?[party.id];
+                        final amounts = <(String, int)>[
+                          if (widget.position != EntityPosition.creditor &&
+                              (balance?.receivables ?? 0) > 0)
+                            ('To receive', balance!.receivables),
+                          if (widget.position != EntityPosition.debtor &&
+                              (balance?.payables ?? 0) > 0)
+                            ('To pay', balance!.payables),
+                          if (widget.position == null &&
+                              (balance?.customerAdvances ?? 0) > 0)
+                            ('Advance received', balance!.customerAdvances),
+                          if (widget.position == null &&
+                              (balance?.supplierAdvances ?? 0) > 0)
+                            ('Advance paid', balance!.supplierAdvances),
+                        ];
                         final avatarBg = _getAvatarColor(party.name);
                         final initials = _getInitials(party.name);
 
@@ -818,17 +908,11 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    party.type == PartyType.customer
-                                        ? 'Customer'
-                                        : 'Supplier',
-                                    style: AppTypography.labelSmall.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
+                                  if (party.phoneNumber.isNotEmpty)
+                                    Text(
+                                      party.phoneNumber,
+                                      style: AppTypography.labelSmall,
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -836,20 +920,25 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                AmountText(
-                                  amountInCents: party.netBalanceInCents,
-                                  overrideColor: party.netBalanceInCents > 0 ? Theme.of(context).colorScheme.transfer : party.netBalanceInCents < 0 ? Theme.of(context).colorScheme.warning : Theme.of(context).colorScheme.adjustment,
-                                  variant: AmountVariant.medium,
-                                  absolute: true,
-                                ),
-                                Text(
-                                  party.netBalanceInCents == 0
-                                      ? 'Settled'
-                                      : party.netBalanceInCents > 0
-                                      ? 'To receive'
-                                      : 'To pay',
-                                  style: Theme.of(context).textTheme.labelSmall,
-                                ),
+                                for (final (label, amount) in amounts) ...[
+                                  Text(
+                                    CurrencyFormatter.format(
+                                      amount,
+                                      currencyCode: currency,
+                                    ),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleSmall,
+                                  ),
+                                  Text(
+                                    label,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
+                                  ),
+                                ],
+                                if (amounts.isEmpty && positions.hasValue)
+                                  const Text('Settled'),
                               ],
                             ),
                             IconButton(
@@ -901,6 +990,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
           ),
         ),
       ],
+      ),
     );
   }
 }

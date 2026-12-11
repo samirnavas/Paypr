@@ -124,7 +124,7 @@ class VoucherPostingEngine {
         );
         break;
       case CompanyMode.ledger:
-        accountsToSeed = DefaultAccounts.getDefaultAccounts(company.id);
+        accountsToSeed = DefaultAccounts.getEssentialAccounts(company.id);
         break;
     }
 
@@ -271,18 +271,18 @@ class VoucherPostingEngine {
     }
   }
 
-  /// Seeds missing standard double-entry ledger accounts (AR, AP, GST Input/Output,
-  /// Sales, Purchases, Inventory, etc.) for [companyId] without modifying any
-  /// existing accounts, wallets, categories, vouchers, or journals.
+  /// Seeds essential accounts and any optional system accounts required by a posting.
+  /// Existing accounts and historical postings are retained.
   ///
   /// Idempotent if called multiple times: only missing accounts are inserted.
-  Future<List<AccountModel>> seedMissingLedgerAccountsFor(String companyId) async {
+  Future<List<AccountModel>> seedMissingLedgerAccountsFor(String companyId, {Set<String> requiredOptionalAccounts = const {}}) async {
     final existingAccounts = await (_db.select(_db.accounts)
           ..where((t) => t.companyId.equals(companyId)))
         .get();
     final existingIds = existingAccounts.map((a) => a.id).toSet();
 
-    final standardAccounts = DefaultAccounts.getDefaultAccounts(companyId);
+    final standardAccounts = DefaultAccounts.getDefaultAccounts(companyId).where((account) =>
+        !DefaultAccounts.isOptionalSystemAccount(companyId, account.id) || requiredOptionalAccounts.contains(account.id));
     final missingAccounts = standardAccounts.where((a) => !existingIds.contains(a.id)).toList();
 
     for (final acc in missingAccounts) {
@@ -480,13 +480,14 @@ class VoucherPostingEngine {
         }
       }
 
-      // Prevent duplicate voucher numbers for the same company and voucher type
+      // Prevent duplicate active voucher numbers for the same company and voucher type
       final duplicateNumber = await (_db.select(_db.vouchers)
             ..where((row) =>
                 row.companyId.equals(voucher.companyId) &
                 row.type.equals(voucher.type.name) &
                 row.voucherNumber.equals(voucher.voucherNumber) &
                 row.isDeleted.equals(false) &
+                row.status.isNotIn(const ['voided', 'cancelled']) &
                 row.id.equals(voucher.id).not()))
           .getSingleOrNull();
       if (duplicateNumber != null) {
@@ -497,6 +498,10 @@ class VoucherPostingEngine {
 
       // Ensure accounts exist for this company
       await ensureCompanyAccounts(voucher.companyId, fillLedgerDefaults: commands != null);
+      if (voucher.taxInCents > 0 && (voucher.type == VoucherType.sales || voucher.type == VoucherType.purchase)) {
+        final taxAccount = voucher.type == VoucherType.sales ? DefaultAccounts.outputGstId : DefaultAccounts.inputGstId;
+        await seedMissingLedgerAccountsFor(voucher.companyId, requiredOptionalAccounts: {"${voucher.companyId}_$taxAccount"});
+      }
 
       // Validate voucher rules before writing
       await _validateVoucher(voucher);
@@ -1194,6 +1199,10 @@ class VoucherPostingEngine {
       final commands = await LedgerCommandWriter.forCompany(_db, journal.companyId);
       await _assertPeriodOpen(journal.companyId, journal.date);
       await ensureCompanyAccounts(journal.companyId, fillLedgerDefaults: commands != null);
+      final inventoryAccount = "${journal.companyId}_${DefaultAccounts.inventoryId}";
+      if (opening && journal.lines.any((line) => line.accountId == inventoryAccount)) {
+        await seedMissingLedgerAccountsFor(journal.companyId, requiredOptionalAccounts: {inventoryAccount});
+      }
 
       final totalDebit = journal.totalDebit;
       final totalCredit = journal.totalCredit;

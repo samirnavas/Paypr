@@ -590,10 +590,19 @@ mixin DriftEntriesMixin on DriftLedgerRepositoryBase {
     int totalReceivable = 0;
     int totalPayable = 0;
 
+    if (await hasLedgerWorkspace(db, currentCompanyId)) {
+      final positions = await readLedgerTradePositions(db, currentCompanyId);
+      for (final party in parties) {
+        final position = positions[party.id];
+        totalReceivable += position?.receivables ?? 0;
+        totalPayable += position?.payables ?? 0;
+      }
+      return (totalReceivable, totalPayable);
+    }
+
     final balances = await readLedgerPartyBalances(db, currentCompanyId);
-    final canonical = await hasLedgerWorkspace(db, currentCompanyId);
     for (final p in parties) {
-      final balance = balances[p.id] ?? (canonical ? 0 : p.netBalanceInCents);
+      final balance = balances[p.id] ?? p.netBalanceInCents;
       if (balance > 0) {
         totalReceivable += balance;
       } else if (balance < 0) {

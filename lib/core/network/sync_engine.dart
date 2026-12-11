@@ -4755,16 +4755,23 @@ class SyncEngine {
     final rows = await (db.select(db.syncOutbox)
           ..where((row) => row.targetTable.equals(ledgerCommandOutboxTable).not()))
         .get();
+    Map<String, dynamic>? decode(SyncOutboxTableData row) {
+      try {
+        final value = jsonDecode(row.payload);
+        return value is Map<String, dynamic> ? mapToSnakeCase(value) : null;
+      } on FormatException {
+        return null;
+      }
+    }
     final pendingRecurrence = rows.any((row) =>
-        row.targetTable == 'exp_recurring_rules' &&
-        mapToSnakeCase(jsonDecode(row.payload) as Map<String, dynamic>)[
-          'profile_id'
-        ] == workspace);
+        row.targetTable == "exp_recurring_rules" &&
+        decode(row)?["profile_id"] == workspace);
     rows.sort((a, b) => tableDependencyRank(a.targetTable)
         .compareTo(tableDependencyRank(b.targetTable)));
     var complete = true;
     for (final row in rows) {
-      final payload = mapToSnakeCase(jsonDecode(row.payload) as Map<String, dynamic>);
+      final payload = decode(row);
+      if (payload == null) continue;
       final scope = row.targetTable == 'profiles'
           ? payload['id']
           : payload['profile_id'] ??
@@ -4956,7 +4963,7 @@ class SyncEngine {
   ) async {
     final rows = await db.customSelect(
       "SELECT * FROM sync_outbox WHERE table_name = ? "
-      r"AND json_extract(payload, '$.profile_id') = ? ORDER BY rowid",
+      r"AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.profile_id') END = ? ORDER BY rowid",
       variables: [Variable(ledgerCommandOutboxTable), Variable(workspace)],
       readsFrom: {db.syncOutbox},
     ).map((row) => db.syncOutbox.map(row.data)).get();
@@ -5019,7 +5026,14 @@ class SyncEngine {
             (row.targetTable.equals('companies') & row.recordId.equals(workspace))))
             .get();
         for (final entry in entries) {
-          final payload = mapToSnakeCase(jsonDecode(entry.payload) as SyncJson);
+          final SyncJson payload;
+          try {
+            final decoded = jsonDecode(entry.payload);
+            if (decoded is! SyncJson) continue;
+            payload = mapToSnakeCase(decoded);
+          } on FormatException {
+            continue;
+          }
           if (entry.mutationType == 'DELETE' ||
               payload['profile_id'] != workspace ||
               payload['is_deleted'] == true) {
@@ -5164,7 +5178,11 @@ class SyncEngine {
       setStatus(status);
       return SyncResult(
         status: status,
-        errorMessage: allConverted ? null : 'Some local changes need a supported workspace command.',
+                errorMessage: switch (outcome) {
+          WorkspaceSyncOutcome.conflicted => "A queued workspace change needs attention.",
+          WorkspaceSyncOutcome.current when !allConverted => "Some local changes need reconciliation before they can sync.",
+          _ => null,
+        },
       );
     } catch (_) {
       setStatus(SyncEngineStatus.error);

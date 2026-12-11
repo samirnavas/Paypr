@@ -8,18 +8,9 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
-import '../../data/models/voucher_model.dart';
 import '../../data/reporting/report_models.dart';
 import '../providers/company_providers.dart';
-import '../providers/ledger_providers.dart';
-import '../integrations/third_party_import_screen.dart';
-import '../ledger/ledger_workspace_views.dart';
-import '../ledger/chart_of_accounts_screen.dart';
-import '../ledger/manual_journal_screen.dart';
-import '../ledger/voucher_composer_screen.dart';
 import '../providers/reporting_providers.dart';
-import '../settings/delete_account_tile.dart' show exportActiveWorkspaceJson;
-import 'receivables_payables_screen.dart';
 import 'statement_preview_screen.dart';
 
 class ReportingHubScreen extends ConsumerWidget {
@@ -80,131 +71,59 @@ class ReportingHubScreen extends ConsumerWidget {
     }
 
     final reports = ref.watch(reportCatalogProvider);
+    final byId = {for (final report in reports) report.id: report};
+    Widget reportTile(String id) =>
+        _buildReportCard(context, byId[id]!, isIos, isDark);
     final body = AdaptivePageEntrance(
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          for (final report in reports
-              .where((report) => !ledgerStatementIds.contains(report.id))
-              .take(3))
-            _buildReportCard(context, report, isIos, isDark),
-          ListTile(
-            leading: const Icon(Icons.account_tree_outlined),
-            title: const Text('Chart of accounts'),
-            onTap: () => Navigator.of(context).push(
-              createAdaptivePageRoute(builder: (_) => const ChartOfAccountsScreen()),
+          for (final id in [
+            "rpt_pnl",
+            "rpt_balance_sheet",
+            "rpt_trial_balance",
+            "rpt_cash_flow",
+          ])
+            reportTile(id),
+          for (final (title, ids) in [
+            (
+              "Account Books",
+              ["rpt_general_ledger", "rpt_cash_bank_book", "rpt_day_book"],
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: const Text('Party statements'),
-            onTap: () => _selectStatement(context, ref),
-          ),
-          ListTile(
-            leading: const Icon(Icons.file_download_outlined),
-            title: const Text('Import parties from CSV'),
-            onTap: () => Navigator.of(context).push(
-              createAdaptivePageRoute(
-                builder: (_) => const Material(
-                  type: MaterialType.transparency,
-                  child: ThirdPartyImportScreen(csvOnly: true),
-                ),
-              ),
+            (
+              "Receivables & Payables",
+              [
+                "rpt_receivables_aging",
+                "rpt_payables_aging",
+                "rpt_party_balances",
+              ],
             ),
-          ),
-          ListTile(
-            leading: Icon(
-              isIos
-                  ? CupertinoIcons.arrow_down_doc
-                  : Icons.data_object_outlined,
+            (
+              "Registers",
+              [
+                "rpt_journal_register",
+                "rpt_receipt_register",
+                "rpt_payment_register",
+              ],
             ),
-            title: const Text('Export workspace as JSON'),
-            subtitle: const Text('Save full workspace backup as JSON'),
-            onTap: () => exportActiveWorkspaceJson(context: context, ref: ref),
-          ),
-          for (final report in reports
-              .where((report) => !ledgerStatementIds.contains(report.id))
-              .skip(3))
-            _buildReportCard(context, report, isIos, isDark),
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('New voucher (Receipt / Payment / Invoice / Bill / Contra)'),
-            onTap: () => Navigator.of(context).push(
-              createAdaptivePageRoute(
-                builder: (_) => const VoucherComposerScreen(
-                  initialType: VoucherType.receipt,
-                ),
-              ),
+            (
+              "Other Reports",
+              ["rpt_account_group_summary", "rpt_transaction_audit"],
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.menu_book_outlined),
-            title: const Text('Manual journal entry'),
-            onTap: () => Navigator.of(context).push(
-              createAdaptivePageRoute(
-                builder: (_) => const ManualJournalScreen(),
-              ),
+          ])
+            ExpansionTile(
+              title: Text(title),
+              children: [for (final id in ids) reportTile(id)],
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.call_received_outlined),
-            title: const Text('Accounts receivable & overdue'),
-            onTap: () => Navigator.of(context).push(
-              createAdaptivePageRoute(
-                builder: (_) => const ReceivablesPayablesScreen(
-                  initialIsPayables: false,
-                ),
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.call_made_outlined),
-            title: const Text('Accounts payable & bills'),
-            onTap: () => Navigator.of(context).push(
-              createAdaptivePageRoute(
-                builder: (_) => const ReceivablesPayablesScreen(
-                  initialIsPayables: true,
-                ),
-              ),
-            ),
-          ),
-          for (final report in reports.where((report) => ledgerStatementIds.contains(report.id)))
-            _buildReportCard(context, report, isIos, isDark),
         ],
       ),
     );
     return embedded
         ? body
-        : AdaptiveScaffold(title: 'Ledger reports', body: body);
-  }
-
-  Future<void> _selectStatement(BuildContext context, WidgetRef ref) async {
-    final company = ref.read(activeCompanyProvider).id;
-    try {
-      final parties = await ref.read(ledgerRepositoryProvider).getParties();
-      if (!context.mounted || ref.read(activeCompanyProvider).id != company) {
-        return;
-      }
-      final selected = await showLedgerPartyPicker(context, parties);
-      if (selected != null &&
-          context.mounted &&
-          ref.read(activeCompanyProvider).id == company) {
-        Navigator.of(context).push(
-          createAdaptivePageRoute(
-            builder: (_) => Material(
-              type: MaterialType.transparency,
-              child: StatementPreviewScreen(partyId: selected.id),
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Could not load parties')));
-      }
-    }
+        : AdaptiveScaffold(
+            title: "Ledger reports",
+            body: Material(type: MaterialType.transparency, child: body),
+          );
   }
 
   Widget _buildReportCard(

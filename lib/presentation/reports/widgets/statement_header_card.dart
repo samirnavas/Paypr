@@ -6,18 +6,23 @@ import '../../../core/constants/typography.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/models/party_model.dart';
+import '../../../data/models/journal_model.dart';
 
 /// Statement Header Card displaying Party name, type, phone, and total gave/got stats.
 class StatementHeaderCard extends StatelessWidget {
   final Party party;
   final int totalGave;
   final int totalGot;
+  final TradeBalances? balances;
+  final String currencyCode;
 
   const StatementHeaderCard({
     super.key,
     required this.party,
     required this.totalGave,
     required this.totalGot,
+    this.balances,
+    this.currencyCode = "INR",
   });
 
   @override
@@ -52,19 +57,7 @@ class StatementHeaderCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(party.name, style: AppTypography.headlineMedium),
-            Text(
-              party.type.displayName,
-              style: AppTypography.labelSmall.copyWith(
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-          ],
-        ),
+        Text(party.name, style: AppTypography.headlineMedium),
         const SizedBox(height: 4),
         Text(party.phoneNumber, style: AppTypography.bodyMedium),
         const Divider(height: 24),
@@ -84,7 +77,10 @@ class StatementHeaderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  CurrencyFormatter.format(totalGave),
+                  CurrencyFormatter.format(
+                    totalGave,
+                    currencyCode: currencyCode,
+                  ),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -106,7 +102,10 @@ class StatementHeaderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  CurrencyFormatter.format(totalGot),
+                  CurrencyFormatter.format(
+                    totalGot,
+                    currencyCode: currencyCode,
+                  ),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -117,6 +116,19 @@ class StatementHeaderCard extends StatelessWidget {
             ),
           ],
         ),
+        if (balances case final trade?) ...[
+          const Divider(height: 24),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              for (final (label, amount) in trade.amounts)
+                Text(
+                  '$label ${CurrencyFormatter.format(amount, currencyCode: currencyCode)}',
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }

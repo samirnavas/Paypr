@@ -7,16 +7,22 @@ import '../../../core/constants/typography.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/widgets/amount_text.dart';
 import '../../../data/models/party_model.dart';
+import '../../../data/models/journal_model.dart';
+import '../../../core/utils/currency_formatter.dart';
 
 /// Top sticky header for PartyLedgerScreen displaying initials/avatar, phone, call button, and net balance.
 class PartyLedgerHeroHeader extends StatelessWidget {
   final Party party;
   final VoidCallback onCall;
+  final TradeBalances? balances;
+  final String currencyCode;
 
   const PartyLedgerHeroHeader({
     super.key,
     required this.party,
     required this.onCall,
+    this.balances,
+    this.currencyCode = "INR",
   });
 
   String _getInitials(String name) {
@@ -38,6 +44,7 @@ class PartyLedgerHeroHeader extends StatelessWidget {
         ? colors.warning
         : colors.adjustment;
 
+    final trade = balances;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -58,10 +65,13 @@ class PartyLedgerHeroHeader extends StatelessWidget {
           ),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runSpacing: 12,
+        spacing: 12,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               if (!isIos) ...[
                 Container(
@@ -138,32 +148,43 @@ class PartyLedgerHeroHeader extends StatelessWidget {
             ],
           ),
 
-          // Net Balance in Bold Typography
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                party.netBalanceInCents > 0
-                    ? "YOU'LL GET"
-                    : party.netBalanceInCents < 0
-                    ? "YOU'LL GIVE"
-                    : 'SETTLED',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: balanceColor,
+          if (trade == null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(party.balanceLabel),
+                AmountText(
+                  amountInCents: party.netBalanceInCents,
+                  variant: AmountVariant.large,
+                  absolute: true,
+                  overrideColor: balanceColor,
                 ),
-              ),
-              const SizedBox(height: 2),
-              AmountText(
-                amountInCents: party.netBalanceInCents,
-                variant: AmountVariant.large,
-                absolute: true,
-                overrideColor: balanceColor,
-              ),
-            ],
-          ),
+              ],
+            )
+          else if (!trade.hasOutstanding)
+            const Text('Settled')
+          else
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                for (final (label, amount) in trade.amounts)
+                  if (amount > 0)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label),
+                        Text(
+                          CurrencyFormatter.format(
+                            amount,
+                            currencyCode: currencyCode,
+                          ),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ],
+                    ),
+              ],
+            ),
         ],
       ),
     );

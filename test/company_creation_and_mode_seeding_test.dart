@@ -107,7 +107,7 @@ void main() {
       expect(accounts.length, equals(17));
     });
 
-    test('ledger company gets the existing chart and chosen modules', () async {
+    test('ledger company gets the essential chart and retains chosen modules', () async {
       final chosenModules = {
         AppModule.parties,
         AppModule.vouchers,
@@ -135,16 +135,16 @@ void main() {
             ..where((t) => t.companyId.equals('cmp_ledger_1') & t.isDeleted.equals(false)))
           .get();
 
-      // Check standard double-entry chart accounts exist
+      // Retain system accounts used by everyday Ledger postings.
       expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.arId}'), isTrue);
       expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.apId}'), isTrue);
-      expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.inventoryId}'), isTrue);
-      expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.inputGstId}'), isTrue);
-      expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.outputGstId}'), isTrue);
+      expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.inventoryId}'), isFalse);
+      expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.inputGstId}'), isFalse);
+      expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.outputGstId}'), isFalse);
       expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.salesId}'), isTrue);
       expect(accounts.any((a) => a.id == 'cmp_ledger_1_${DefaultAccounts.purchasesCogsId}'), isTrue);
 
-      final expectedDefaultCount = DefaultAccounts.getDefaultAccounts('cmp_ledger_1').length;
+      final expectedDefaultCount = DefaultAccounts.getEssentialAccounts('cmp_ledger_1').length;
       expect(accounts.length, equals(expectedDefaultCount));
 
       // Verify company in DB has chosen modules

@@ -9,8 +9,6 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
-import '../../core/widgets/adaptive_segmented_control.dart';
-import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/local/database.dart';
 import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/party_model.dart';
@@ -18,7 +16,7 @@ import '../../data/models/transaction_model.dart';
 import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
-import '../reports/receivables_payables_screen.dart';
+import '../providers/voucher_providers.dart';
 import 'add_entry_bottom_sheet.dart';
 import 'manual_journal_screen.dart';
 import 'voucher_composer_screen.dart';
@@ -123,7 +121,11 @@ Stream<List<_ActivityRow>> _watchActivity(
       .asyncMap((result) async {
         final canonical = await hasLedgerWorkspace(db, companyId);
         final postings = canonical
-            ? await readLedgerPartyPostings(db, companyId, partyId: filter.partyId)
+            ? await readLedgerPartyPostings(
+                db,
+                companyId,
+                partyId: filter.partyId,
+              )
             : const <LedgerPartyPosting>[];
         final running = ledgerRunningBalances(postings);
         final projected = ledgerEntryPostings(postings);
@@ -141,13 +143,19 @@ Stream<List<_ActivityRow>> _watchActivity(
               name: item.read<String>('party_name'),
               phoneNumber: item.read<String>('party_phone'),
               type: PartyType.values.byName(item.read<String>('party_type')),
-              netBalanceInCents: canonical ? balances[row.partyId] ?? 0 : item.read<int>('party_balance'),
+              netBalanceInCents: canonical
+                  ? balances[row.partyId] ?? 0
+                  : item.read<int>('party_balance'),
               lastUpdated: item.read<DateTime>('party_updated'),
             ),
             entry: LedgerEntry(
               id: row.id,
               partyId: row.partyId,
-              type: posting == null ? row.type : posting.delta > 0 ? EntryType.gave : EntryType.got,
+              type: posting == null
+                  ? row.type
+                  : posting.delta > 0
+                  ? EntryType.gave
+                  : EntryType.got,
               amountInCents: posting?.delta.abs() ?? row.amountInCents,
               date: row.date,
               note: row.note,
@@ -178,106 +186,69 @@ final _transactionParties = StreamProvider.autoDispose<Map<String, String>>((
 Future<void> openLedgerTransaction(
   BuildContext context,
   WidgetRef ref, {
-  required VoidCallback onAddParty,
+  Party? party,
 }) async {
   final companyId = ref.read(activeCompanyIdProvider);
-  try {
-    final parties = await ref.read(ledgerRepositoryProvider).getParties();
-    if (!context.mounted || companyId != ref.read(activeCompanyIdProvider)) {
-      return;
-    }
-    if (parties.isEmpty) {
-      onAddParty();
-      return;
-    }
-    final party = await showLedgerPartyPicker(context, parties);
-    if (party != null &&
-        context.mounted &&
-        companyId == ref.read(activeCompanyIdProvider)) {
-      _entrySheet(context, party);
-    }
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not load parties. Please try again.'),
-        ),
-      );
-    }
-  }
-}
-
-Future<Party?> showLedgerPartyPicker(
-  BuildContext context,
-  List<Party> parties,
-) {
-  var search = '';
-  return showModalBottomSheet<Party>(
-    context: context,
-    useSafeArea: true,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (sheetContext) => StatefulBuilder(
-      builder: (context, update) {
-        final matches = parties
-            .where(
-              (party) =>
-                  party.name.toLowerCase().contains(search) ||
-                  party.phoneNumber.contains(search),
-            )
-            .toList();
-        return SizedBox(
-          height: MediaQuery.sizeOf(context).height * .6,
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: Column(
-              children: [
-                const ListTile(title: Text('Select a party')),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AdaptiveThemeHelper.isIos(context)
-                      ? CupertinoSearchTextField(
-                          onChanged: (value) =>
-                              update(() => search = value.trim().toLowerCase()),
-                        )
-                      : SearchBar(
-                          hintText: 'Search parties',
-                          onChanged: (value) =>
-                              update(() => search = value.trim().toLowerCase()),
-                        ),
+  final options = <(String, IconData, VoucherType)>[
+    ("To Receive", Icons.arrow_downward_rounded, VoucherType.sales),
+    ("To Pay", Icons.arrow_upward_rounded, VoucherType.purchase),
+    ("Received", Icons.call_received, VoucherType.receipt),
+    ("Paid", Icons.call_made, VoucherType.payment),
+    if (party == null) ...[
+      ("Transfer", Icons.swap_horiz, VoucherType.contra),
+      ("Journal", Icons.menu_book_outlined, VoucherType.journal),
+    ],
+  ];
+  final type = await (AdaptiveThemeHelper.isIos(context)
+      ? showCupertinoModalPopup<VoucherType>(
+          context: context,
+          builder: (sheet) => CupertinoActionSheet(
+            title: const Text("Add Transaction"),
+            actions: [
+              for (final (label, _, type) in options)
+                CupertinoActionSheetAction(
+                  onPressed: () => Navigator.pop(sheet, type),
+                  child: Text(label),
                 ),
-                Expanded(
-                  child: matches.isEmpty
-                      ? Center(
-                          child: Text(
-                            parties.isEmpty
-                                ? 'Add a party first'
-                                : 'No matching parties',
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: matches.length,
-                          itemBuilder: (_, index) {
-                            final party = matches[index];
-                            return ListTile(
-                              title: Text(party.name),
-                              subtitle: Text(
-                                party.type == PartyType.customer
-                                    ? 'Customer'
-                                    : 'Supplier',
-                              ),
-                              onTap: () => Navigator.pop(sheetContext, party),
-                            );
-                          },
-                        ),
-                ),
-              ],
+            ],
+            cancelButton: CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(sheet),
+              child: const Text("Cancel"),
             ),
           ),
-        );
-      },
+        )
+      : showModalBottomSheet<VoucherType>(
+          context: context,
+          useSafeArea: true,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (sheet) => SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ListTile(title: Text("Add Transaction")),
+                  for (final (label, icon, type) in options)
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(label),
+                      onTap: () => Navigator.pop(sheet, type),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ));
+  if (type == null ||
+      !context.mounted ||
+      ref.read(activeCompanyIdProvider) != companyId) {
+    return;
+  }
+  await Navigator.of(context).push(
+    createAdaptivePageRoute(
+      builder: (_) => type == VoucherType.journal
+          ? const ManualJournalScreen()
+          : VoucherComposerScreen(initialType: type, initialPartyId: party?.id),
     ),
   );
 }
@@ -297,33 +268,6 @@ void _entrySheet(BuildContext context, Party party, [LedgerEntry? entry]) {
       entryToEdit: entry,
     ),
   );
-}
-
-class LedgerPartyFilters extends ConsumerWidget {
-  const LedgerPartyFilters({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(selectedPartyTypeFilterProvider);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: AdaptiveSegmentedControl<String>(
-        groupValue: current?.name ?? 'all',
-        children: const {
-          'all': Text('All'),
-          'customer': Text('Customers'),
-          'supplier': Text('Suppliers'),
-        },
-        onValueChanged: (value) => ref
-            .read(selectedPartyTypeFilterProvider.notifier)
-            .setFilter(switch (value) {
-              'customer' => PartyType.customer,
-              'supplier' => PartyType.supplier,
-              _ => null,
-            }),
-      ),
-    );
-  }
 }
 
 Future<void> showArchivedLedgerParties(
@@ -347,19 +291,21 @@ Future<void> showArchivedLedgerParties(
         child: Column(
           children: [
             Text(
-              'Archived parties',
+              'Archived entities',
               style: Theme.of(sheetContext).textTheme.titleLarge,
             ),
             Expanded(
               child: parties.isEmpty
-                  ? const Center(child: Text('No archived parties'))
+                  ? const Center(child: Text('No archived entities'))
                   : ListView.builder(
                       itemCount: parties.length,
                       itemBuilder: (context, index) {
                         final party = parties[index];
                         return ListTile(
                           title: Text(party.name),
-                          subtitle: Text(party.type.name),
+                          subtitle: party.phoneNumber.isEmpty
+                              ? null
+                              : Text(party.phoneNumber),
                           trailing: TextButton(
                             onPressed: () async {
                               try {
@@ -437,84 +383,116 @@ Future<void> showArchivedLedgerParties(
   }
 }
 
-class LedgerBalanceCard extends ConsumerWidget {
-  const LedgerBalanceCard({super.key});
+typedef _HistoryRow = ({
+  VoucherModel? voucher,
+  JournalTableData? journal,
+  _ActivityRow? legacy,
+});
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final company = ref.watch(activeCompanyProvider);
-    final summary = ref.watch(businessSummaryProvider);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: summary.when(
-        data: (value) => LiquidGlassCard(
-          borderRadius: 24,
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: _Balance(
-                  label: 'To receive',
-                  cents: value.$1,
-                  currency: company.currencyCode,
-                  color: scheme.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _Balance(
-                  label: 'To pay',
-                  cents: value.$2,
-                  currency: company.currencyCode,
-                  color: scheme.tertiary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        loading: () => const _Loading(),
-        error: (_, _) =>
-            _Retry(onRetry: () => ref.invalidate(businessSummaryProvider)),
-      ),
-    );
-  }
-}
+final _transactionHistory = FutureProvider.autoDispose
+    .family<List<_HistoryRow>, _ActivityFilter>((ref, filter) async {
+      ref.watch(ledgerFinancialUpdatesProvider);
+      final db = ref.watch(appDatabaseProvider);
+      final id = ref.watch(activeCompanyIdProvider);
+      if (!ref.watch(activeCompanyProvider).isLedger) return const [];
+      final repo = ref.watch(voucherRepositoryProvider);
+      final parties = await ref.watch(_transactionParties.future);
+      final vouchers = await repo.getVouchers();
+      final journals = await (db.select(
+        db.journals,
+      )..where((j) => j.companyId.equals(id))).get();
+      final represented = <String>{
+        for (final voucher in vouchers) "vch_entry_${voucher.id}",
+        for (final journal in journals) ...[
+          journal.id,
+          if (journal.id.startsWith("jnl_entry_")) journal.id.substring(10),
+        ],
+      };
+      final journalIds = journals.map((j) => j.id).toSet();
+      final vouchersById = vouchers.map((v) => v.id).toSet();
+      // Existing party entries retain receipt images, detail, edit and void actions.
+      // Keep each source transaction once, including workspace history without a party.
+      final entries = await _watchActivity(db, id, (
+        limit: 2147483647,
+        includeVoids: true,
+        partyId: filter.partyId,
+        type: null,
+        start: filter.start,
+        end: filter.end,
+        search: filter.search,
+      )).first;
+      final legacy = [
+        for (final row in entries)
+          if (!row.entry.id.startsWith("vch_entry_") ||
+              !represented.contains(row.entry.id))
+            row,
+      ];
+      final legacyByJournal = {
+        for (final row in legacy) ...[
+          row.entry.id,
+          "jnl_entry_${row.entry.id}",
+        ],
+      };
+      final partyJournalIds = filter.partyId == null
+          ? null
+          : (await (db.select(db.journalLines)..where(
+                      (line) =>
+                          line.companyId.equals(id) &
+                          line.partyId.equals(filter.partyId!) &
+                          line.isDeleted.equals(false),
+                    ))
+                    .get())
+                .map((line) => line.journalId)
+                .toSet();
+      bool within(DateTime date) =>
+          (filter.start == null || !date.isBefore(filter.start!)) &&
+          (filter.end == null || date.isBefore(filter.end!));
+      bool matches(String text) => text.toLowerCase().contains(filter.search);
+      return <_HistoryRow>[
+        for (final v in vouchers)
+          if (!v.type.isOrderOrEstimate &&
+              (filter.partyId == null || v.partyId == filter.partyId) &&
+              within(v.date) &&
+              matches(
+                "${v.voucherNumber} ${v.partyName ?? parties[v.partyId] ?? ""} ${v.narration ?? ""}",
+              ))
+            (voucher: v, journal: null, legacy: null),
+        for (final j in journals)
+          if ((!j.isDeleted || j.status == "voided") &&
+              !legacyByJournal.contains(j.id) &&
+              !vouchersById.contains(j.voucherId) &&
+              within(j.date) &&
+              (partyJournalIds == null || partyJournalIds.contains(j.id)) &&
+              matches("${j.journalNumber} ${j.narration ?? ""}"))
+            (voucher: null, journal: j, legacy: null),
+        for (final row in legacy)
+          if (!(row.entry.id.startsWith("open_") ||
+                  row.entry.id.startsWith("journal_entry_")) ||
+              !journalIds.any(
+                (id) =>
+                    row.entry.id.startsWith("journal_entry_${id}_") ||
+                    row.entry.id.endsWith("_$id"),
+              ))
+            (voucher: null, journal: null, legacy: row),
+      ]..sort((a, b) => _historyDate(b).compareTo(_historyDate(a)));
+    });
 
-class _Balance extends StatelessWidget {
-  const _Balance({
-    required this.label,
-    required this.cents,
-    required this.currency,
-    required this.color,
-  });
-  final String label, currency;
-  final int cents;
-  final Color color;
+DateTime _historyDate(_HistoryRow row) =>
+    row.voucher?.date ?? row.journal?.date ?? row.legacy!.entry.date;
 
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.labelLarge),
-      const SizedBox(height: 4),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          CurrencyFormatter.format(cents, currencyCode: currency),
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    ],
-  );
-}
+String _transactionLabel(VoucherType type) => switch (type) {
+  VoucherType.sales => "Invoice",
+  VoucherType.purchase => "Bill",
+  VoucherType.receipt => "Receipt",
+  VoucherType.payment => "Payment",
+  VoucherType.journal => "Journal",
+  VoucherType.contra || VoucherType.transfer => "Transfer / Contra",
+  _ => type.displayName,
+};
 
 class LedgerTransactionsView extends ConsumerStatefulWidget {
-  const LedgerTransactionsView({super.key});
+  const LedgerTransactionsView({super.key, this.partyId});
+  final String? partyId;
   @override
   ConsumerState<LedgerTransactionsView> createState() =>
       _LedgerTransactionsViewState();
@@ -526,174 +504,114 @@ class _LedgerTransactionsViewState
   int _limit = _pageSize;
   String _query = '';
   String? _partyId;
-  EntryType? _type;
+  VoucherType? _type;
   DateTimeRange? _range;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Material(type: MaterialType.transparency, child: _buildHistory(context));
+
+  Widget _buildHistory(BuildContext context) {
     final parties =
-        ref.watch(_transactionParties).asData?.value ?? const <String, String>{};
-    final activeParty = parties.containsKey(_partyId) ? _partyId : null;
+        ref.watch(_transactionParties).asData?.value ??
+        const <String, String>{};
+    final activeParty =
+        widget.partyId ?? (parties.containsKey(_partyId) ? _partyId : null);
     final companyId = ref.watch(activeCompanyIdProvider);
     final end = _range?.end;
-    final page = ledgerActivityPageProvider((
-      limit: _limit + 1,
+    final page = _transactionHistory((
+      limit: 2147483647,
       includeVoids: true,
       partyId: activeParty,
-      type: _type,
+      type: null,
       start: _range?.start,
       end: end == null ? null : DateTime(end.year, end.month, end.day + 1),
       search: _query,
     ));
-    final activity = ref.watch(page);
-    return activity.when(
-      loading: () => const _Loading(),
-      error: (_, _) => _Retry(onRetry: () => ref.invalidate(page)),
-      data: (rows) {
-        final filtered = rows.take(_limit).toList();
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: AdaptiveThemeHelper.isIos(context)
-                  ? CupertinoSearchTextField(onChanged: _search)
-                  : SearchBar(
-                      hintText: 'Search transactions',
-                      leading: const Icon(Icons.search),
-                      onChanged: _search,
-                    ),
+    final result = ref.watch(page);
+    final rows = (result.value ?? const <_HistoryRow>[])
+        .where(
+          (row) =>
+              _type == null ||
+              _type ==
+                  (row.voucher?.type == VoucherType.transfer
+                      ? VoucherType.contra
+                      : row.voucher?.type) ||
+              (_type == VoucherType.journal && row.journal != null) ||
+              (row.legacy != null &&
+                  _type ==
+                      (row.legacy!.entry.type == EntryType.got
+                          ? VoucherType.receipt
+                          : VoucherType.payment)),
+        )
+        .toList();
+    final filtered = rows.take(_limit).toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: AdaptiveThemeHelper.isIos(context)
+              ? CupertinoSearchTextField(
+                  placeholder: "Search transactions",
+                  onChanged: _search,
+                )
+              : SearchBar(
+                  hintText: 'Search transactions',
+                  leading: const Icon(Icons.search),
+                  onChanged: _search,
+                ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            icon: const Icon(Icons.filter_list),
+            label: Text(
+              activeParty != null || _type != null || _range != null
+                  ? "Filters applied"
+                  : "Filters",
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  DropdownButton<String>(
-                    value: activeParty ?? '',
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('All parties'),
-                      ),
-                      for (final party in parties.entries)
-                        DropdownMenuItem(
-                          value: party.key,
-                          child: Text(
-                            party.value,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() {
-                      _partyId = value;
-                      _limit = _pageSize;
-                    }),
+            onPressed: () => _showFilters(parties, activeParty),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: result.isLoading && !result.hasValue
+              ? const _Loading()
+              : result.hasError
+              ? _Retry(onRetry: () => ref.invalidate(page))
+              : filtered.isEmpty
+              ? Center(
+                  child: Text(
+                    activeParty == null &&
+                            _type == null &&
+                            _range == null &&
+                            _query.isEmpty
+                        ? 'No transactions yet'
+                        : 'No matching transactions',
                   ),
-                  DropdownButton<String>(
-                    value: _type?.name ?? '',
-                    items: const [
-                      DropdownMenuItem(value: '', child: Text('All types')),
-                      DropdownMenuItem(value: 'gave', child: Text('You gave')),
-                      DropdownMenuItem(value: 'got', child: Text('You got')),
-                    ],
-                    onChanged: (value) => setState(
-                      () => _type = switch (value) {
-                        'gave' => EntryType.gave,
-                        'got' => EntryType.got,
-                        _ => null,
-                      },
-                    ),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.calendar_today_outlined, size: 16),
-                    label: Text(
-                      _range == null
-                          ? 'Dates'
-                          : '${DateFormatter.formatShortDate(_range!.start)} – ${DateFormatter.formatShortDate(_range!.end)}',
-                    ),
-                    onPressed: _pickDates,
-                  ),
-                  if (_range != null)
-                    IconButton(
-                      tooltip: 'Clear dates',
-                      icon: const Icon(Icons.close),
-                      onPressed: () => setState(() => _range = null),
-                    ),
-                  ActionChip(
-                    avatar: const Icon(Icons.receipt_long_outlined, size: 16),
-                    label: const Text('Voucher'),
-                    onPressed: () => Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (_) => const VoucherComposerScreen(
-                          initialType: VoucherType.receipt,
-                        ),
-                      ),
-                    ),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.menu_book_outlined, size: 16),
-                    label: const Text('Journal'),
-                    onPressed: () => Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (_) => const ManualJournalScreen(),
-                      ),
-                    ),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.pending_actions_outlined, size: 16),
-                    label: const Text('Due & Aging'),
-                    onPressed: () => Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (_) => const ReceivablesPayablesScreen(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: filtered.isEmpty
-                  ? Center(
-                      child: Text(
-                        activeParty == null &&
-                                _type == null &&
-                                _range == null &&
-                                _query.isEmpty
-                            ? 'No transactions yet'
-                            : 'No matching transactions',
-                      ),
-                    )
-                  : ListView.separated(
-                      key: PageStorageKey((
-                        companyId,
-                        activeParty,
-                        _type,
-                        _range,
-                        _query,
-                      )),
-                      padding: const EdgeInsets.only(bottom: 88),
-                      itemCount:
-                          filtered.length + (rows.length > _limit ? 1 : 0),
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, indent: 64),
-                      itemBuilder: (_, index) => index == filtered.length
-                          ? TextButton(
-                              onPressed: () =>
-                                  setState(() => _limit += _pageSize),
-                              child: const Text('Load more'),
-                            )
-                          : _TransactionTile(
-                              party: filtered[index].party,
-                              entry: filtered[index].entry,
-                              archived: filtered[index].archived,
-                            ),
-                    ),
-            ),
-          ],
-        );
-      },
+                )
+              : ListView.separated(
+                  key: PageStorageKey((
+                    companyId,
+                    activeParty,
+                    _type,
+                    _range,
+                    _query,
+                  )),
+                  padding: const EdgeInsets.only(bottom: 88),
+                  itemCount: filtered.length + (rows.length > _limit ? 1 : 0),
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, indent: 64),
+                  itemBuilder: (_, index) => index == filtered.length
+                      ? TextButton(
+                          onPressed: () => setState(() => _limit += _pageSize),
+                          child: const Text('Load more'),
+                        )
+                      : _historyTile(filtered[index]),
+                ),
+        ),
+      ],
     );
   }
 
@@ -702,14 +620,174 @@ class _LedgerTransactionsViewState
     _limit = _pageSize;
   });
 
-  Future<void> _pickDates() async {
-    final range = await pickLedgerDates(context, initial: _range);
-    if (mounted && range != null) {
+  void _showFilters(Map<String, String> parties, String? activeParty) async {
+    var party = activeParty;
+    var type = _type;
+    var range = _range;
+    final apply = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                "Filter transactions",
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (widget.partyId == null)
+                DropdownButton<String>(
+                  value: party ?? "",
+                  isExpanded: true,
+                  items: [
+                    const DropdownMenuItem(
+                      value: "",
+                      child: Text("All entities"),
+                    ),
+                    for (final item in parties.entries)
+                      DropdownMenuItem(
+                        value: item.key,
+                        child: Text(item.value),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      update(() => party = value == "" ? null : value),
+                ),
+              DropdownButton<VoucherType>(
+                value: type,
+                isExpanded: true,
+                hint: const Text("All transaction types"),
+                items: [
+                  for (final value in [
+                    VoucherType.receipt,
+                    VoucherType.payment,
+                    VoucherType.sales,
+                    VoucherType.purchase,
+                    VoucherType.contra,
+                    VoucherType.journal,
+                    VoucherType.income,
+                    VoucherType.expense,
+                  ])
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(_transactionLabel(value)),
+                    ),
+                ],
+                onChanged: (value) => update(() => type = value),
+              ),
+              ListTile(
+                title: Text(
+                  range == null
+                      ? "All dates"
+                      : "${DateFormatter.formatShortDate(range!.start)} \u2013 ${DateFormatter.formatShortDate(range!.end)}",
+                ),
+                leading: const Icon(Icons.calendar_today_outlined),
+                onTap: () async {
+                  final picked = await pickLedgerDates(context, initial: range);
+                  if (context.mounted && picked != null) {
+                    update(() => range = picked);
+                  }
+                },
+              ),
+              OverflowBar(
+                children: [
+                  TextButton(
+                    onPressed: () => update(() {
+                      party = null;
+                      type = null;
+                      range = null;
+                    }),
+                    child: const Text("Reset"),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(sheet, true),
+                    child: const Text("Apply filters"),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (apply == true && mounted) {
       setState(() {
+        _partyId = party;
+        _type = type;
         _range = range;
         _limit = _pageSize;
       });
     }
+  }
+
+  Widget _historyTile(_HistoryRow row) {
+    if (row.legacy case final legacy?) {
+      return _TransactionTile(
+        party: legacy.party,
+        entry: legacy.entry,
+        archived: legacy.archived,
+      );
+    }
+    final v = row.voucher;
+    final j = row.journal;
+    final currency = ref.watch(activeCompanyProvider).currencyCode;
+    final title = v == null
+        ? j!.narration ?? "Journal"
+        : _transactionLabel(v.type);
+    final reference = v?.voucherNumber ?? j!.journalNumber;
+    final status = v?.status.name ?? j!.status;
+    final amount = CurrencyFormatter.format(
+      v?.totalAmountInCents ?? j!.totalAmountInCents,
+      currencyCode: currency,
+    );
+    final editable =
+        v != null &&
+        v.items.isEmpty &&
+        (v.status == VoucherStatus.draft || v.status == VoucherStatus.posted) &&
+        [
+          VoucherType.receipt,
+          VoucherType.payment,
+          VoucherType.sales,
+          VoucherType.purchase,
+          VoucherType.contra,
+        ].contains(v.type);
+    return ListTile(
+      title: Text(title),
+      subtitle: Text(
+        [
+          reference,
+          ?v?.partyName,
+          DateFormatter.formatShortDate(_historyDate(row)),
+          if (status != "posted") status,
+        ].join(" \u00b7 "),
+      ),
+      trailing: Text(
+        amount,
+        style: status == "voided"
+            ? const TextStyle(decoration: TextDecoration.lineThrough)
+            : null,
+      ),
+      onTap: () async {
+        final edit = await showAdaptiveConfirmDialog(
+          context: context,
+          title: title,
+          message: [reference, amount, ?v?.narration, status].join("\n"),
+          confirmLabel: editable ? "Edit" : "Done",
+          cancelLabel: "Close",
+        );
+        if (!edit || !editable || !mounted) return;
+        Navigator.of(context).push(
+          createAdaptivePageRoute(
+            builder: (_) =>
+                VoucherComposerScreen(initialType: v.type, existing: v),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -727,7 +805,21 @@ class _TransactionTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currency = ref.watch(activeCompanyProvider).currencyCode;
     final gave = entry.type == EntryType.gave;
-    final direction = gave ? 'You gave' : 'You got';
+    final direction = switch ((
+      entry.isPaymentFor(party.type),
+      party.type,
+      gave,
+    )) {
+      _
+          when entry.id.startsWith("entry_init_") ||
+              entry.id.startsWith("open_") =>
+        "Opening balance",
+      (true, _, true) => "Payment",
+      (true, _, false) => "Receipt",
+      (false, PartyType.customer, true) => "Invoice",
+      (false, PartyType.supplier, false) => "Bill",
+      _ => "Adjustment",
+    };
     return ListTile(
       leading: CircleAvatar(
         child: Icon(gave ? Icons.arrow_upward : Icons.arrow_downward, size: 18),

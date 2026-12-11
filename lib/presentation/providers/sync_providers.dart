@@ -26,6 +26,9 @@ final pendingSyncCountProvider = StreamProvider.autoDispose<int>((ref) {
 
 class SyncNotifier extends Notifier<SyncStatus> {
   DateTime? _lastSyncTime;
+  String? _workspaceIssue;
+
+  String? get workspaceIssue => _workspaceIssue;
   bool _isSyncing = false;
   String? _syncCompanyId;
   String? _syncUserId;
@@ -59,6 +62,7 @@ class SyncNotifier extends Notifier<SyncStatus> {
     _syncCompanyId = activeCompany.id;
     _syncUserId = userId;
     _isSyncing = true;
+    _workspaceIssue = null;
     state = SyncStatus.syncing;
 
     try {
@@ -71,6 +75,8 @@ class SyncNotifier extends Notifier<SyncStatus> {
         trace.finish();
       }
       if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return result;
+      _workspaceIssue = result.errorMessage ?? (result.tableErrors.isNotEmpty
+          ? "Some account or workspace changes could not sync." : null);
       state = result.status;
       _lastSyncTime = DateTime.now();
 

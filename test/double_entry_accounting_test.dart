@@ -565,7 +565,9 @@ void main() {
       // Liabilities + Equity = 1200 + 10800 = ₹12,000 == Assets
       expect(bs.summary['isBalanced'], isTrue);
       expect(bs.summary['totalAssets'], equals(CurrencyFormatter.format(1200000)));
-      expect(bs.summary['totalLiabilities'], equals(CurrencyFormatter.format(1200000)));
+      expect(bs.summary['totalLiabilities'], CurrencyFormatter.format(120000));
+      expect(bs.summary['totalEquity'], CurrencyFormatter.format(1080000));
+      expect(bs.summary['totalLiabilitiesAndEquity'], CurrencyFormatter.format(1200000));
     });
 
     test('11. MULTI-COMPANY isolation prevents data leaking across companies', () async {

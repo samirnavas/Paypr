@@ -25,7 +25,8 @@ enum AccountType {
 
   /// Normal balance: Assets and Expenses increase with Debit.
   /// Liabilities, Equity, and Income increase with Credit.
-  bool get isDebitNormal => this == AccountType.asset || this == AccountType.expense;
+  bool get isDebitNormal =>
+      this == AccountType.asset || this == AccountType.expense;
 }
 
 class AccountModel {
@@ -65,6 +66,12 @@ class AccountModel {
     required this.updatedAt,
   });
 
+  bool get isCashOrBank =>
+      type == AccountType.asset &&
+      (kind == "wallet" ||
+          code.startsWith("10") ||
+          RegExp(r"\b(cash|bank|wallet|upi)\b").hasMatch(name.toLowerCase()));
+
   AccountModel copyWith({
     String? id,
     String? companyId,
@@ -97,7 +104,8 @@ class AccountModel {
       isDeleted: isDeleted ?? this.isDeleted,
       description: description ?? this.description,
       iconName: iconName ?? this.iconName,
-      currentBalanceInCents: currentBalanceInCents ?? this.currentBalanceInCents,
+      currentBalanceInCents:
+          currentBalanceInCents ?? this.currentBalanceInCents,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -139,7 +147,8 @@ class AccountModel {
       parentAccountId: map['parentAccountId'] as String?,
       isSystem: (map['isSystem'] as bool?) ?? false,
       isActive: (map['isActive'] as bool?) ?? true,
-      isDeleted: (map['isDeleted'] as bool?) ?? (map['is_deleted'] as bool?) ?? false,
+      isDeleted:
+          (map['isDeleted'] as bool?) ?? (map['is_deleted'] as bool?) ?? false,
       description: map['description'] as String?,
       iconName: map['iconName'] as String?,
       currentBalanceInCents: (map['currentBalanceInCents'] as int?) ?? 0,
@@ -182,7 +191,27 @@ class DefaultAccounts {
   static const String directExpensesId = 'acc_direct_expenses';
   static const String indirectExpensesId = 'acc_indirect_expenses';
 
-  static List<AccountModel> getDefaultAccounts(String companyId, [DateTime? now]) {
+  static List<AccountModel> getEssentialAccounts(String companyId) => [
+    for (final account in getDefaultAccounts(companyId))
+      if (!isOptionalSystemAccount(companyId, account.id)) account,
+  ];
+
+  static bool isOptionalSystemAccount(String companyId, String accountId) => [
+    inventoryId,
+    inputGstId,
+    inputCgstId,
+    inputSgstId,
+    inputIgstId,
+    outputGstId,
+    outputCgstId,
+    outputSgstId,
+    outputIgstId,
+  ].any((id) => accountId == "${companyId}_$id");
+
+  static List<AccountModel> getDefaultAccounts(
+    String companyId, [
+    DateTime? now,
+  ]) {
     final timestamp = now ?? DateTime.now();
     return [
       // --- ASSETS (1000-1999) ---
@@ -427,7 +456,8 @@ class DefaultAccounts {
         name: 'Operating & Administrative Expenses',
         type: AccountType.expense,
         isSystem: true,
-        description: 'General overhead, rent, electricity, office and admin costs',
+        description:
+            'General overhead, rent, electricity, office and admin costs',
         createdAt: timestamp,
         updatedAt: timestamp,
       ),
@@ -469,12 +499,14 @@ class ExpenseTrackerDefaults {
   }) {
     final timestamp = now ?? DateTime.now();
 
-    final cashBalance = initialWalletBalancesInCents?[walletCashId] ??
+    final cashBalance =
+        initialWalletBalancesInCents?[walletCashId] ??
         initialWalletBalancesInCents?['${companyId}_$walletCashId'] ??
         initialWalletBalancesInCents?['cash'] ??
         0;
 
-    final bankBalance = initialWalletBalancesInCents?[walletBankId] ??
+    final bankBalance =
+        initialWalletBalancesInCents?[walletBankId] ??
         initialWalletBalancesInCents?['${companyId}_$walletBankId'] ??
         initialWalletBalancesInCents?['bank'] ??
         0;

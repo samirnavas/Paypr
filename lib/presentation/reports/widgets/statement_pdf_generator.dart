@@ -5,6 +5,7 @@ import 'package:printing/printing.dart';
 
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/party_model.dart';
+import '../../../data/models/journal_model.dart';
 import '../../../data/models/transaction_model.dart';
 
 /// PDF Generation service for party ledger account statements.
@@ -15,14 +16,20 @@ class StatementPdfGenerator {
     required int totalGave,
     required int totalGot,
     required String periodLabel,
+    TradeBalances? balances,
+    String currencyCode = "INR",
   }) async {
     final pdf = pw.Document();
 
     pw.Font? regularFont;
     pw.Font? boldFont;
     try {
-      regularFont = await PdfGoogleFonts.interRegular().timeout(const Duration(milliseconds: 250));
-      boldFont = await PdfGoogleFonts.interBold().timeout(const Duration(milliseconds: 250));
+      regularFont = await PdfGoogleFonts.interRegular().timeout(
+        const Duration(milliseconds: 250),
+      );
+      boldFont = await PdfGoogleFonts.interBold().timeout(
+        const Duration(milliseconds: 250),
+      );
     } catch (_) {
       // Fallback to standard PDF typography in offline / test environments
     }
@@ -55,7 +62,7 @@ class StatementPdfGenerator {
                     ),
                     pw.SizedBox(height: 2),
                     pw.Text(
-                      'Party Account Statement',
+                      'Entity Account Statement',
                       style: const pw.TextStyle(
                         fontSize: 12,
                         color: PdfColors.grey700,
@@ -68,11 +75,17 @@ class StatementPdfGenerator {
                   children: [
                     pw.Text(
                       'Generated: ${DateFormatter.formatShortDate(DateTime.now())}',
-                      style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                      style: const pw.TextStyle(
+                        fontSize: 10,
+                        color: PdfColors.grey700,
+                      ),
                     ),
                     pw.Text(
                       'Period: $periodLabel',
-                      style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                      style: const pw.TextStyle(
+                        fontSize: 10,
+                        color: PdfColors.grey700,
+                      ),
                     ),
                   ],
                 ),
@@ -104,17 +117,20 @@ class StatementPdfGenerator {
                         ),
                       ),
                       pw.SizedBox(height: 4),
-                      pw.Text('Phone: ${party.phoneNumber}',
-                          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey800)),
-                      pw.Text('Type: ${party.type.displayName}',
-                          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey800)),
+                      pw.Text(
+                        'Phone: ${party.phoneNumber}',
+                        style: const pw.TextStyle(
+                          fontSize: 10,
+                          color: PdfColors.grey800,
+                        ),
+                      ),
                     ],
                   ),
                   pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
-                        'Total Gave: Rs ${(totalGave / 100).toStringAsFixed(2)}',
+                        'Total Gave: $currencyCode ${(totalGave / 100).toStringAsFixed(2)}',
                         style: pw.TextStyle(
                           fontSize: 11,
                           fontWeight: pw.FontWeight.bold,
@@ -123,22 +139,19 @@ class StatementPdfGenerator {
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        'Total Got: Rs ${(totalGot / 100).toStringAsFixed(2)}',
+                        'Total Got: $currencyCode ${(totalGot / 100).toStringAsFixed(2)}',
                         style: pw.TextStyle(
                           fontSize: 11,
                           fontWeight: pw.FontWeight.bold,
                           color: PdfColors.green800,
                         ),
                       ),
-                      pw.SizedBox(height: 3),
-                      pw.Text(
-                        'Net Balance: Rs ${(party.netBalanceInCents.abs() / 100).toStringAsFixed(2)} (${party.netBalanceInCents > 0 ? "You'll Get" : party.netBalanceInCents < 0 ? "You'll Give" : "Settled"})',
-                        style: pw.TextStyle(
-                          fontSize: 11,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.indigo900,
-                        ),
-                      ),
+                      if (balances case final trade?)
+                        for (final (label, amount) in trade.amounts)
+                          pw.Text(
+                            '$label: $currencyCode ${(amount / 100).toStringAsFixed(2)}',
+                            style: const pw.TextStyle(fontSize: 10),
+                          ),
                     ],
                   ),
                 ],
@@ -155,7 +168,10 @@ class StatementPdfGenerator {
                 child: pw.Center(
                   child: pw.Text(
                     'No transactions recorded for this period.',
-                    style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey600),
+                    style: const pw.TextStyle(
+                      fontSize: 12,
+                      color: PdfColors.grey600,
+                    ),
                   ),
                 ),
               ),
@@ -191,8 +207,12 @@ class StatementPdfGenerator {
                 return [
                   '${DateFormatter.formatShortDate(entry.date)} ${DateFormatter.formatTime(entry.date)}',
                   entry.note ?? (isGave ? 'You Gave' : 'You Got'),
-                  isGave ? 'Rs ${(entry.amountInCents / 100).toStringAsFixed(2)}' : '-',
-                  !isGave ? 'Rs ${(entry.amountInCents / 100).toStringAsFixed(2)}' : '-',
+                  isGave
+                      ? '$currencyCode ${(entry.amountInCents / 100).toStringAsFixed(2)}'
+                      : '-',
+                  !isGave
+                      ? '$currencyCode ${(entry.amountInCents / 100).toStringAsFixed(2)}'
+                      : '-',
                 ];
               }).toList(),
             ),

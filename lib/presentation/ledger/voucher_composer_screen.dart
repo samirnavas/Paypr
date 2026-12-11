@@ -4,11 +4,15 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
+import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_confirm_dialog.dart';
+import '../../core/widgets/adaptive_date_field.dart';
 import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/rbac_model.dart';
 import '../../data/models/voucher_model.dart';
+import '../home/add_party_dialog.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/rbac_providers.dart';
@@ -35,7 +39,7 @@ class VoucherComposerScreen extends ConsumerStatefulWidget {
 }
 
 class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
-  late VoucherType _type;
+  late final VoucherType _type;
   late DateTime _date;
   DateTime? _dueDate;
   late PaymentMode _paymentMode;
@@ -63,11 +67,13 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
     final existing = widget.existing;
     _type = existing?.type ?? widget.initialType;
     _date = existing?.date ?? DateTime.now();
-    _dueDate = existing?.dueDate ??
+    _dueDate =
+        existing?.dueDate ??
         ((_type == VoucherType.sales || _type == VoucherType.purchase)
             ? _date.add(const Duration(days: 30))
             : null);
-    _paymentMode = existing?.paymentMode ??
+    _paymentMode =
+        existing?.paymentMode ??
         ((_type == VoucherType.sales || _type == VoucherType.purchase)
             ? PaymentMode.credit
             : PaymentMode.cash);
@@ -80,14 +86,14 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
 
     if (existing != null) {
       _numberController.text = existing.voucherNumber;
-      _amountController.text =
-          (existing.totalAmountInCents / 100).toStringAsFixed(2);
+      _amountController.text = (existing.totalAmountInCents / 100)
+          .toStringAsFixed(2);
       if (existing.taxInCents > 0) {
         _taxController.text = (existing.taxInCents / 100).toStringAsFixed(2);
       }
       if (existing.discountInCents > 0) {
-        _discountController.text =
-            (existing.discountInCents / 100).toStringAsFixed(2);
+        _discountController.text = (existing.discountInCents / 100)
+            .toStringAsFixed(2);
       }
       _refController.text = existing.referenceNumber ?? '';
       _noteController.text = existing.narration ?? '';
@@ -153,24 +159,22 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
     }
   }
 
-  List<AccountModel> _cashBankAccounts(List<AccountModel> all) {
-    return all.where((a) {
-      if (!a.isActive || a.type != AccountType.asset) return false;
-      final n = a.name.toLowerCase();
-      return a.code.startsWith('10') ||
-          n.contains('cash') ||
-          n.contains('bank') ||
-          n.contains('wallet') ||
-          n.contains('upi');
-    }).toList();
-  }
+  List<AccountModel> _cashBankAccounts(List<AccountModel> all) =>
+      all.where((account) => account.isActive && account.isCashOrBank).toList();
 
-  void _autoAllocate(List<VoucherModel> openDocs, Map<String, VoucherSettlementSummary> summaries) {
+  void _autoAllocate(
+    List<VoucherModel> openDocs,
+    Map<String, VoucherSettlementSummary> summaries,
+  ) {
     var remaining = _parseCents(_amountController.text);
     for (final doc in openDocs) {
-      final open = summaries[doc.id]?.outstandingInCents ?? doc.totalAmountInCents;
+      final open =
+          summaries[doc.id]?.outstandingInCents ?? doc.totalAmountInCents;
       final alloc = remaining <= 0 ? 0 : (remaining < open ? remaining : open);
-      final ctrl = _allocControllers.putIfAbsent(doc.id, () => TextEditingController());
+      final ctrl = _allocControllers.putIfAbsent(
+        doc.id,
+        () => TextEditingController(),
+      );
       ctrl.text = alloc > 0 ? (alloc / 100).toStringAsFixed(2) : '';
       remaining -= alloc;
     }
@@ -190,7 +194,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
     }
     if ((_type == VoucherType.sales || _type == VoucherType.purchase) &&
         _partyId == null) {
-      setState(() => _error = 'Select a customer or supplier.');
+      setState(() => _error = 'Select an entity.');
       return;
     }
     if (_type == VoucherType.contra &&
@@ -236,8 +240,22 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
 
     final taxCents = _parseCents(_taxController.text);
     final discountCents = _parseCents(_discountController.text);
-    final subtotalCents =
-        (totalCents - taxCents + discountCents).clamp(0, totalCents + discountCents);
+    final subtotalCents = (totalCents - taxCents + discountCents).clamp(
+      0,
+      totalCents + discountCents,
+    );
+
+    final isOutstandingType =
+        _type == VoucherType.sales || _type == VoucherType.purchase;
+    final movesFunds =
+        !isOutstandingType ||
+        (existing != null && existing.paymentMode != PaymentMode.credit);
+    final effectivePaymentMode = movesFunds
+        ? (_paymentMode == PaymentMode.credit
+              ? PaymentMode.cash
+              : _paymentMode)
+        : PaymentMode.credit;
+    final effectiveWalletId = movesFunds ? _walletAccountId : null;
 
     final model = VoucherModel(
       id: voucherId,
@@ -247,15 +265,21 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
           : _numberController.text.trim(),
       type: _type,
       date: _date,
-      dueDate: (_type == VoucherType.sales || _type == VoucherType.purchase)
-          ? _dueDate
-          : null,
+      dueDate: isOutstandingType ? _dueDate : null,
       partyId: _type == VoucherType.contra ? null : _partyId,
       partyName: _type == VoucherType.contra ? null : partyName,
       status: _saveAsDraft ? VoucherStatus.draft : VoucherStatus.posted,
-      paymentMode: _paymentMode,
+      paymentMode: effectivePaymentMode,
       subtotalInCents: subtotalCents,
       taxInCents: taxCents,
+      cgstInCents: existing?.cgstInCents ?? 0,
+      sgstInCents: existing?.sgstInCents ?? 0,
+      igstInCents: existing?.igstInCents ?? 0,
+      placeOfSupplyStateCode: existing?.placeOfSupplyStateCode,
+      shipToAddress: existing?.shipToAddress,
+      shipToGstin: existing?.shipToGstin,
+      isBillToShipToDifferent: existing?.isBillToShipToDifferent ?? false,
+      items: existing?.items ?? const [],
       discountInCents: discountCents,
       totalAmountInCents: totalCents,
       narration: _noteController.text.trim().isEmpty
@@ -264,11 +288,12 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
       referenceNumber: _refController.text.trim().isEmpty
           ? null
           : _refController.text.trim(),
-      sourceVoucherId: existing?.sourceVoucherId ??
+      sourceVoucherId:
+          existing?.sourceVoucherId ??
           (allocations.length == 1 ? allocations.first.targetVoucherId : null),
       receiptPhotoUrl: _receiptUrl,
       categoryAccountId: _categoryAccountId,
-      walletAccountId: _walletAccountId,
+      walletAccountId: effectiveWalletId,
       toWalletAccountId: _toWalletAccountId,
       allocations: allocations,
       createdAt: existing?.createdAt ?? now,
@@ -313,15 +338,17 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
   @override
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
-    final parties = ref.watch(partyListProvider).asData?.value ?? const <Party>[];
+    final parties =
+        ref.watch(entitiesProvider).asData?.value ?? const <Party>[];
     final accounts =
         ref.watch(accountsListProvider).asData?.value ?? const <AccountModel>[];
     final cashBanks = _cashBankAccounts(accounts);
     final allVouchers =
-        ref.watch(vouchersListProvider(null)).asData?.value ?? const <VoucherModel>[];
+        ref.watch(vouchersListProvider(null)).asData?.value ??
+        const <VoucherModel>[];
     final summaries =
         ref.watch(voucherSettlementSummariesProvider).asData?.value ??
-            const <String, VoucherSettlementSummary>{};
+        const <String, VoucherSettlementSummary>{};
 
     final canUpdate = ref.watch(rbacPermissionProvider(UserAction.updateEntry));
     final canVoid = ref.watch(rbacPermissionProvider(UserAction.voidEntry));
@@ -329,22 +356,33 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
     final isReplacingPosted =
         existing != null && existing.status == VoucherStatus.posted;
 
-    // Default cash/bank account selection
-    if (_walletAccountId == null && cashBanks.isNotEmpty) {
+    final isOutstandingType =
+        _type == VoucherType.sales || _type == VoucherType.purchase;
+    final movesFunds =
+        !isOutstandingType ||
+        (existing != null && existing.paymentMode != PaymentMode.credit);
+
+    // Default cash/bank account selection only for transactions that move funds
+    if (movesFunds && _walletAccountId == null && cashBanks.isNotEmpty) {
       _walletAccountId = cashBanks.first.id;
     }
     if (_type == VoucherType.contra &&
         _toWalletAccountId == null &&
         cashBanks.length > 1) {
       _toWalletAccountId = cashBanks
-          .firstWhere((a) => a.id != _walletAccountId, orElse: () => cashBanks.last)
+          .firstWhere(
+            (a) => a.id != _walletAccountId,
+            orElse: () => cashBanks.last,
+          )
           .id;
     }
 
     // Open invoices/bills for allocation
-    final targetType =
-        _type == VoucherType.receipt ? VoucherType.sales : VoucherType.purchase;
-    final openDocs = (_type == VoucherType.receipt || _type == VoucherType.payment) &&
+    final targetType = _type == VoucherType.receipt
+        ? VoucherType.sales
+        : VoucherType.purchase;
+    final openDocs =
+        (_type == VoucherType.receipt || _type == VoucherType.payment) &&
             _partyId != null
         ? allVouchers.where((v) {
             if (v.type != targetType || v.status != VoucherStatus.posted) {
@@ -366,7 +404,8 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
           .firstOrNull;
       if (target != null) {
         final open =
-            summaries[target.id]?.outstandingInCents ?? target.totalAmountInCents;
+            summaries[target.id]?.outstandingInCents ??
+            target.totalAmountInCents;
         _allocControllers[target.id] = TextEditingController(
           text: (open / 100).toStringAsFixed(2),
         );
@@ -381,412 +420,437 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
       0,
       (sum, d) => sum + _parseCents(_allocControllers[d.id]?.text ?? ''),
     );
-    final unallocatedAdvance =
-        (totalEntered - totalAllocated).clamp(0, totalEntered);
+    final unallocatedAdvance = (totalEntered - totalAllocated).clamp(
+      0,
+      totalEntered,
+    );
 
     String money(int cents) =>
         CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
 
+    final action = switch (_type) {
+      VoucherType.sales => "To Receive",
+      VoucherType.purchase => "To Pay",
+      VoucherType.receipt => "Received",
+      VoucherType.payment => "Paid",
+      VoucherType.contra => "Transfer",
+      _ => _type.displayName,
+    };
     return AdaptiveScaffold(
       title: isReplacingPosted
-          ? 'Replace ${_type.displayName}'
-          : (existing != null ? 'Edit ${_type.displayName}' : _type.displayName),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (isReplacingPosted)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(12),
+          ? 'Replace $action'
+          : (existing != null ? 'Edit $action' : action),
+      actions: [
+        if (isReplacingPosted && canVoid)
+          IconButton(
+            tooltip: "Void transaction",
+            icon: const Icon(Icons.block_outlined),
+            onPressed: _saving
+                ? null
+                : () async {
+                    final confirmed = await showAdaptiveConfirmDialog(
+                      context: context,
+                      title: "Void transaction?",
+                      message:
+                          "This reverses the posting and keeps its audit history.",
+                      confirmLabel: "Void transaction",
+                      cancelLabel: "Cancel",
+                      isDestructive: true,
+                    );
+                    if (!confirmed || !mounted) return;
+                    try {
+                      await ref
+                          .read(voucherControllerProvider.notifier)
+                          .voidVoucher(existing.id);
+                      if (mounted) Navigator.of(this.context).pop();
+                    } catch (error) {
+                      if (mounted) setState(() => _error = error.toString());
+                    }
+                  },
+          ),
+      ],
+      body: Material(
+        type: MaterialType.transparency,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (isReplacingPosted)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  'Posted vouchers are immutable. Saving will void the original voucher and post an audited replacement.',
+                ),
               ),
-              child: const Text(
-                'Posted vouchers are immutable. Saving will void the original voucher and post an audited replacement.',
-              ),
+            const SizedBox(height: 12),
+            AdaptiveDateField(
+              label: "Transaction date",
+              selectedDate: _date,
+              firstDate: DateTime(1900),
+              lastDate: DateTime(DateTime.now().year + 10),
+              onDateSelected: (date) {
+                if (!mounted) return;
+                setState(() {
+                  _date = date;
+                  if (_dueDate?.isBefore(date) == true) _dueDate = date;
+                });
+              },
             ),
-          if (existing == null)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SegmentedButton<VoucherType>(
-                segments: const [
-                  ButtonSegment(value: VoucherType.receipt, label: Text('Receipt')),
-                  ButtonSegment(value: VoucherType.payment, label: Text('Payment')),
-                  ButtonSegment(value: VoucherType.sales, label: Text('Invoice')),
-                  ButtonSegment(value: VoucherType.purchase, label: Text('Bill')),
-                  ButtonSegment(value: VoucherType.contra, label: Text('Contra')),
-                ],
-                selected: {_type},
-                onSelectionChanged: (sel) {
-                  setState(() {
-                    _type = sel.first;
-                    _dueDate = (_type == VoucherType.sales ||
-                            _type == VoucherType.purchase)
-                        ? _date.add(const Duration(days: 30))
-                        : null;
-                    _paymentMode = (_type == VoucherType.sales ||
-                            _type == VoucherType.purchase)
-                        ? PaymentMode.credit
-                        : PaymentMode.cash;
-                  });
-                  _loadNextNumber();
+            if (_type == VoucherType.sales || _type == VoucherType.purchase)
+              AdaptiveDateField(
+                label: "Due date",
+                selectedDate: _dueDate ?? _date.add(const Duration(days: 30)),
+                firstDate: _date,
+                lastDate: DateTime(DateTime.now().year + 11),
+                onDateSelected: (date) {
+                  if (mounted) setState(() => _dueDate = date);
                 },
               ),
-            ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _numberController,
-                  decoration: const InputDecoration(
-                    labelText: 'Voucher #',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+            const SizedBox(height: 12),
+            if (existing != null) Text("Reference ${existing.voucherNumber}"),
+            if (_type != VoucherType.contra)
+              DropdownButtonFormField<String?>(
+                key: ValueKey(
+                  parties.any((p) => p.id == _partyId) ? _partyId : null,
                 ),
+                initialValue: parties.any((p) => p.id == _partyId)
+                    ? _partyId
+                    : null,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Entity',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  if (_type == VoucherType.receipt || _type == VoucherType.payment)
+                    DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        _type == VoucherType.receipt
+                            ? 'No entity (direct income)'
+                            : 'No entity (direct expense)',
+                      ),
+                    )
+                  else
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Select entity'),
+                    ),
+                  for (final p in parties)
+                    DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+                ],
+                onChanged: (v) => setState(() => _partyId = v),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
+            if (_type != VoucherType.contra && _partyId == null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Entity'),
                   onPressed: () async {
-                    final picked = await showDatePicker(
+                    final id = await showModalBottomSheet<String>(
                       context: context,
-                      initialDate: _date,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(DateTime.now().year + 5),
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => const AddPartyDialog(),
                     );
-                    if (picked != null && mounted) setState(() => _date = picked);
+                    if (mounted && id != null) setState(() => _partyId = id);
                   },
-                  icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                  label: Text(DateFormatter.formatShortDate(_date)),
                 ),
+              ),
+            if (_type != VoucherType.contra && _partyId == null) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: _categoryAccountId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: _type == VoucherType.receipt
+                      ? 'Income Account'
+                      : (_type == VoucherType.payment
+                            ? 'Expense Account'
+                            : 'Account'),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  for (final a in accounts.where(
+                    (a) =>
+                        a.isActive &&
+                        (a.id == _categoryAccountId ||
+                            !DefaultAccounts.isOptionalSystemAccount(
+                              company.id,
+                              a.id,
+                            )),
+                  ))
+                    DropdownMenuItem<String?>(
+                      value: a.id,
+                      child: Text('${a.code} · ${a.name}'),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _categoryAccountId = v),
               ),
             ],
-          ),
-          if (_type == VoucherType.sales || _type == VoucherType.purchase) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: _dueDate ?? _date.add(const Duration(days: 30)),
-                  firstDate: _date,
-                  lastDate: DateTime(DateTime.now().year + 5),
-                );
-                if (picked != null && mounted) setState(() => _dueDate = picked);
-              },
-              icon: const Icon(Icons.event_available_outlined, size: 18),
-              label: Text(
-                'Due date: ${_dueDate == null ? 'None' : DateFormatter.formatShortDate(_dueDate!)}',
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (_type != VoucherType.contra)
-            DropdownButtonFormField<String?>(
-              initialValue: parties.any((p) => p.id == _partyId) ? _partyId : null,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: _type == VoucherType.sales || _type == VoucherType.receipt
-                    ? 'Customer'
-                    : 'Supplier / Party',
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-              items: [
-                const DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text('None / Direct Account'),
+            if (movesFunds && cashBanks.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: cashBanks.any((a) => a.id == _walletAccountId)
+                    ? _walletAccountId
+                    : null,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: _type == VoucherType.contra
+                      ? 'From Cash / Bank Account'
+                      : 'Cash / Bank Account',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
                 ),
-                for (final p in parties)
-                  DropdownMenuItem<String?>(
-                    value: p.id,
-                    child: Text('${p.name} (${p.type.name})'),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _partyId = v),
-            ),
-          if (_type != VoucherType.contra && _partyId == null) ...[
+                items: [
+                  for (final a in cashBanks)
+                    DropdownMenuItem<String?>(
+                      value: a.id,
+                      child: Text('${a.code} · ${a.name}'),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _walletAccountId = v),
+              ),
+            ],
+            if (_type == VoucherType.contra && cashBanks.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: cashBanks.any((a) => a.id == _toWalletAccountId)
+                    ? _toWalletAccountId
+                    : null,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'To Cash / Bank Account',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  for (final a in cashBanks)
+                    DropdownMenuItem<String?>(
+                      value: a.id,
+                      child: Text('${a.code} · ${a.name}'),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _toWalletAccountId = v),
+              ),
+            ],
+            if (movesFunds && _type != VoucherType.contra) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<PaymentMode>(
+                initialValue: _paymentMode == PaymentMode.credit
+                    ? PaymentMode.cash
+                    : _paymentMode,
+                decoration: const InputDecoration(
+                  labelText: 'Payment method',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  for (final m in PaymentMode.values.where(
+                    (m) => m != PaymentMode.credit,
+                  ))
+                    DropdownMenuItem(value: m, child: Text(m.displayName)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _paymentMode = v);
+                },
+              ),
+            ],
             const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: _categoryAccountId,
-              isExpanded: true,
+            TextField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
-                labelText: 'Classification account',
+                labelText: 'Total Amount',
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
-              items: [
-                for (final a in accounts.where((a) => a.isActive))
-                  DropdownMenuItem<String?>(
-                    value: a.id,
-                    child: Text('${a.code} · ${a.name}'),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _categoryAccountId = v),
+              onChanged: (_) => setState(() {}),
             ),
-          ],
-          const SizedBox(height: 12),
-          if (cashBanks.isNotEmpty)
-            DropdownButtonFormField<String?>(
-              initialValue: cashBanks.any((a) => a.id == _walletAccountId)
-                  ? _walletAccountId
-                  : null,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: _type == VoucherType.contra
-                    ? 'From Cash / Bank Account'
-                    : 'Settlement Cash / Bank Account',
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-              items: [
-                for (final a in cashBanks)
-                  DropdownMenuItem<String?>(
-                    value: a.id,
-                    child: Text('${a.code} · ${a.name}'),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _walletAccountId = v),
-            ),
-          if (_type == VoucherType.contra && cashBanks.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: cashBanks.any((a) => a.id == _toWalletAccountId)
-                  ? _toWalletAccountId
-                  : null,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'To Cash / Bank Account',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              items: [
-                for (final a in cashBanks)
-                  DropdownMenuItem<String?>(
-                    value: a.id,
-                    child: Text('${a.code} · ${a.name}'),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _toWalletAccountId = v),
-            ),
-          ],
-          const SizedBox(height: 12),
-          DropdownButtonFormField<PaymentMode>(
-            initialValue: _paymentMode,
-            decoration: const InputDecoration(
-              labelText: 'Payment method',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            items: [
-              for (final m in PaymentMode.values)
-                DropdownMenuItem(value: m, child: Text(m.displayName)),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => _paymentMode = v);
-            },
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Total Amount',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (_type == VoucherType.sales || _type == VoucherType.purchase) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _taxController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Tax (optional)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _discountController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Discount (optional)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: _refController,
-            decoration: const InputDecoration(
-              labelText: 'Reference # (Cheque / UTR / Invoice Ref)',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: _checkDuplicateRef,
-          ),
-          if (_duplicateRefs.isNotEmpty)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.amber.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.amber.shade700),
-              ),
-              child: Text(
-                'Duplicate reference warning: already used on ${_duplicateRefs.map((d) => d.voucherNumber).join(', ')}.',
-                style: TextStyle(
-                  color: Colors.amber.shade900,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _noteController,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Notes / Narration',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => showEntryAttachmentPicker(
-                  context: context,
-                  currentReceiptUrl: _receiptUrl,
-                  onReceiptChanged: (url) => setState(() => _receiptUrl = url),
-                ),
-                icon: const Icon(Icons.attach_file),
-                label: Text(_receiptUrl == null ? 'Attach receipt' : 'Change attachment'),
-              ),
-              if (_receiptUrl != null) ...[
-                const SizedBox(width: 8),
-                const Icon(Icons.check_circle, color: Colors.green, size: 18),
-              ],
-            ],
-          ),
-          if (openDocs.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Text(
-                  _type == VoucherType.receipt
-                      ? 'Allocate to open invoices'
-                      : 'Allocate to open bills',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => _autoAllocate(openDocs, summaries),
-                  child: const Text('Auto-allocate'),
-                ),
-              ],
-            ),
-            for (final doc in openDocs)
+            if (existing != null &&
+                (existing.taxInCents != 0 || existing.discountInCents != 0))
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${doc.voucherNumber} · ${DateFormatter.formatShortDate(doc.dueDate ?? doc.date)}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            'Open: ${money(summaries[doc.id]?.outstandingInCents ?? doc.totalAmountInCents)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(
-                      width: 110,
-                      child: TextField(
-                        controller: _allocControllers.putIfAbsent(
-                          doc.id,
-                          () => TextEditingController(),
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Apply',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (unallocatedAdvance > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(
-                  'Unallocated advance / overpayment: ${money(unallocatedAdvance)}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                  "Recorded tax: ${money(existing.taxInCents)} \u00b7 Discount: ${money(existing.discountInCents)}",
                 ),
               ),
-          ],
-          if (!isReplacingPosted)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Save as draft'),
-              value: _saveAsDraft,
-              onChanged: (v) => setState(() => _saveAsDraft = v),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _refController,
+              decoration: const InputDecoration(
+                labelText: 'Reference (optional)',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: _checkDuplicateRef,
             ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (_duplicateRefs.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.shade700),
+                ),
+                child: Text(
+                  'Duplicate reference warning: already used on ${_duplicateRefs.map((d) => d.voucherNumber).join(', ')}.',
+                  style: TextStyle(
+                    color: Colors.amber.shade900,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Notes',
+                border: OutlineInputBorder(),
+                isDense: true,
               ),
             ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _saving ||
-                    (isReplacingPosted && (!canUpdate || !canVoid)) ||
-                    (existing != null && !isReplacingPosted && !canUpdate)
-                ? null
-                : () => _submit(parties, openDocs, summaries),
-            child: Text(
-              _saving
-                  ? 'Saving...'
-                  : (isReplacingPosted
-                      ? 'Reverse & Post Replacement'
-                      : (_saveAsDraft ? 'Save Draft' : 'Post Voucher')),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => showEntryAttachmentPicker(
+                    context: context,
+                    currentReceiptUrl: _receiptUrl,
+                    onReceiptChanged: (url) =>
+                        setState(() => _receiptUrl = url),
+                  ),
+                  icon: const Icon(Icons.attach_file),
+                  label: Text(
+                    _receiptUrl == null
+                        ? 'Attach receipt'
+                        : 'Change attachment',
+                  ),
+                ),
+                if (_receiptUrl != null) ...[
+                  const SizedBox(width: 8),
+                  const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                ],
+              ],
             ),
-          ),
-        ],
+            if (openDocs.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Text(
+                    _type == VoucherType.receipt
+                        ? 'Allocate to open invoices'
+                        : 'Allocate to open bills',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => _autoAllocate(openDocs, summaries),
+                    child: const Text('Auto-allocate'),
+                  ),
+                ],
+              ),
+              for (final doc in openDocs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${doc.voucherNumber} · ${DateFormatter.formatShortDate(doc.dueDate ?? doc.date)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              'Open: ${money(summaries[doc.id]?.outstandingInCents ?? doc.totalAmountInCents)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: _allocControllers.putIfAbsent(
+                            doc.id,
+                            () => TextEditingController(),
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Apply',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (unallocatedAdvance > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Unallocated advance / overpayment: ${money(unallocatedAdvance)}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+            if (!isReplacingPosted)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Save as draft'),
+                value: _saveAsDraft,
+                onChanged: (v) => setState(() => _saveAsDraft = v),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const SizedBox(height: 16),
+            AdaptiveButton(
+              onPressed:
+                  _saving ||
+                      (isReplacingPosted && (!canUpdate || !canVoid)) ||
+                      (existing != null && !isReplacingPosted && !canUpdate)
+                  ? null
+                  : () => _submit(parties, openDocs, summaries),
+              child: Text(
+                _saving
+                    ? 'Saving...'
+                    : (isReplacingPosted
+                          ? 'Reverse & Post Replacement'
+                          : (_saveAsDraft
+                                ? 'Save Draft'
+                                : 'Post ${action.toLowerCase()}')),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

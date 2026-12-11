@@ -24,6 +24,7 @@ class FinancialStatementEngine {
   }) {
     final asOf = asOfDate ?? DateTime.now();
     final List<ReportRow> rows = [];
+    String money(int cents) => CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
 
     int totalAssetsCents = 0;
     int totalLiabilitiesCents = 0;
@@ -44,8 +45,27 @@ class FinancialStatementEngine {
       int totalIncomeCents = 0;
       int totalExpensesCents = 0;
 
+      final (:receivables, :payables, :customerAdvances, :supplierAdvances) =
+          classifyTradeBalances(company.id, journalLines);
+      void addPosition(String section, String name, int amount) {
+        if (amount == 0) return;
+        rows.add(ReportRow({
+          "section": section, "particulars": name,
+          "amount": money(amount),
+          "rawAmount": amount,
+        }));
+      }
+      const assets = "ASSETS: Current & Non-Current Assets";
+      const liabilities = "LIABILITIES: Current & Non-Current Liabilities";
+      totalAssetsCents += receivables + supplierAdvances;
+      totalLiabilitiesCents += payables + customerAdvances;
+      addPosition(assets, "Accounts Receivable", receivables);
+      addPosition(assets, "Supplier advances", supplierAdvances);
+      addPosition(liabilities, "Accounts Payable", payables);
+      addPosition(liabilities, "Customer advances", customerAdvances);
       for (final acc in accounts) {
         if (acc.companyId != company.id) continue;
+        if (acc.id == "${company.id}_${DefaultAccounts.arId}" || acc.id == "${company.id}_${DefaultAccounts.apId}") continue;
         final totals = accountTotals[acc.id] ?? (0, 0);
         final netDebit = totals.$1 - totals.$2;
         final netCredit = totals.$2 - totals.$1;
@@ -57,7 +77,7 @@ class FinancialStatementEngine {
               rows.add(ReportRow({
                 'section': 'ASSETS: Current & Non-Current Assets',
                 'particulars': acc.name,
-                'amount': CurrencyFormatter.format(netDebit),
+                'amount': money(netDebit),
                 'rawAmount': netDebit,
               }));
             }
@@ -69,7 +89,7 @@ class FinancialStatementEngine {
               rows.add(ReportRow({
                 'section': 'LIABILITIES: Current & Non-Current Liabilities',
                 'particulars': acc.name,
-                'amount': CurrencyFormatter.format(netCredit),
+                'amount': money(netCredit),
                 'rawAmount': netCredit,
               }));
             }
@@ -81,7 +101,7 @@ class FinancialStatementEngine {
               rows.add(ReportRow({
                 'section': 'EQUITY: Capital & Reserves',
                 'particulars': acc.name,
-                'amount': CurrencyFormatter.format(netCredit),
+                'amount': money(netCredit),
                 'rawAmount': netCredit,
               }));
             }
@@ -103,7 +123,7 @@ class FinancialStatementEngine {
         rows.add(ReportRow({
           'section': 'EQUITY: Capital & Reserves',
           'particulars': 'Current Period Net Profit / (Loss)',
-          'amount': CurrencyFormatter.format(netPeriodProfitCents),
+          'amount': money(netPeriodProfitCents),
           'rawAmount': netPeriodProfitCents,
         }));
       }
@@ -125,8 +145,10 @@ class FinancialStatementEngine {
         ],
         rows: rows,
         summary: {
-          'totalAssets': CurrencyFormatter.format(totalAssetsCents),
-          'totalLiabilities': CurrencyFormatter.format(totalLiabilitiesAndEquityCents),
+          'totalAssets': money(totalAssetsCents),
+          "totalLiabilities": money(totalLiabilitiesCents),
+          "totalEquity": money(totalEquityWithProfitCents),
+          "totalLiabilitiesAndEquity": money(totalLiabilitiesAndEquityCents),
           'isBalanced': totalAssetsCents == totalLiabilitiesAndEquityCents,
         },
         generatedAt: DateTime.now(),
@@ -191,45 +213,45 @@ class FinancialStatementEngine {
       ReportRow({
         'section': 'ASSETS: Current Assets',
         'particulars': 'Cash & Bank Balances',
-        'amount': CurrencyFormatter.format(liquidCashCents),
+        'amount': money(liquidCashCents),
         'rawAmount': liquidCashCents,
       }),
       ReportRow({
         'section': 'ASSETS: Current Assets',
         'particulars': 'Trade Receivables (Sundry Debtors)',
-        'amount': CurrencyFormatter.format(totalReceivablesCents),
+        'amount': money(totalReceivablesCents),
         'rawAmount': totalReceivablesCents,
       }),
       ReportRow({
         'section': 'ASSETS: Current Assets',
         'particulars': 'Closing Stock-in-Trade',
-        'amount': CurrencyFormatter.format(closingStockCents),
+        'amount': money(closingStockCents),
         'rawAmount': closingStockCents,
       }),
       if (inputGstCents > 0)
         ReportRow({
           'section': 'ASSETS: Current Assets',
           'particulars': 'Input GST (Tax Credit)',
-          'amount': CurrencyFormatter.format(inputGstCents),
+          'amount': money(inputGstCents),
           'rawAmount': inputGstCents,
         }),
       ReportRow({
         'section': 'LIABILITIES: Current Liabilities',
         'particulars': 'Trade Payables (Sundry Creditors)',
-        'amount': CurrencyFormatter.format(totalPayablesCents),
+        'amount': money(totalPayablesCents),
         'rawAmount': totalPayablesCents,
       }),
       if (outputGstCents > 0)
         ReportRow({
           'section': 'LIABILITIES: Current Liabilities',
           'particulars': 'Output GST (Tax Payable)',
-          'amount': CurrencyFormatter.format(outputGstCents),
+          'amount': money(outputGstCents),
           'rawAmount': outputGstCents,
         }),
       ReportRow({
         'section': 'EQUITY: Capital & Reserves',
         'particulars': 'Owner Capital & Retained Earnings',
-        'amount': CurrencyFormatter.format(derivedEquityCents),
+        'amount': money(derivedEquityCents),
         'rawAmount': derivedEquityCents,
       }),
     ]);
@@ -248,8 +270,10 @@ class FinancialStatementEngine {
       ],
       rows: rows,
       summary: {
-        'totalAssets': CurrencyFormatter.format(totalAssetsCents),
-        'totalLiabilities': CurrencyFormatter.format(totalLiabilitiesCents + derivedEquityCents),
+        'totalAssets': money(totalAssetsCents),
+        "totalLiabilities": money(totalLiabilitiesCents),
+        "totalEquity": money(derivedEquityCents),
+        "totalLiabilitiesAndEquity": money(totalLiabilitiesCents + derivedEquityCents),
         'isBalanced': true,
       },
       generatedAt: DateTime.now(),
@@ -594,11 +618,43 @@ class FinancialStatementEngine {
   static ReportData generateCashFlowStatement({
     required List<VoucherModel> vouchers,
     List<LedgerEntry> entries = const [],
+    List<AccountModel> accounts = const [],
+    List<JournalModel>? postedJournals,
+    String currencyCode = "INR",
   }) {
     int cashInOperating = 0;
     int cashOutOperating = 0;
 
-    for (final v in vouchers) {
+    var investing = 0;
+    var financing = 0;
+    if (postedJournals != null) {
+      final byId = {for (final account in accounts) account.id: account};
+      for (final journal in postedJournals) {
+        var cashMovement = 0;
+        final counterparts = <AccountModel>[];
+        for (final line in journal.lines) {
+          final account = byId[line.accountId];
+          if (account == null) continue;
+          if (account.isCashOrBank) {
+            cashMovement += line.debitInCents - line.creditInCents;
+          } else {
+            counterparts.add(account);
+          }
+        }
+        if (cashMovement == 0) continue;
+        if (counterparts.isNotEmpty && counterparts.every((a) => a.type == AccountType.equity)) {
+          financing += cashMovement;
+        } else if (counterparts.isNotEmpty && counterparts.every((a) =>
+            a.type == AccountType.asset && a.code.startsWith("15"))) {
+          investing += cashMovement;
+        } else if (cashMovement > 0) {
+          cashInOperating += cashMovement;
+        } else {
+          cashOutOperating -= cashMovement;
+        }
+      }
+    }
+    for (final v in postedJournals == null ? vouchers : const <VoucherModel>[]) {
       if (v.status == VoucherStatus.voided) continue;
       if (v.type == VoucherType.receipt) {
         cashInOperating += v.totalAmountInCents;
@@ -607,7 +663,7 @@ class FinancialStatementEngine {
       }
     }
 
-    if (vouchers.isEmpty && entries.isNotEmpty) {
+    if (postedJournals == null && vouchers.isEmpty && entries.isNotEmpty) {
       for (final e in entries) {
         if (e.isVoided) continue;
         if (e.type == EntryType.got) {
@@ -620,34 +676,35 @@ class FinancialStatementEngine {
 
     final netOperating = cashInOperating - cashOutOperating;
 
+    String money(int amount) => CurrencyFormatter.format(amount, currencyCode: currencyCode);
     final rows = [
       ReportRow({
         'activity': 'Operating Activities',
-        'details': 'Cash Received from Customers (Receipts)',
-        'inflow': CurrencyFormatter.format(cashInOperating),
+        'details': 'Operating cash receipts',
+        'inflow': money(cashInOperating),
         'outflow': '-',
         'net': CurrencyFormatter.format(cashInOperating),
       }),
       ReportRow({
         'activity': 'Operating Activities',
-        'details': 'Cash Paid to Vendors, Suppliers & Expenses',
+        'details': 'Operating cash payments',
         'inflow': '-',
-        'outflow': CurrencyFormatter.format(cashOutOperating),
+        'outflow': money(cashOutOperating),
         'net': '-${CurrencyFormatter.format(cashOutOperating)}',
       }),
       ReportRow({
         'activity': 'Investing Activities',
         'details': 'Capital Equipment & Asset Purchases',
-        'inflow': '-',
-        'outflow': CurrencyFormatter.format(0),
-        'net': '₹0.00',
+        'inflow': investing > 0 ? money(investing) : '-',
+        'outflow': investing < 0 ? money(-investing) : '-',
+        'net': money(investing),
       }),
       ReportRow({
         'activity': 'Financing Activities',
         'details': 'Capital Infusion & Loan Movements',
-        'inflow': CurrencyFormatter.format(0),
-        'outflow': '-',
-        'net': '₹0.00',
+        'inflow': financing > 0 ? money(financing) : '-',
+        'outflow': financing < 0 ? money(-financing) : '-',
+        'net': money(financing),
       }),
     ];
 
@@ -667,7 +724,7 @@ class FinancialStatementEngine {
       ],
       rows: rows,
       summary: {
-        'netCashMovement': CurrencyFormatter.format(netOperating),
+        'netCashMovement': money(netOperating + investing + financing),
       },
       generatedAt: DateTime.now(),
     );

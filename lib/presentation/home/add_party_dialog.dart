@@ -6,20 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
-import '../../core/widgets/adaptive_segmented_control.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
 import '../../data/models/party_model.dart';
 import '../providers/ledger_providers.dart';
 
 class AddPartyDialog extends ConsumerStatefulWidget {
-  final PartyType initialType;
   final Party? partyToEdit;
 
-  const AddPartyDialog({
-    super.key,
-    required this.initialType,
-    this.partyToEdit,
-  });
+  const AddPartyDialog({super.key, this.partyToEdit});
 
   @override
   ConsumerState<AddPartyDialog> createState() => _AddPartyDialogState();
@@ -27,12 +21,10 @@ class AddPartyDialog extends ConsumerStatefulWidget {
 
 class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
   final _nameController = TextEditingController();
-  final _openingController = TextEditingController();
   final _phoneController = TextEditingController();
   final _nameFocusNode = FocusNode();
   final _phoneFocusNode = FocusNode();
   late final DraggableScrollableController _sheetController;
-  late PartyType _type;
   String? _error;
   bool _isSubmitting = false;
 
@@ -43,8 +35,7 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
           .replaceFirst('+91', '')
           .trim();
       return _nameController.text.trim() == widget.partyToEdit!.name.trim() &&
-          _phoneController.text.trim() == rawPhone &&
-          _type == widget.partyToEdit!.type;
+          _phoneController.text.trim() == rawPhone;
     }
     return _nameController.text.trim().isEmpty &&
         _phoneController.text.trim().isEmpty;
@@ -60,9 +51,6 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
           .replaceFirst('+91 ', '')
           .replaceFirst('+91', '')
           .trim();
-      _type = widget.partyToEdit!.type;
-    } else {
-      _type = widget.initialType;
     }
     _nameController.addListener(_onFieldChanged);
     _phoneController.addListener(_onFieldChanged);
@@ -108,7 +96,6 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
     _phoneController.removeListener(_onFieldChanged);
     _nameController.dispose();
     _phoneController.dispose();
-    _openingController.dispose();
     _sheetController.dispose();
     super.dispose();
   }
@@ -204,52 +191,33 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
     };
 
     if (name.isEmpty) {
-      setState(() => _error = 'Please enter party name');
+      setState(() => _error = 'Enter an entity name.');
       return;
     }
-    final opening = _openingController.text.trim();
-    if (opening.isNotEmpty &&
-        !RegExp(r'^\d{1,12}(?:\.\d{1,2})?$').hasMatch(opening)) {
-      setState(
-        () => _error = 'Enter an opening amount with up to two decimals',
-      );
-      return;
-    }
-    final parts = opening.split('.');
-    final cents =
-        (int.tryParse(parts.first) ?? 0) * 100 +
-        (parts.length > 1 ? int.parse(parts.last.padRight(2, '0')) : 0);
-    final initialBalance = _type == PartyType.customer ? cents : -cents;
-
     setState(() {
       _error = null;
       _isSubmitting = true;
     });
 
     try {
+      String? entityId;
       if (widget.partyToEdit != null) {
         final updatedParty = widget.partyToEdit!.copyWith(
           name: name,
           phoneNumber: storedPhone,
-          type: _type,
           lastUpdated: DateTime.now(),
         );
         await ref
             .read(ledgerActionControllerProvider)
             .updateParty(updatedParty);
       } else {
-        await ref
+        entityId = await ref
             .read(ledgerActionControllerProvider)
-            .addParty(
-              name: name,
-              phoneNumber: storedPhone,
-              type: _type,
-              initialBalanceInCents: initialBalance,
-            );
+            .addParty(name: name, phoneNumber: storedPhone);
       }
 
       if (mounted) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(entityId);
       }
     } catch (e) {
       if (mounted) {
@@ -342,8 +310,8 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                       // Header Title
                       Text(
                         widget.partyToEdit != null
-                            ? 'Edit ${_type.displayName}'
-                            : 'Add New ${_type.displayName}',
+                            ? 'Edit Entity'
+                            : 'Add Entity',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
@@ -351,40 +319,6 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                           color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // Party Type Toggle / Slider
-                      AdaptiveSegmentedControl<PartyType>(
-                        groupValue: _type,
-                        children: const {
-                          PartyType.customer: Text(
-                            'Customer',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          PartyType.supplier: Text(
-                            'Supplier',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        },
-                        onValueChanged: (val) {
-                          if (widget.partyToEdit != null &&
-                              widget.partyToEdit!.netBalanceInCents != 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Cannot change type for a party with an active balance.',
-                                ),
-                                duration: Duration(seconds: 2),
-                              ),
-                            );
-                            return;
-                          }
-                          setState(() {
-                            _type = val;
-                          });
-                        },
-                      ),
-
                       const SizedBox(height: 16),
 
                       // Name with inline Import from Contacts button
@@ -439,21 +373,6 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                         ),
                       ),
 
-                      if (widget.partyToEdit == null) ...[
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _openingController,
-                          onTap: _expandSheet,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: fieldDecoration.copyWith(
-                            labelText: _type == PartyType.customer
-                                ? 'Opening amount to receive (optional)'
-                                : 'Opening amount to pay (optional)',
-                          ),
-                        ),
-                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 12),
                         Text(

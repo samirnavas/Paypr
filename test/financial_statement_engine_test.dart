@@ -1,3 +1,5 @@
+import 'package:paypr/data/models/account_model.dart';
+import 'package:paypr/data/models/journal_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/inventory_item_model.dart';
@@ -13,6 +15,59 @@ void main() {
     late List<InventoryItem> sampleItems;
     late List<LedgerEntry> sampleEntries;
     late List<VoucherModel> sampleVouchers;
+
+    test("trade advances remain separate from receivables and payables", () {
+      final date = DateTime(2026, 6, 2);
+      final accounts = DefaultAccounts.getEssentialAccounts(testCompany.id);
+      expect(
+        accounts.any(
+          (a) => DefaultAccounts.isOptionalSystemAccount(testCompany.id, a.id),
+        ),
+        isFalse,
+      );
+      JournalLineModel line(String account, int balance, [String? party]) =>
+          JournalLineModel(
+            id: "$account-$party",
+            companyId: testCompany.id,
+            journalId: "opening",
+            accountId: "${testCompany.id}_$account",
+            partyId: party,
+            debitInCents: balance > 0 ? balance : 0,
+            creditInCents: balance < 0 ? -balance : 0,
+            createdAt: date,
+            updatedAt: date,
+          );
+      final lines = [
+        line(DefaultAccounts.arId, 10000, "customer-invoice"),
+        line(DefaultAccounts.arId, -3000, "customer-advance"),
+        line(DefaultAccounts.apId, -8000, "supplier-bill"),
+        line(DefaultAccounts.apId, 2000, "supplier-advance"),
+        line(DefaultAccounts.cashId, 1000),
+        line(DefaultAccounts.capitalId, -2000),
+      ];
+      final trade = classifyTradeBalances(testCompany.id, lines);
+      expect(trade, (
+        receivables: 10000,
+        payables: 8000,
+        customerAdvances: 3000,
+        supplierAdvances: 2000,
+      ));
+      final report = FinancialStatementEngine.generateBalanceSheet(
+        company: testCompany,
+        accounts: accounts,
+        journalLines: lines,
+      );
+      expect(report.summary["isBalanced"], isTrue);
+      expect(
+        report.rows.map((row) => row.cells["particulars"]),
+        containsAll([
+          "Accounts Receivable",
+          "Accounts Payable",
+          "Customer advances",
+          "Supplier advances",
+        ]),
+      );
+    });
 
     setUp(() {
       testCompany = Company(
@@ -101,51 +156,66 @@ void main() {
       ];
     });
 
-    test('generateBalanceSheet calculates balanced Assets, Liabilities, and Equity', () {
-      final report = FinancialStatementEngine.generateBalanceSheet(
-        company: testCompany,
-        parties: sampleParties,
-        items: sampleItems,
-        entries: sampleEntries,
-        vouchers: sampleVouchers,
-      );
+    test(
+      'generateBalanceSheet calculates balanced Assets, Liabilities, and Equity',
+      () {
+        final report = FinancialStatementEngine.generateBalanceSheet(
+          company: testCompany,
+          parties: sampleParties,
+          items: sampleItems,
+          entries: sampleEntries,
+          vouchers: sampleVouchers,
+        );
 
-      expect(report.metadata.id, equals('rpt_balance_sheet'));
-      expect(report.columns.length, equals(3));
-      expect(report.rows.isNotEmpty, isTrue);
+        expect(report.metadata.id, equals('rpt_balance_sheet'));
+        expect(report.columns.length, equals(3));
+        expect(report.rows.isNotEmpty, isTrue);
 
-      // Verify Summary metrics
-      expect(report.summary.containsKey('totalAssets'), isTrue);
-      expect(report.summary.containsKey('totalLiabilities'), isTrue);
-      expect(report.summary['isBalanced'], isTrue);
-    });
+        // Verify Summary metrics
+        expect(report.summary.containsKey('totalAssets'), isTrue);
+        expect(report.summary.containsKey('totalLiabilities'), isTrue);
+        expect(report.summary['isBalanced'], isTrue);
+      },
+    );
 
-    test('generateProfitAndLoss computes Operating Revenue, COGS, and Net Profit', () {
-      final pnl = FinancialStatementEngine.generateProfitAndLoss(
-        company: testCompany,
-        vouchers: sampleVouchers,
-        items: sampleItems,
-        entries: sampleEntries,
-      );
+    test(
+      'generateProfitAndLoss computes Operating Revenue, COGS, and Net Profit',
+      () {
+        final pnl = FinancialStatementEngine.generateProfitAndLoss(
+          company: testCompany,
+          vouchers: sampleVouchers,
+          items: sampleItems,
+          entries: sampleEntries,
+        );
 
-      expect(pnl.metadata.id, equals('rpt_pnl'));
-      expect(pnl.summary.containsKey('netProfit'), isTrue);
-      expect(pnl.summary.containsKey('grossMargin'), isTrue);
-      expect(pnl.rows.any((r) => r.get('particulars') == 'Gross Revenue from Operations (Sales)'), isTrue);
-    });
+        expect(pnl.metadata.id, equals('rpt_pnl'));
+        expect(pnl.summary.containsKey('netProfit'), isTrue);
+        expect(pnl.summary.containsKey('grossMargin'), isTrue);
+        expect(
+          pnl.rows.any(
+            (r) =>
+                r.get('particulars') == 'Gross Revenue from Operations (Sales)',
+          ),
+          isTrue,
+        );
+      },
+    );
 
-    test('generateTrialBalance maintains mathematical Debit equals Credit equality', () {
-      final tb = FinancialStatementEngine.generateTrialBalance(
-        parties: sampleParties,
-        vouchers: sampleVouchers,
-        items: sampleItems,
-      );
+    test(
+      'generateTrialBalance maintains mathematical Debit equals Credit equality',
+      () {
+        final tb = FinancialStatementEngine.generateTrialBalance(
+          parties: sampleParties,
+          vouchers: sampleVouchers,
+          items: sampleItems,
+        );
 
-      expect(tb.metadata.id, equals('rpt_trial_balance'));
-      expect(tb.summary.containsKey('totalDebit'), isTrue);
-      expect(tb.summary.containsKey('totalCredit'), isTrue);
-      expect(tb.summary['isBalanced'], isTrue);
-    });
+        expect(tb.metadata.id, equals('rpt_trial_balance'));
+        expect(tb.summary.containsKey('totalDebit'), isTrue);
+        expect(tb.summary.containsKey('totalCredit'), isTrue);
+        expect(tb.summary['isBalanced'], isTrue);
+      },
+    );
 
     test('generateDayBook aggregates all transactions sequentially', () {
       final dayBook = FinancialStatementEngine.generateDayBook(
@@ -159,15 +229,18 @@ void main() {
       expect(dayBook.rows.first.get('voucherNo'), equals('INV-101'));
     });
 
-    test('generateCashFlowStatement computes operating inflows, outflows, and net liquidity', () {
-      final cashFlow = FinancialStatementEngine.generateCashFlowStatement(
-        vouchers: sampleVouchers,
-        entries: sampleEntries,
-      );
+    test(
+      'generateCashFlowStatement computes operating inflows, outflows, and net liquidity',
+      () {
+        final cashFlow = FinancialStatementEngine.generateCashFlowStatement(
+          vouchers: sampleVouchers,
+          entries: sampleEntries,
+        );
 
-      expect(cashFlow.metadata.id, equals('rpt_cash_flow'));
-      expect(cashFlow.summary.containsKey('netCashMovement'), isTrue);
-      expect(cashFlow.rows.length, equals(4));
-    });
+        expect(cashFlow.metadata.id, equals('rpt_cash_flow'));
+        expect(cashFlow.summary.containsKey('netCashMovement'), isTrue);
+        expect(cashFlow.rows.length, equals(4));
+      },
+    );
   });
 }

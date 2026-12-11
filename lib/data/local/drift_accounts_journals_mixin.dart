@@ -367,18 +367,11 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
         throw FormatException('Account ${row.code} is unavailable.');
       }
       final party = parties[row.partyId];
-      final control = LedgerSyncSerializer.systemKey(
+      final control = LedgerSyncSerializer.isControl(
         currentCompanyId,
         account.id,
       );
-      final requiredType = switch (control) {
-        'accounts_receivable' => 'customer',
-        'accounts_payable' => 'supplier',
-        _ => null,
-      };
-      if (requiredType == null
-          ? row.partyId != null
-          : party?.type.name != requiredType) {
+      if (control ? party == null : row.partyId != null) {
         throw FormatException(
           'Account ${row.code} has an invalid party reference.',
         );

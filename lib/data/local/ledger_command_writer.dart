@@ -320,12 +320,8 @@ final class LedgerCommandWriter {
                     row.companyId.equals(company),
               ))
               .getSingleOrNull();
-      final key = LedgerSyncSerializer.systemKey(company, line.accountId);
-      if (row == null ||
-          (key == 'accounts_receivable'
-              ? row.type.name != 'customer'
-              : row.type.name != 'supplier')) {
-        throw StateError('Party type must match the Ledger control account.');
+      if (row == null || row.isDeleted) {
+        throw StateError('The entity must be active in this Ledger workspace.');
       }
       await party(row.id, const {}, ensure: true);
     }
@@ -492,11 +488,11 @@ final class LedgerCommandWriter {
     final staged = await db
         .customSelect(
           r'''SELECT 1 FROM sync_outbox
-          WHERE table_name = ? AND json_extract(payload, '$.profile_id') = ?
+          WHERE table_name = ? AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.profile_id') = ?
             AND (json_extract(payload, '$.kind') = 'post_journal'
                 AND json_extract(payload, '$.data.id') = ?
               OR json_extract(payload, '$.kind') = 'replace_journal'
-                AND json_extract(payload, '$.data.replacement.id') = ?)
+                AND json_extract(payload, '$.data.replacement.id') = ?) END
           LIMIT 1''',
           variables: [
             Variable(ledgerCommandOutboxTable),

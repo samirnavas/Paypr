@@ -289,8 +289,8 @@ final class DriftLedgerProjection {
     final staged = await db
         .customSelect(
           r"SELECT table_name, record_id, payload FROM sync_outbox WHERE "
-          r"COALESCE(json_extract(payload, '$.profile_id'), json_extract(payload, '$.company_id'), "
-          r"json_extract(payload, '$.companyId')) IN (?, ?)",
+          r"CASE WHEN json_valid(payload) THEN COALESCE(json_extract(payload, '$.profile_id'), json_extract(payload, '$.company_id'), "
+          r"json_extract(payload, '$.companyId')) END IN (?, ?)",
           variables: [Variable(workspace), Variable(company)],
         )
         .get();

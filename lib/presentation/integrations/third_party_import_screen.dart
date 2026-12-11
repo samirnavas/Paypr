@@ -14,7 +14,6 @@ import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
-import '../../data/models/party_model.dart';
 import '../../data/services/data_import_service.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
@@ -230,9 +229,7 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
       if (ext == 'xlsx') {
         final rows = XlsxCodec.decode(bytes);
         text = rows
-            .map((r) => r
-                .map((c) => '"${c.replaceAll('"', '""')}"')
-                .join(','))
+            .map((r) => r.map((c) => '"${c.replaceAll('"', '""')}"').join(','))
             .join('\n');
       } else {
         text = utf8.decode(bytes, allowMalformed: true);
@@ -242,9 +239,9 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
       await _runParse();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not read file: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not read file: $e')));
       }
     }
   }
@@ -359,7 +356,7 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
                 ),
               if (widget.csvOnly)
                 const Text(
-                  'Paste CSV with the header Name,Type,Phone,Opening Balance, or load a CSV / Excel (.xlsx) file.',
+                  'Use Name,Phone,Opening Balance in a CSV or Excel file. Enter a positive balance to receive or a negative balance to pay.',
                 ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -377,7 +374,7 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
                   maxLines: 8,
                   padding: const EdgeInsets.all(12),
                   placeholder: widget.csvOnly
-                      ? 'Party CSV'
+                      ? 'Entity CSV'
                       : 'Paste import data',
                   onChanged: (_) => _runParse(),
                 )
@@ -389,7 +386,7 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
                   decoration: InputDecoration(
                     labelText: widget.csvOnly
-                        ? 'Party CSV'
+                        ? 'Entity CSV'
                         : 'Exported Payload (XML / CSV / IIF)',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -494,7 +491,9 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          '${p.name} (${p.type == PartyType.customer ? "Customer" : "Supplier"})',
+                          widget.csvOnly
+                              ? p.name
+                              : '${p.name} (${p.type.displayName})',
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),

@@ -14,6 +14,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_segmented_control.dart';
+import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/transaction_model.dart';
 import '../../data/reporting/report_export_service.dart';
@@ -26,6 +27,24 @@ import 'widgets/dynamic_report_view.dart';
 import 'widgets/statement_action_bar.dart';
 import 'widgets/statement_header_card.dart';
 import 'widgets/statement_pdf_generator.dart';
+
+final _statementBalanceProvider = FutureProvider.autoDispose
+    .family<TradeBalances?, (String, DateTime?)>((ref, params) async {
+      ref.watch(ledgerFinancialUpdatesProvider);
+      final db = ref.watch(appDatabaseProvider);
+      final companyId = ref.watch(activeCompanyIdProvider);
+      final (entityId, before) = params;
+      final positions = await readLedgerTradePositions(
+        db,
+        companyId,
+        entityId: entityId,
+        before: before,
+      );
+      if (positions.containsKey(entityId)) return positions[entityId];
+      return await hasLedgerWorkspace(db, companyId)
+          ? emptyTradeBalances
+          : null;
+    });
 
 enum StatementPeriod {
   thirtyDays,
@@ -143,6 +162,7 @@ class _StatementPreviewScreenState
     required List<LedgerEntry> entries,
     required int totalGave,
     required int totalGot,
+    required TradeBalances? balances,
   }) async {
     HapticFeedback.lightImpact();
     setState(() => _isExporting = true);
@@ -154,6 +174,8 @@ class _StatementPreviewScreenState
         totalGave: totalGave,
         totalGot: totalGot,
         periodLabel: _periodLabel,
+        balances: balances,
+        currencyCode: ref.read(activeCompanyProvider).currencyCode,
       );
 
       final safeName = party.name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
@@ -190,6 +212,7 @@ class _StatementPreviewScreenState
     required List<LedgerEntry> entries,
     required int totalGave,
     required int totalGot,
+    required TradeBalances? balances,
   }) async {
     HapticFeedback.lightImpact();
 
@@ -201,17 +224,13 @@ class _StatementPreviewScreenState
     buffer.writeln('• Total Gave: ₹${(totalGave / 100).toStringAsFixed(2)}');
     buffer.writeln('• Total Got: ₹${(totalGot / 100).toStringAsFixed(2)}');
 
-    final net = party.netBalanceInCents;
-    if (net > 0) {
-      buffer.writeln(
-        '*Net Receivable:* ₹${(net / 100).toStringAsFixed(2)} (You will get)',
-      );
-    } else if (net < 0) {
-      buffer.writeln(
-        '*Net Payable:* ₹${(-net / 100).toStringAsFixed(2)} (You will give)',
-      );
-    } else {
-      buffer.writeln('*Net Balance:* ₹0.00 (Settled)');
+    final currency = ref.read(activeCompanyProvider).currencyCode;
+    if (balances != null) {
+      for (final (label, amount) in balances.amounts) {
+        buffer.writeln(
+          '$label: ${CurrencyFormatter.format(amount, currencyCode: currency)}',
+        );
+      }
     }
     buffer.writeln('---------------------------');
     buffer.writeln('Recent Transactions (${entries.length}):');
@@ -298,6 +317,17 @@ class _StatementPreviewScreenState
                 final thirtyDaysAgo = now.subtract(const Duration(days: 30));
 
                 final dates = _statementDates;
+                final end = dates?.end;
+                final balances = ref
+                    .watch(
+                      _statementBalanceProvider((
+                        party.id,
+                        end == null
+                            ? null
+                            : DateTime(end.year, end.month, end.day + 1),
+                      )),
+                    )
+                    .value;
                 final filteredEntries = allEntries.where((entry) {
                   if (entry.isVoided) return false;
                   if (dates == null) {
@@ -369,6 +399,10 @@ class _StatementPreviewScreenState
                             party: party,
                             totalGave: totalGave,
                             totalGot: totalGot,
+                            balances: balances,
+                            currencyCode: ref
+                                .watch(activeCompanyProvider)
+                                .currencyCode,
                           ),
                         ],
                       ),
@@ -502,12 +536,14 @@ class _StatementPreviewScreenState
                         entries: filteredEntries,
                         totalGave: totalGave,
                         totalGot: totalGot,
+                        balances: balances,
                       ),
                       onExportPdf: () => _exportPdf(
                         party: party,
                         entries: filteredEntries,
                         totalGave: totalGave,
                         totalGot: totalGot,
+                        balances: balances,
                       ),
                     ),
                   ],

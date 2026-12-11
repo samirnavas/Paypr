@@ -5,6 +5,7 @@ import '../../core/utils/date_formatter.dart';
 import '../../core/utils/currency_formatter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/transaction_model.dart';
+import '../../data/models/party_model.dart';
 import '../../data/models/voucher_model.dart';
 import '../../data/reporting/financial_statement_engine.dart';
 import '../../data/reporting/inventory_report_engine.dart';
@@ -177,7 +178,7 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
 
     if (ledgerStatementIds.contains(reportId)) {
       final ledger = ref.watch(driftLedgerRepositoryProvider);
-      ref.watch(ledgerUpdatesStreamProvider);
+      ref.watch(ledgerFinancialUpdatesProvider);
       final accounts = await ledger.getAccounts();
       final postedJournals = [
         for (final journal in await ledger.getJournals())
@@ -204,14 +205,12 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
           accounts: accounts,
           journalLines: periodLines,
         ).copyWithDateRange(dateLabel),
-        'rpt_cash_flow' => FinancialStatementEngine.generateCashFlowStatement(
-          vouchers: (await ref.watch(voucherRepositoryProvider).getVouchers(
-                status: VoucherStatus.posted,
-              ))
-              .where((v) =>
-                  (start == null || !v.date.isBefore(start)) &&
-                  (endInclusive == null || !v.date.isAfter(endInclusive)))
-              .toList(),
+        "rpt_cash_flow" => FinancialStatementEngine.generateCashFlowStatement(
+          vouchers: const [],
+          accounts: accounts,
+          postedJournals: postedJournals.where((j) => (start == null || !j.date.isBefore(start)) &&
+              (endInclusive == null || !j.date.isAfter(endInclusive))).toList(),
+          currencyCode: company.currencyCode,
         ).copyWithDateRange(dateLabel),
         _ => FinancialStatementEngine.generateBalanceSheet(
           company: company,
@@ -232,15 +231,7 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
       final allAccounts = await ledger.getAccounts();
       final targetAccounts = allAccounts.where((a) {
         if (selectedAccountId != null) return a.id == selectedAccountId;
-        if (reportId == 'rpt_cash_bank_book') {
-          final n = a.name.toLowerCase();
-          return a.type == AccountType.asset &&
-              (a.code.startsWith('10') ||
-                  n.contains('cash') ||
-                  n.contains('bank') ||
-                  n.contains('wallet') ||
-                  n.contains('upi'));
-        }
+        if (reportId == 'rpt_cash_bank_book') return a.isCashOrBank;
         return true;
       }).toList();
 
@@ -538,10 +529,17 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
           }),
         );
       }
+      final postedTrade = classifyTradeBalances(company.id,
+        (await ledger.getJournals()).where((journal) => journal.status == "posted").expand((journal) => journal.lines),
+      );
+      final payableReport = reportId == "rpt_payables_aging";
+      final tradeBalance = payableReport ? postedTrade.payables : postedTrade.receivables;
+      final advanceBalance = payableReport ? postedTrade.supplierAdvances : postedTrade.customerAdvances;
+      final controlBalance = tradeBalance - advanceBalance;
       return ReportData(
         metadata: metadata,
         columns: const [
-          ReportColumn(key: 'voucher', label: 'Doc #'),
+          ReportColumn(key: "voucher", label: "Doc #"),
           ReportColumn(key: 'type', label: 'Type'),
           ReportColumn(key: 'party', label: 'Party'),
           ReportColumn(key: 'due', label: 'Due Date'),
@@ -552,7 +550,13 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
         rows: rows,
         summary: {
           'Open Documents': '${filteredDocs.length}',
-          'Total Outstanding': fmt(totalOpen),
+          "Total Outstanding": fmt(totalOpen),
+          if (reportId != "rpt_outstanding_bills") ...{
+            "Open documents to ledger adjustment": fmt(controlBalance - totalOpen),
+            "Net control account balance": fmt(controlBalance),
+            (payableReport ? "Supplier advances" : "Customer advances"): fmt(advanceBalance),
+            (payableReport ? "Trade payables" : "Trade receivables"): fmt(tradeBalance),
+          },
         },
         generatedAt: DateTime.now(),
       );
@@ -598,6 +602,10 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
     if (reportId == 'rpt_party_balances') {
       final balances = await readLedgerPartyBalances(db, company.id);
       final canonical = await hasLedgerWorkspace(db, company.id);
+      final breakdown = canonical ? classifyTradeBalancesByParty(company.id,
+          (await ledger.getJournals()).where((journal) => journal.status == "posted").expand((journal) => journal.lines),
+      ) : const <String, TradeBalances>{};
+      String amount(int cents) => cents == 0 ? "" : CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
       final outstanding = {
         for (final party in parties) party.id: balances[party.id] ?? (canonical ? 0 : party.netBalanceInCents),
       };
@@ -605,20 +613,27 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
         metadata: metadata,
         columns: const [
           ReportColumn(key: 'party', label: 'Party'),
-          ReportColumn(key: 'receive', label: 'To receive', isCurrency: true),
-          ReportColumn(key: 'pay', label: 'To pay', isCurrency: true),
+          ReportColumn(key: "receive", label: "Receivable", isCurrency: true),
+          ReportColumn(key: "pay", label: "Payable", isCurrency: true),
+          ReportColumn(key: "customerAdvance", label: "Customer advance", isCurrency: true),
+          ReportColumn(key: "supplierAdvance", label: "Supplier advance", isCurrency: true),
         ],
         rows: [
-          for (final party in parties.where((party) => !party.isDeleted && outstanding[party.id] != 0))
-            ReportRow({
-              'party': party.name,
-              'receive': outstanding[party.id]! > 0
-                  ? CurrencyFormatter.format(outstanding[party.id]!, currencyCode: company.currencyCode)
-                  : '',
-              'pay': outstanding[party.id]! < 0
-                  ? CurrencyFormatter.format(-outstanding[party.id]!, currencyCode: company.currencyCode)
-                  : '',
-            }),
+          for (final party in parties)
+            if (breakdown[party.id] case final trade? when trade.receivables != 0 || trade.payables != 0 || trade.customerAdvances != 0 || trade.supplierAdvances != 0)
+              ReportRow({
+                "party": party.name,
+                "receive": amount(trade.receivables), "pay": amount(trade.payables),
+                "customerAdvance": amount(trade.customerAdvances), "supplierAdvance": amount(trade.supplierAdvances),
+              })
+            else if (!canonical && !party.isDeleted && outstanding[party.id] != 0)
+              ReportRow({
+                "party": party.name,
+                "receive": amount(party.type == PartyType.customer && outstanding[party.id]! > 0 ? outstanding[party.id]! : 0),
+                "pay": amount(party.type == PartyType.supplier && outstanding[party.id]! < 0 ? -outstanding[party.id]! : 0),
+                "customerAdvance": amount(party.type == PartyType.customer && outstanding[party.id]! < 0 ? -outstanding[party.id]! : 0),
+                "supplierAdvance": amount(party.type == PartyType.supplier && outstanding[party.id]! > 0 ? outstanding[party.id]! : 0),
+              }),
         ],
         generatedAt: DateTime.now(),
       );

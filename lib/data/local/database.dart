@@ -769,6 +769,82 @@ class AppDatabase extends _$AppDatabase {
       : userId = userId ?? 'usr_default',
         super(e ?? _openConnection(userId ?? 'usr_default'));
 
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final rows = await customSelect(
+      'PRAGMA table_info("${table.actualTableName}");',
+    ).get();
+    final exists = rows.any((r) => r.read<String>('name') == column.name);
+    if (!exists) {
+      await m.addColumn(table, column);
+    }
+  }
+
+  Future<void> _createTableIfMissing(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+  ) async {
+    final row = await customSelect(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1;",
+      variables: [Variable.withString(table.actualTableName)],
+    ).getSingleOrNull();
+    if (row == null) {
+      await m.createTable(table);
+    }
+  }
+
+  Future<void> _createIndexIfMissing(Migrator m, Index index) async {
+    final row = await customSelect(
+      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ? LIMIT 1;",
+      variables: [Variable.withString(index.entityName)],
+    ).getSingleOrNull();
+    if (row == null) {
+      await m.createIndex(index);
+    }
+  }
+
+  Future<void> _ensureV16Schema(Migrator m) async {
+    await transaction(() async {
+      await _createTableIfMissing(m, voucherAllocations);
+
+      await _addColumnIfMissing(m, companies, companies.financialYearStartMonth);
+      await _addColumnIfMissing(m, companies, companies.dateFormat);
+      await _addColumnIfMissing(m, companies, companies.numberFormat);
+      await _addColumnIfMissing(m, companies, companies.voucherNumberingJson);
+      await _addColumnIfMissing(m, companies, companies.booksLockedBefore);
+      await _addColumnIfMissing(m, companies, companies.createdBy);
+      await _addColumnIfMissing(m, companies, companies.modifiedBy);
+
+      await _addColumnIfMissing(m, parties, parties.createdBy);
+      await _addColumnIfMissing(m, parties, parties.modifiedBy);
+      await _addColumnIfMissing(m, inventoryItems, inventoryItems.createdBy);
+      await _addColumnIfMissing(m, inventoryItems, inventoryItems.modifiedBy);
+      await _addColumnIfMissing(m, accounts, accounts.createdBy);
+      await _addColumnIfMissing(m, accounts, accounts.modifiedBy);
+      await _addColumnIfMissing(m, vouchers, vouchers.createdBy);
+      await _addColumnIfMissing(m, vouchers, vouchers.modifiedBy);
+      await _addColumnIfMissing(m, journals, journals.createdBy);
+      await _addColumnIfMissing(m, journals, journals.modifiedBy);
+      await _addColumnIfMissing(m, expenseTransactions, expenseTransactions.createdBy);
+      await _addColumnIfMissing(m, expenseTransactions, expenseTransactions.modifiedBy);
+
+      await _createTableIfMissing(m, accountingPeriods);
+      await _createTableIfMissing(m, bankStatements);
+      await _createTableIfMissing(m, bankStatementLines);
+
+      await _createIndexIfMissing(m, accountingPeriodsCompanyDatesIdx);
+      await _createIndexIfMissing(m, bankStatementsCompanyAccountIdx);
+      await _createIndexIfMissing(m, bankStatementLinesStmtIdx);
+
+      await customStatement(
+        "CREATE UNIQUE INDEX IF NOT EXISTS vouchers_company_type_number_idx ON vouchers (company_id, type, voucher_number) WHERE is_deleted = 0 AND status NOT IN ('voided', 'cancelled');",
+      );
+    });
+  }
+
   @override
   int get schemaVersion => 16;
 
@@ -777,7 +853,7 @@ class AppDatabase extends _$AppDatabase {
         onCreate: (Migrator m) async {
           await m.createAll();
           await customStatement(
-            'CREATE UNIQUE INDEX IF NOT EXISTS vouchers_company_type_number_idx ON vouchers (company_id, type, voucher_number) WHERE is_deleted = 0;',
+            "CREATE UNIQUE INDEX IF NOT EXISTS vouchers_company_type_number_idx ON vouchers (company_id, type, voucher_number) WHERE is_deleted = 0 AND status NOT IN ('voided', 'cancelled');",
           );
         },
         onUpgrade: (m, from, to) async {
@@ -823,45 +899,19 @@ class AppDatabase extends _$AppDatabase {
             });
           }
           if (from < 16 && to >= 16) {
-            await transaction(() async {
-              await m.createTable(voucherAllocations);
-
-              await m.addColumn(companies, companies.financialYearStartMonth);
-              await m.addColumn(companies, companies.dateFormat);
-              await m.addColumn(companies, companies.numberFormat);
-              await m.addColumn(companies, companies.voucherNumberingJson);
-              await m.addColumn(companies, companies.booksLockedBefore);
-              await m.addColumn(companies, companies.createdBy);
-              await m.addColumn(companies, companies.modifiedBy);
-
-              await m.addColumn(parties, parties.createdBy);
-              await m.addColumn(parties, parties.modifiedBy);
-              await m.addColumn(inventoryItems, inventoryItems.createdBy);
-              await m.addColumn(inventoryItems, inventoryItems.modifiedBy);
-              await m.addColumn(accounts, accounts.createdBy);
-              await m.addColumn(accounts, accounts.modifiedBy);
-              await m.addColumn(vouchers, vouchers.createdBy);
-              await m.addColumn(vouchers, vouchers.modifiedBy);
-              await m.addColumn(journals, journals.createdBy);
-              await m.addColumn(journals, journals.modifiedBy);
-              await m.addColumn(expenseTransactions, expenseTransactions.createdBy);
-              await m.addColumn(expenseTransactions, expenseTransactions.modifiedBy);
-
-              await m.createTable(accountingPeriods);
-              await m.createTable(bankStatements);
-              await m.createTable(bankStatementLines);
-
-              await m.createIndex(accountingPeriodsCompanyDatesIdx);
-              await m.createIndex(bankStatementsCompanyAccountIdx);
-              await m.createIndex(bankStatementLinesStmtIdx);
-
-              await customStatement(
-                'CREATE UNIQUE INDEX IF NOT EXISTS vouchers_company_type_number_idx ON vouchers (company_id, type, voucher_number) WHERE is_deleted = 0;',
-              );
-            });
+            await _ensureV16Schema(m);
           }
         },
         beforeOpen: (details) async {
+          if (!details.wasCreated && details.versionNow >= 16) {
+            final cols = await customSelect('PRAGMA table_info("companies");').get();
+            final hasFyStart = cols.any(
+              (r) => r.read<String>('name') == 'financial_year_start_month',
+            );
+            if (!hasFyStart) {
+              await _ensureV16Schema(createMigrator());
+            }
+          }
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );

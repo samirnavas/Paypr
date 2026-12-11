@@ -17,13 +17,16 @@ import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/transaction_model.dart';
+import '../../data/models/voucher_model.dart';
 import '../home/add_party_dialog.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/sync_providers.dart';
 import '../reports/statement_preview_screen.dart';
 import 'add_entry_bottom_sheet.dart';
 import 'widgets/animated_party_ledger_list.dart';
-import 'widgets/party_bottom_action_bar.dart';
+import '../../core/widgets/adaptive_button.dart';
+import 'ledger_workspace_views.dart';
+import 'voucher_composer_screen.dart';
 import 'widgets/party_context_menu.dart';
 import 'widgets/party_ledger_hero_header.dart';
 import 'widgets/party_transaction_voucher_sheet.dart';
@@ -80,8 +83,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       elevation: 0,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) =>
-          AddPartyDialog(initialType: party.type, partyToEdit: party),
+      builder: (context) => AddPartyDialog(partyToEdit: party),
     );
   }
 
@@ -90,8 +92,8 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
     WidgetRef ref,
     Party party,
   ) async {
-    // 1. Safety Check: Verify if party.netBalanceInCents != 0
-    if (party.netBalanceInCents != 0) {
+    final trade = ref.read(ledgerTradePositionsProvider).value?[party.id];
+    if (trade?.hasOutstanding ?? (party.netBalanceInCents != 0)) {
       final formattedBalance = CurrencyFormatter.format(
         party.netBalanceInCents,
         absolute: true,
@@ -99,8 +101,9 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       await showAdaptiveInfoDialog(
         context: context,
         title: 'Cannot Archive Party',
-        message:
-            'Cannot archive a party with an outstanding balance of $formattedBalance. Settle the dues first.',
+        message: trade != null
+            ? 'Settle both trade balances and any advances before archiving this entity.'
+            : 'Cannot archive a party with an outstanding balance of $formattedBalance. Settle the dues first.',
         buttonLabel: 'OK',
       );
       return;
@@ -141,28 +144,6 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
         }
       }
     }
-  }
-
-  void _openAddEntrySheet(
-    BuildContext context,
-    Party party,
-    EntryType entryType,
-  ) {
-    HapticFeedback.lightImpact();
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: false,
-      elevation: 0,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.3),
-      builder: (context) => AddEntryBottomSheet(
-        partyId: party.id,
-        partyName: party.name,
-        initialType: entryType,
-      ),
-    );
   }
 
   void _openEditEntrySheet(
@@ -251,7 +232,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       type: MaterialType.transparency,
       child: partyAsync.when(
         loading: () => AdaptiveScaffold(
-          title: 'Party Ledger',
+          title: 'Entity details',
           body: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             itemCount: 6,
@@ -259,7 +240,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
           ),
         ),
         error: (err, _) => AdaptiveScaffold(
-          title: 'Party Ledger',
+          title: 'Entity details',
           body: Center(
             child: Text(
               'Could not load this party. Reopen the ledger to retry.',
@@ -301,6 +282,22 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                   );
                 },
               ),
+              barAction(
+                tooltip: 'Transaction history',
+                icon: Icon(
+                  isIos
+                      ? CupertinoIcons.doc_on_doc
+                      : Icons.receipt_long_outlined,
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  createAdaptivePageRoute(
+                    builder: (_) => AdaptiveScaffold(
+                      title: party.name,
+                      body: LedgerTransactionsView(partyId: party.id),
+                    ),
+                  ),
+                ),
+              ),
               // Party Context Menu (Edit & Delete)
               barAction(
                 tooltip: 'Party Options',
@@ -321,10 +318,13 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                 // 1. Top Sticky Header: Contact info, Quick Call, and Net Balance
                 PartyLedgerHeroHeader(
                   party: party,
+                  currencyCode: ref.watch(activeCompanyProvider).currencyCode,
+                  balances: ref
+                      .watch(ledgerTradePositionsProvider)
+                      .value?[party.id],
                   onCall: () => _makePhoneCall(context, party.phoneNumber),
                 ),
 
-                // 2. Chronological Ledger Stream with fading bottom bar
                 Expanded(
                   child: Stack(
                     children: [
@@ -398,7 +398,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                           ? 'No transactions yet'
                                           : 'No transactions in this date range',
                                       subtitle: _dates == null
-                                          ? 'Use You Gave or You Got to record a transaction.'
+                                          ? 'Use Add Transaction to record entity activity.'
                                           : 'Clear the date filter to see all transactions.',
                                     ),
                                   ],
@@ -543,19 +543,53 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                           ),
                         ),
                       ),
-                      // Floating Gradient Fade Bottom Action Bar (You Gave / You Got)
+                      // Floating Bottom 4-Action Bar (To Receive / To Pay / Received / Paid)
                       Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: PartyBottomActionBar(
-                          onYouGave: () => _openAddEntrySheet(
-                            context,
-                            party,
-                            EntryType.gave,
+                        child: SafeArea(
+                          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final pair in [
+                                [
+                                  ('To Receive', VoucherType.sales),
+                                  ('To Pay', VoucherType.purchase),
+                                ],
+                                [
+                                  ('Received', VoucherType.receipt),
+                                  ('Paid', VoucherType.payment),
+                                ],
+                              ]) ...[
+                                Row(
+                                  children: [
+                                    for (var i = 0; i < pair.length; i++) ...[
+                                      if (i > 0) const SizedBox(width: 8),
+                                      Expanded(
+                                        child: AdaptiveButton(
+                                          onPressed: () =>
+                                              Navigator.of(context).push(
+                                                createAdaptivePageRoute(
+                                                  builder: (_) =>
+                                                      VoucherComposerScreen(
+                                                        initialType: pair[i].$2,
+                                                        initialPartyId:
+                                                            party.id,
+                                                      ),
+                                                ),
+                                              ),
+                                          child: Text(pair[i].$1),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                              ],
+                            ],
                           ),
-                          onYouGot: () =>
-                              _openAddEntrySheet(context, party, EntryType.got),
                         ),
                       ),
                     ],

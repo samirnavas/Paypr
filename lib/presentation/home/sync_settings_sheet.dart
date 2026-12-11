@@ -210,11 +210,10 @@ class SyncSettingsSheet extends ConsumerWidget {
         if (activeCompany.isCloudSyncEnabled) ...[
           if (syncStatus == SyncStatus.error ||
               syncStatus == SyncStatus.partial)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: Text(
-                'Some changes may still be pending. Check your connection and try again.',
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(ref.read(syncControllerProvider.notifier).workspaceIssue ??
+                  "Check your connection and try again. Pending changes are saved on this device."),
             ),
           AdaptiveButton(
             isFullWidth: true,

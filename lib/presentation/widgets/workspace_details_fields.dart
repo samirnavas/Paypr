@@ -68,7 +68,6 @@ class WorkspaceDetailsFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _field('Business address (optional)', details.address, maxLines: 2),
-        _field('GSTIN (optional)', details.gstin),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(

@@ -18,7 +18,10 @@ import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
 import '../accounting/bank_reconciliation_screen.dart';
 import '../expense/expense_reports_screen.dart';
+import '../home/party_list_tab.dart';
 import '../home/sync_settings_sheet.dart';
+import '../ledger/chart_of_accounts_screen.dart';
+import '../ledger/manual_journal_screen.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_creation_provider.dart';
@@ -36,7 +39,9 @@ import 'team_permissions_screen.dart';
 import 'widget_setup_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,116 +62,169 @@ class SettingsScreen extends ConsumerWidget {
         ? ref.watch(widgetKeypadEnabledProvider).value
         : null;
 
-    return AdaptiveScaffold(
-      title: 'Settings',
-      body: AdaptivePageEntrance(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              children: [
-                if (kDebugMode) ...[
-                  _buildSectionHeader(context, 'DEVELOPMENT'),
-                  const SizedBox(height: 8),
-                  _buildCard(
-                    context,
-                    isDark,
-                    isIos,
-                    children: [
-                      SwitchListTile(
-                        title: const Text('Allow Ledger creation'),
-                        value: ref.watch(ledgerCreationEnabledProvider),
-                        onChanged: ref
-                            .read(ledgerCreationEnabledProvider.notifier)
-                            .setEnabled,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                ],
-                // 1. APPEARANCE
-                _buildSectionHeader(context, 'APPEARANCE'),
-                const SizedBox(height: 8),
-                _buildThemeSelectorCard(context, ref, themeMode, isDark, isIos),
-
-                if (WidgetSetupService.isAvailable) ...[
-                  const SizedBox(height: 24),
-                  _buildSectionHeader(context, 'HOME SCREEN WIDGET'),
-                  const SizedBox(height: 8),
-                  _buildCard(
-                    context,
-                    isDark,
-                    isIos,
-                    children: [
-                      _buildInfoLink(
-                        context,
-                        isIos: isIos,
-                        icon: isIos
-                            ? CupertinoIcons.square_grid_2x2
-                            : Icons.widgets_outlined,
-                        title: 'Home screen widget setup',
-                        subtitle: 'Preview the Paypr widget and see how to add it.',
-                        onTap: () => showWidgetSetupDialog(context, activeCompany),
-                      ),
-                      if (showWidgetSettings)
-                        SwitchListTile(
-                          title: const Text('Add from home screen'),
-                          subtitle: const Text(
-                            'Show a keypad on the Expense widget. Turn off to open Quick Add in the app.',
-                          ),
-                          value: widgetKeypad ?? false,
-                          onChanged: widgetKeypad == null
-                              ? null
-                              : (enabled) async {
-                                  try {
-                                    await HomeWidget.saveWidgetData(
-                                      WidgetEntryService.enabledKey,
-                                      enabled,
-                                    );
-                                    ref.invalidate(widgetKeypadEnabledProvider);
-                                    await WidgetEntryService.refresh();
-                                  } catch (_) {
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Could not update widget settings',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                        ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 24),
-
-                const SizedBox(height: 24),
-                _buildSectionHeader(context, 'DATA & STORAGE'),
+    final content = AdaptivePageEntrance(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            children: [
+              if (!isExpense) ...[
+                _buildSectionHeader(context, 'LEDGER'),
                 const SizedBox(height: 8),
                 _buildCard(
                   context,
                   isDark,
                   isIos,
                   children: [
-                    if (canSync) ...[
+                    for (final (title, subtitle, icon, page) in [
+                      (
+                        'Manage Entities',
+                        'Add, find and restore entities',
+                        isIos ? CupertinoIcons.person_2 : Icons.people_outline,
+                        const ManageEntitiesScreen(),
+                      ),
+                      (
+                        'Chart of Accounts',
+                        'Accounts and opening balances',
+                        isIos
+                            ? CupertinoIcons.folder
+                            : Icons.account_balance_outlined,
+                        const ChartOfAccountsScreen(),
+                      ),
+                      (
+                        'Reports',
+                        'Financial statements and exports',
+                        isIos
+                            ? CupertinoIcons.chart_bar
+                            : Icons.bar_chart_outlined,
+                        const ReportingHubScreen(),
+                      ),
+                      (
+                        'Journal entry',
+                        'Post a manual journal',
+                        isIos ? CupertinoIcons.book : Icons.menu_book_outlined,
+                        const ManualJournalScreen(),
+                      ),
+                    ])
                       _buildInfoLink(
                         context,
                         isIos: isIos,
-                        icon: isIos
-                            ? CupertinoIcons.cloud
-                            : Icons.cloud_sync_outlined,
-                        title: 'Sync & storage',
-                        subtitle: isSyncing
-                            ? 'Syncing…'
-                            : 'Manage cloud sync for this workspace',
-                        onTap: () => SyncSettingsSheet.show(context),
+                        icon: icon,
+                        title: title,
+                        subtitle: subtitle,
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(createAdaptivePageRoute(builder: (_) => page)),
                       ),
-                      const Divider(height: 1),
-                    ],
+                  ],
+                ),
+                const SizedBox(height: 24),
+              ],
+              if (kDebugMode) ...[
+                _buildSectionHeader(context, 'DEVELOPMENT'),
+                const SizedBox(height: 8),
+                _buildCard(
+                  context,
+                  isDark,
+                  isIos,
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Allow Ledger creation'),
+                      value: ref.watch(ledgerCreationEnabledProvider),
+                      onChanged: ref
+                          .read(ledgerCreationEnabledProvider.notifier)
+                          .setEnabled,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+              ],
+              // 1. APPEARANCE
+              _buildSectionHeader(context, 'APPEARANCE'),
+              const SizedBox(height: 8),
+              _buildThemeSelectorCard(context, ref, themeMode, isDark, isIos),
+
+              if (WidgetSetupService.isAvailable) ...[
+                const SizedBox(height: 24),
+                _buildSectionHeader(context, 'HOME SCREEN WIDGET'),
+                const SizedBox(height: 8),
+                _buildCard(
+                  context,
+                  isDark,
+                  isIos,
+                  children: [
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.square_grid_2x2
+                          : Icons.widgets_outlined,
+                      title: 'Home screen widget setup',
+                      subtitle:
+                          'Preview the Paypr widget and see how to add it.',
+                      onTap: () =>
+                          showWidgetSetupDialog(context, activeCompany),
+                    ),
+                    if (showWidgetSettings)
+                      SwitchListTile(
+                        title: const Text('Add from home screen'),
+                        subtitle: const Text(
+                          'Show a keypad on the Expense widget. Turn off to open Quick Add in the app.',
+                        ),
+                        value: widgetKeypad ?? false,
+                        onChanged: widgetKeypad == null
+                            ? null
+                            : (enabled) async {
+                                try {
+                                  await HomeWidget.saveWidgetData(
+                                    WidgetEntryService.enabledKey,
+                                    enabled,
+                                  );
+                                  ref.invalidate(widgetKeypadEnabledProvider);
+                                  await WidgetEntryService.refresh();
+                                } catch (_) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Could not update widget settings',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 24),
+
+              const SizedBox(height: 24),
+              _buildSectionHeader(context, 'DATA & STORAGE'),
+              const SizedBox(height: 8),
+              _buildCard(
+                context,
+                isDark,
+                isIos,
+                children: [
+                  if (canSync) ...[
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.cloud
+                          : Icons.cloud_sync_outlined,
+                      title: 'Sync & storage',
+                      subtitle: isSyncing
+                          ? 'Syncing…'
+                          : 'Manage cloud sync for this workspace',
+                      onTap: () => SyncSettingsSheet.show(context),
+                    ),
+                    const Divider(height: 1),
+                  ],
+                  if (isExpense)
                     _buildInfoLink(
                       context,
                       isIos: isIos,
@@ -174,153 +232,147 @@ class SettingsScreen extends ConsumerWidget {
                           ? CupertinoIcons.square_arrow_up
                           : Icons.ios_share,
                       title: 'Export data',
-                      subtitle: isExpense
-                          ? 'Export transactions as CSV, PDF, or workspace JSON'
-                          : 'Open financial reports and export options',
-                      onTap: () {
-                        if (isExpense) {
-                          ExpenseReportsScreen.showExportSheet(
-                            context: context,
-                            ref: ref,
-                          );
-                        } else {
-                          Navigator.of(context).push(
-                            createAdaptivePageRoute(
-                              builder: (_) => const ReportingHubScreen(),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                    if (!isExpense) ...[
-                      const Divider(height: 1),
-                      _buildInfoLink(
-                        context,
-                        isIos: isIos,
-                        icon: isIos
-                            ? CupertinoIcons.slider_horizontal_3
-                            : Icons.tune_rounded,
-                        title: 'Business & accounting settings',
-                        subtitle: 'Financial year, formats, numbering & period locking',
-                        onTap: () => Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (_) => const BusinessAccountingSettingsScreen(),
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      _buildInfoLink(
-                        context,
-                        isIos: isIos,
-                        icon: isIos
-                            ? CupertinoIcons.checkmark_shield
-                            : Icons.account_balance_outlined,
-                        title: 'Bank reconciliation',
-                        subtitle: 'Import bank statements, match & adjust entries',
-                        onTap: () => Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (_) => const BankReconciliationScreen(),
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      _buildInfoLink(
-                        context,
-                        isIos: isIos,
-                        icon: isIos
-                            ? CupertinoIcons.person_2
-                            : Icons.group_outlined,
-                        title: 'Team & permissions',
-                        subtitle: 'Manage Admin & Staff workspace roles',
-                        onTap: () => Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (_) => const TeamPermissionsScreen(),
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      _buildInfoLink(
-                        context,
-                        isIos: isIos,
-                        icon: isIos
-                            ? CupertinoIcons.doc_text_search
-                            : Icons.history_rounded,
-                        title: 'Audit log',
-                        subtitle: 'Review recorded changes to this ledger',
-                        onTap: () => Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (_) => const AuditLogScreen(),
-                          ),
-                        ),
-                      ),
-                    ],
-                    const Divider(height: 1),
-                    _buildInfoLink(
-                      context,
-                      isIos: isIos,
-                      icon: isIos
-                          ? CupertinoIcons.arrow_2_circlepath
-                          : Icons.settings_backup_restore_rounded,
-                      title: 'Backup & restore',
-                      subtitle: 'Validate and restore workspace JSON backups',
-                      onTap: () => Navigator.of(context).push(
-                        createAdaptivePageRoute(
-                          builder: (_) => const BackupRestoreScreen(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                _buildSectionHeader(context, 'HELP & ABOUT'),
-                const SizedBox(height: 8),
-                _buildCard(
-                  context,
-                  isDark,
-                  isIos,
-                  children: [
-                    _buildInfoLink(
-                      context,
-                      isIos: isIos,
-                      icon: isIos
-                          ? CupertinoIcons.question_circle
-                          : Icons.help_outline_rounded,
-                      title: 'Help & support',
-                      subtitle: 'Getting started and common questions',
-                      onTap: () => Navigator.of(context).push(
-                        createAdaptivePageRoute(
-                          builder: (_) => HelpScreen(isExpense: isExpense),
-                        ),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    _buildInfoLink(
-                      context,
-                      isIos: isIos,
-                      icon: isIos
-                          ? CupertinoIcons.info_circle
-                          : Icons.info_outline_rounded,
-                      title: 'About Paypr',
                       subtitle:
-                          'App version, privacy policy, terms and open-source licences',
+                          'Export transactions as CSV, PDF, or workspace JSON',
+                      onTap: () => ExpenseReportsScreen.showExportSheet(
+                        context: context,
+                        ref: ref,
+                      ),
+                    ),
+                  if (!isExpense) ...[
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.slider_horizontal_3
+                          : Icons.tune_rounded,
+                      title: 'Business & accounting settings',
+                      subtitle:
+                          'Financial year, formats, numbering & period locking',
                       onTap: () => Navigator.of(context).push(
                         createAdaptivePageRoute(
-                          builder: (_) => const AboutScreen(),
+                          builder: (_) =>
+                              const BusinessAccountingSettingsScreen(),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.checkmark_shield
+                          : Icons.account_balance_outlined,
+                      title: 'Bank reconciliation',
+                      subtitle:
+                          'Import bank statements, match & adjust entries',
+                      onTap: () => Navigator.of(context).push(
+                        createAdaptivePageRoute(
+                          builder: (_) => const BankReconciliationScreen(),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.person_2
+                          : Icons.group_outlined,
+                      title: 'Team & permissions',
+                      subtitle: 'Manage Admin & Staff workspace roles',
+                      onTap: () => Navigator.of(context).push(
+                        createAdaptivePageRoute(
+                          builder: (_) => const TeamPermissionsScreen(),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    _buildInfoLink(
+                      context,
+                      isIos: isIos,
+                      icon: isIos
+                          ? CupertinoIcons.doc_text_search
+                          : Icons.history_rounded,
+                      title: 'Audit log',
+                      subtitle: 'Review recorded changes to this ledger',
+                      onTap: () => Navigator.of(context).push(
+                        createAdaptivePageRoute(
+                          builder: (_) => const AuditLogScreen(),
                         ),
                       ),
                     ),
                   ],
-                ),
+                  const Divider(height: 1),
+                  _buildInfoLink(
+                    context,
+                    isIos: isIos,
+                    icon: isIos
+                        ? CupertinoIcons.arrow_2_circlepath
+                        : Icons.settings_backup_restore_rounded,
+                    title: 'Backup & restore',
+                    subtitle: 'Validate and restore workspace JSON backups',
+                    onTap: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const BackupRestoreScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
 
-                const SizedBox(height: 24),
-                const SizedBox(height: 32),
-              ],
-            ),
+              _buildSectionHeader(context, 'HELP & ABOUT'),
+              const SizedBox(height: 8),
+              _buildCard(
+                context,
+                isDark,
+                isIos,
+                children: [
+                  _buildInfoLink(
+                    context,
+                    isIos: isIos,
+                    icon: isIos
+                        ? CupertinoIcons.question_circle
+                        : Icons.help_outline_rounded,
+                    title: 'Help & support',
+                    subtitle: 'Getting started and common questions',
+                    onTap: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => HelpScreen(isExpense: isExpense),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  _buildInfoLink(
+                    context,
+                    isIos: isIos,
+                    icon: isIos
+                        ? CupertinoIcons.info_circle
+                        : Icons.info_outline_rounded,
+                    title: 'About Paypr',
+                    subtitle:
+                        'App version, privacy policy, terms and open-source licences',
+                    onTap: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const AboutScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 24),
+              const SizedBox(height: 32),
+            ],
           ),
         ),
       ),
     );
+    return embedded
+        ? content
+        : AdaptiveScaffold(title: 'Settings', body: content);
   }
 
   Widget _buildInfoLink(

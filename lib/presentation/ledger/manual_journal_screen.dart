@@ -57,7 +57,10 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
     final now = DateTime.now();
     final stamp =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
-    final suffix = (now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0');
+    final suffix = (now.millisecondsSinceEpoch % 10000).toString().padLeft(
+      4,
+      '0',
+    );
     _numberController = TextEditingController(text: 'JNL-$stamp-$suffix');
   }
 
@@ -175,7 +178,8 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
     final accountsFuture = ref.watch(accountsListProvider);
-    final parties = ref.watch(partyListProvider).asData?.value ?? const <Party>[];
+    final parties =
+        ref.watch(entitiesProvider).asData?.value ?? const <Party>[];
     String money(int cents) =>
         CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
 
@@ -208,7 +212,10 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: _pickDate,
-                            icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                            icon: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 18,
+                            ),
                             label: Text(DateFormatter.formatShortDate(_date)),
                           ),
                         ),
@@ -240,7 +247,8 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
-                        onPressed: () => setState(() => _lines.add(_DraftLine())),
+                        onPressed: () =>
+                            setState(() => _lines.add(_DraftLine())),
                         icon: const Icon(Icons.add),
                         label: const Text('Add line'),
                       ),
@@ -340,7 +348,9 @@ class _JournalLineEditor extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.5),
         ),
       ),
       child: Padding(
@@ -374,7 +384,9 @@ class _JournalLineEditor extends StatelessWidget {
                 for (final a in accounts)
                   DropdownMenuItem(
                     value: a.id,
-                    child: Text('${a.code} · ${a.name} (${a.type.displayName})'),
+                    child: Text(
+                      '${a.code} · ${a.name} (${a.type.displayName})',
+                    ),
                   ),
               ],
               onChanged: (v) {
@@ -388,8 +400,9 @@ class _JournalLineEditor extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: line.debitController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Debit',
                       border: OutlineInputBorder(),
@@ -408,8 +421,9 @@ class _JournalLineEditor extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: line.creditController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Credit',
                       border: OutlineInputBorder(),
@@ -432,7 +446,7 @@ class _JournalLineEditor extends StatelessWidget {
                 initialValue: line.partyId,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'Party (optional)',
+                  labelText: 'Entity',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -442,10 +456,7 @@ class _JournalLineEditor extends StatelessWidget {
                     child: Text('None'),
                   ),
                   for (final p in parties)
-                    DropdownMenuItem<String?>(
-                      value: p.id,
-                      child: Text(p.name),
-                    ),
+                    DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
                 ],
                 onChanged: (v) {
                   line.partyId = v;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'account_model.dart';
 import '../../core/network/sync_codec.dart';
 
 class JournalLineModel {
@@ -131,13 +132,21 @@ class JournalModel {
   });
 
   bool get isBalanced {
-    final totalDebit = lines.fold<int>(0, (sum, line) => sum + line.debitInCents);
-    final totalCredit = lines.fold<int>(0, (sum, line) => sum + line.creditInCents);
+    final totalDebit = lines.fold<int>(
+      0,
+      (sum, line) => sum + line.debitInCents,
+    );
+    final totalCredit = lines.fold<int>(
+      0,
+      (sum, line) => sum + line.creditInCents,
+    );
     return totalDebit == totalCredit && totalDebit > 0;
   }
 
-  int get totalDebit => lines.fold<int>(0, (sum, line) => sum + line.debitInCents);
-  int get totalCredit => lines.fold<int>(0, (sum, line) => sum + line.creditInCents);
+  int get totalDebit =>
+      lines.fold<int>(0, (sum, line) => sum + line.debitInCents);
+  int get totalCredit =>
+      lines.fold<int>(0, (sum, line) => sum + line.creditInCents);
 
   JournalModel copyWith({
     String? id,
@@ -193,7 +202,8 @@ class JournalModel {
       narration: map['narration'] as String?,
       totalAmountInCents: (map['totalAmountInCents'] as int?) ?? 0,
       status: (map['status'] as String?) ?? 'posted',
-      lines: (map['lines'] as List<dynamic>?)
+      lines:
+          (map['lines'] as List<dynamic>?)
               ?.map((l) => JournalLineModel.fromMap(l as Map<String, dynamic>))
               .toList() ??
           const [],
@@ -205,4 +215,83 @@ class JournalModel {
   String toJson() => jsonEncode(toMap());
   factory JournalModel.fromJson(String source) =>
       JournalModel.fromMap(jsonDecode(source) as Map<String, dynamic>);
+}
+
+typedef TradeBalances = ({
+  int receivables,
+  int payables,
+  int customerAdvances,
+  int supplierAdvances,
+});
+
+const emptyTradeBalances = (
+  receivables: 0,
+  payables: 0,
+  customerAdvances: 0,
+  supplierAdvances: 0,
+);
+
+extension TradeBalanceDetails on TradeBalances {
+  bool get hasOutstanding => this != emptyTradeBalances;
+
+  List<(String, int)> get amounts => [
+    ('To receive', receivables),
+    ('To pay', payables),
+    if (customerAdvances != 0) ('Advance received', customerAdvances),
+    if (supplierAdvances != 0) ('Advance paid', supplierAdvances),
+  ];
+}
+
+/// Splits trade-control balances by party and preserves both control totals.
+TradeBalances classifyTradeBalances(
+  String companyId,
+  Iterable<JournalLineModel> lines,
+) {
+  final receivableId = "${companyId}_${DefaultAccounts.arId}";
+  final payableId = "${companyId}_${DefaultAccounts.apId}";
+  final receivables = <String?, int>{};
+  final payables = <String?, int>{};
+  for (final line in lines) {
+    if (line.companyId != companyId) continue;
+    final delta = line.debitInCents - line.creditInCents;
+    if (line.accountId == receivableId) {
+      receivables.update(
+        line.partyId,
+        (total) => total + delta,
+        ifAbsent: () => delta,
+      );
+    } else if (line.accountId == payableId) {
+      payables.update(
+        line.partyId,
+        (total) => total - delta,
+        ifAbsent: () => -delta,
+      );
+    }
+  }
+  int positives(Iterable<int> values) =>
+      values.where((v) => v > 0).fold(0, (total, v) => total + v);
+  int negatives(Iterable<int> values) =>
+      values.where((v) => v < 0).fold(0, (total, v) => total - v);
+  return (
+    receivables: positives(receivables.values),
+    payables: positives(payables.values),
+    customerAdvances: negatives(receivables.values),
+    supplierAdvances: negatives(payables.values),
+  );
+}
+
+Map<String, TradeBalances> classifyTradeBalancesByParty(
+  String companyId,
+  Iterable<JournalLineModel> lines,
+) {
+  final byParty = <String, List<JournalLineModel>>{};
+  for (final line in lines) {
+    if (line.partyId case final party?) {
+      byParty.putIfAbsent(party, () => []).add(line);
+    }
+  }
+  return {
+    for (final item in byParty.entries)
+      item.key: classifyTradeBalances(companyId, item.value),
+  };
 }

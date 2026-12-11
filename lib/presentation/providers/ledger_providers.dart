@@ -1,10 +1,13 @@
 import 'package:uuid/uuid.dart';
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/local/drift_ledger_repository.dart';
+import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/journal_model.dart';
 import '../../data/models/party_model.dart';
+import '../../data/models/rbac_model.dart' show Role;
 import '../../data/models/transaction_model.dart';
 import '../../domain/repositories/i_ledger_repository.dart';
 import 'company_providers.dart';
@@ -52,6 +55,35 @@ final ledgerUpdatesStreamProvider = StreamProvider<void>((ref) {
   return repo.repositoryUpdatesStream;
 });
 
+final ledgerFinancialUpdatesProvider = StreamProvider.autoDispose<int>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  var revision = 0;
+  return db
+      .tableUpdates(
+        TableUpdateQuery.onAllTables([
+          db.accounts,
+          db.journals,
+          db.journalLines,
+          db.vouchers,
+          db.voucherAllocations,
+          db.ledgerEntries,
+        ]),
+      )
+      .map((_) => ++revision);
+});
+
+final ledgerTradePositionsProvider = FutureProvider.autoDispose((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final companyId = ref.watch(activeCompanyIdProvider);
+  final subscription = db
+      .tableUpdates(
+        TableUpdateQuery.onAllTables([db.journals, db.journalLines]),
+      )
+      .listen((_) => ref.invalidateSelf());
+  ref.onDispose(subscription.cancel);
+  return readLedgerTradePositions(db, companyId);
+});
+
 // Active party filter Notifier
 class PartyTypeFilterNotifier extends Notifier<PartyType?> {
   @override
@@ -64,8 +96,8 @@ class PartyTypeFilterNotifier extends Notifier<PartyType?> {
 
 final selectedPartyTypeFilterProvider =
     NotifierProvider<PartyTypeFilterNotifier, PartyType?>(
-  PartyTypeFilterNotifier.new,
-);
+      PartyTypeFilterNotifier.new,
+    );
 
 // Search query Notifier
 class PartySearchQueryNotifier extends Notifier<String> {
@@ -79,8 +111,8 @@ class PartySearchQueryNotifier extends Notifier<String> {
 
 final partySearchQueryProvider =
     NotifierProvider<PartySearchQueryNotifier, String>(
-  PartySearchQueryNotifier.new,
-);
+      PartySearchQueryNotifier.new,
+    );
 
 // Search focus / active state Notifier to collapse dashboard metrics on search
 class PartySearchActiveNotifier extends Notifier<bool> {
@@ -94,8 +126,8 @@ class PartySearchActiveNotifier extends Notifier<bool> {
 
 final isPartySearchActiveProvider =
     NotifierProvider<PartySearchActiveNotifier, bool>(
-  PartySearchActiveNotifier.new,
-);
+      PartySearchActiveNotifier.new,
+    );
 
 // Sorting options for party list
 enum PartySortOption {
@@ -126,33 +158,45 @@ class PartySortOptionNotifier extends Notifier<PartySortOption> {
 
 final partySortOptionProvider =
     NotifierProvider<PartySortOptionNotifier, PartySortOption>(
-  PartySortOptionNotifier.new,
-);
+      PartySortOptionNotifier.new,
+    );
 
-// Parties list provider, auto-refreshes when repo emits update
-final partyListProvider = FutureProvider<List<Party>>((ref) async {
+// All active entities, independent of list search and sorting.
+final entitiesProvider = FutureProvider<List<Entity>>((ref) async {
   final company = ref.watch(activeCompanyProvider);
   if (company.mode == CompanyMode.expenseTracker) {
     return const [];
   }
   final repo = ref.watch(ledgerRepositoryProvider);
-  final sub = repo.repositoryUpdatesStream.listen((_) {
-    ref.invalidateSelf();
-  });
-  ref.onDispose(sub.cancel);
+  final db = ref.watch(appDatabaseProvider);
+  final updates = db.tableUpdates(TableUpdateQuery.onAllTables([db.parties]));
+  final tableSub = updates.listen((_) => ref.invalidateSelf());
+  final repoSub = repo.repositoryUpdatesStream.listen(
+    (_) => ref.invalidateSelf(),
+  );
+  ref.onDispose(tableSub.cancel);
+  ref.onDispose(repoSub.cancel);
+  return repo.getParties();
+});
 
+final partyListProvider = FutureProvider<List<Entity>>((ref) async {
+  final allEntities = ref.watch(entitiesProvider.future);
   final filter = ref.watch(selectedPartyTypeFilterProvider);
   final query = ref.watch(partySearchQueryProvider).toLowerCase().trim();
   final sortOption = ref.watch(partySortOptionProvider);
 
-  final rawParties = await repo.getParties(filter: filter);
+  final entities = await allEntities;
+  final rawParties = filter == null
+      ? entities
+      : entities.where((entity) => entity.type == filter).toList();
   var filteredParties = rawParties;
   if (query.isNotEmpty) {
     final cleanDigits = query.replaceAll(RegExp(r'\D'), '');
     filteredParties = rawParties.where((p) {
       final nameMatches = p.name.toLowerCase().contains(query);
       final phoneDigits = p.phoneNumber.replaceAll(RegExp(r'\D'), '');
-      final phoneMatches = p.phoneNumber.toLowerCase().contains(query) ||
+      final phoneMatches =
+          p.phoneNumber.toLowerCase().contains(query) ||
           (cleanDigits.isNotEmpty && phoneDigits.contains(cleanDigits));
       return nameMatches || phoneMatches;
     }).toList();
@@ -161,16 +205,17 @@ final partyListProvider = FutureProvider<List<Party>>((ref) async {
   final sortedParties = List<Party>.from(filteredParties);
   switch (sortOption) {
     case PartySortOption.alphabetical:
-      sortedParties.sort((a, b) =>
-          a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      sortedParties.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
       break;
     case PartySortOption.highestReceivable:
-      sortedParties.sort((a, b) =>
-          b.netBalanceInCents.compareTo(a.netBalanceInCents));
+      sortedParties.sort(
+        (a, b) => b.netBalanceInCents.compareTo(a.netBalanceInCents),
+      );
       break;
     case PartySortOption.mostRecent:
-      sortedParties.sort((a, b) =>
-          b.lastUpdated.compareTo(a.lastUpdated));
+      sortedParties.sort((a, b) => b.lastUpdated.compareTo(a.lastUpdated));
       break;
   }
 
@@ -180,22 +225,24 @@ final partyListProvider = FutureProvider<List<Party>>((ref) async {
 // Business summary (Total Receivable, Total Payable)
 final businessSummaryProvider =
     FutureProvider<(int totalReceivable, int totalPayable)>((ref) async {
-  final company = ref.watch(activeCompanyProvider);
-  if (company.mode == CompanyMode.expenseTracker) {
-    return (0, 0);
-  }
-  final repo = ref.watch(ledgerRepositoryProvider);
-  final sub = repo.repositoryUpdatesStream.listen((_) {
-    ref.invalidateSelf();
-  });
-  ref.onDispose(sub.cancel);
+      final company = ref.watch(activeCompanyProvider);
+      if (company.mode == CompanyMode.expenseTracker) {
+        return (0, 0);
+      }
+      final repo = ref.watch(ledgerRepositoryProvider);
+      final sub = repo.repositoryUpdatesStream.listen((_) {
+        ref.invalidateSelf();
+      });
+      ref.onDispose(sub.cancel);
 
-  return repo.getBusinessSummary();
-});
+      return repo.getBusinessSummary();
+    });
 
 // Live party details by ID
-final partyDetailProvider =
-    FutureProvider.family<Party, String>((ref, partyId) async {
+final partyDetailProvider = FutureProvider.family<Party, String>((
+  ref,
+  partyId,
+) async {
   final repo = ref.watch(ledgerRepositoryProvider);
   final sub = repo.repositoryUpdatesStream.listen((_) {
     ref.invalidateSelf();
@@ -208,14 +255,14 @@ final partyDetailProvider =
 // Ledger entries with running balance computed line-by-line chronologically
 final partyLedgerEntriesProvider =
     FutureProvider.family<List<LedgerEntry>, String>((ref, partyId) async {
-  final repo = ref.watch(ledgerRepositoryProvider);
-  final sub = repo.repositoryUpdatesStream.listen((_) {
-    ref.invalidateSelf();
-  });
-  ref.onDispose(sub.cancel);
+      final repo = ref.watch(ledgerRepositoryProvider);
+      final sub = repo.repositoryUpdatesStream.listen((_) {
+        ref.invalidateSelf();
+      });
+      ref.onDispose(sub.cancel);
 
-  return (await repo.getEntriesForParty(partyId)).reversed.toList();
-});
+      return (await repo.getEntriesForParty(partyId)).reversed.toList();
+    });
 
 // Standard Aliases for domain & presentation layer consistency
 final partiesProvider = partyListProvider;
@@ -241,10 +288,10 @@ class LedgerActionController {
     }
   }
 
-  Future<void> addParty({
+  Future<String> addParty({
     required String name,
     required String phoneNumber,
-    required PartyType type,
+    PartyType? type,
     int initialBalanceInCents = 0,
   }) async {
     final partyId = const Uuid().v4();
@@ -252,13 +299,18 @@ class LedgerActionController {
       id: partyId,
       name: name.trim(),
       phoneNumber: phoneNumber.trim(),
-      type: type,
+      type:
+          type ??
+          (_ref.read(activeUserRoleProvider) == Role.purchaseStaff
+              ? PartyType.supplier
+              : PartyType.customer),
       netBalanceInCents: initialBalanceInCents,
       lastUpdated: DateTime.now(),
     );
     await _repo.addParty(party);
 
     _invalidateProviders(partyId: partyId);
+    return partyId;
   }
 
   Future<void> updateParty(Party party) async {

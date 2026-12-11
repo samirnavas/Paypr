@@ -246,7 +246,7 @@ class AppRootGate extends ConsumerWidget {
     return AdaptiveScaffold(
       title: title,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Center(
             child: ConstrainedBox(

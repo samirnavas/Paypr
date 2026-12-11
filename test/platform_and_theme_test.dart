@@ -11,7 +11,6 @@ import 'package:paypr/core/widgets/adaptive_segmented_control.dart';
 import 'package:paypr/core/widgets/empty_state_view.dart';
 import 'package:paypr/core/widgets/skeleton_list_tile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:paypr/data/models/party_model.dart';
 import 'package:paypr/data/models/transaction_model.dart';
 import 'package:paypr/presentation/home/add_party_dialog.dart';
 import 'package:paypr/presentation/ledger/add_entry_bottom_sheet.dart';
@@ -367,7 +366,7 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: EmptyStateView(
-              title: 'No Customers Found',
+              title: 'No entities',
               subtitle: 'Add your first customer to get started.',
               icon: Icons.people_outline_rounded,
             ),
@@ -376,7 +375,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('No Customers Found'), findsOneWidget);
+      expect(find.text('No entities'), findsOneWidget);
       expect(
         find.text('Add your first customer to get started.'),
         findsOneWidget,
@@ -451,9 +450,7 @@ void main() {
                         useSafeArea: true,
                         backgroundColor: Colors.transparent,
                         barrierColor: Colors.black54,
-                        builder: (context) => const AddPartyDialog(
-                          initialType: PartyType.customer,
-                        ),
+                        builder: (context) => const AddPartyDialog(),
                       );
                     },
                     child: const Text('Open Add Party'),
@@ -469,7 +466,7 @@ void main() {
 
         expect(find.byType(DraggableScrollableSheet), findsOneWidget);
         expect(find.byWidgetPredicate((w) => w is PopScope), findsWidgets);
-        expect(find.text('Add New Customer'), findsOneWidget);
+        expect(find.text('Add Entity'), findsOneWidget);
         expect(find.byIcon(Icons.contacts_rounded), findsOneWidget);
 
         // Verify DraggableScrollableSheet configuration
@@ -488,7 +485,7 @@ void main() {
         navState.maybePop();
         await tester.pumpAndSettle();
 
-        expect(find.text('Add New Customer'), findsNothing);
+        expect(find.text('Add Entity'), findsNothing);
       },
     );
 
@@ -508,9 +505,7 @@ void main() {
                         useSafeArea: true,
                         backgroundColor: Colors.transparent,
                         barrierColor: Colors.black.withValues(alpha: 0.3),
-                        builder: (context) => const AddPartyDialog(
-                          initialType: PartyType.customer,
-                        ),
+                        builder: (context) => const AddPartyDialog(),
                       );
                     },
                     child: const Text('Open Add Party'),
@@ -542,7 +537,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Discard unsaved changes?'), findsNothing);
-        expect(find.text('Add New Customer'), findsOneWidget);
+        expect(find.text('Add Entity'), findsOneWidget);
 
         // Trigger back navigation again and choose Discard
         navState.maybePop();
@@ -551,7 +546,7 @@ void main() {
         await tester.tap(find.text('Discard'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Add New Customer'), findsNothing);
+        expect(find.text('Add Entity'), findsNothing);
       },
     );
 
@@ -737,9 +732,7 @@ void main() {
           ProviderScope(
             child: MaterialApp(
               theme: AndroidTheme.getTheme(),
-              home: const Scaffold(
-                body: AddPartyDialog(initialType: PartyType.customer),
-              ),
+              home: const Scaffold(body: AddPartyDialog()),
             ),
           ),
         );
@@ -749,7 +742,7 @@ void main() {
         final textFields = tester
             .widgetList<TextField>(find.byType(TextField))
             .toList();
-        expect(textFields.length, equals(3));
+        expect(textFields.length, equals(2));
 
         for (final tf in textFields) {
           final decoration = tf.decoration;
