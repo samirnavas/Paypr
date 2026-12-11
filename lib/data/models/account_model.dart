@@ -211,6 +211,23 @@ class DefaultAccounts {
     indirectExpensesId,
   ].any((id) => accountId == "${companyId}_$id");
 
+  /// Canonical numeric code range for each [AccountType].
+  static ({int min, int max}) codeRangeFor(AccountType type) => switch (type) {
+    AccountType.asset => (min: 1000, max: 1999),
+    AccountType.liability => (min: 2000, max: 2999),
+    AccountType.equity => (min: 3000, max: 3999),
+    AccountType.income => (min: 4000, max: 4999),
+    AccountType.expense => (min: 5000, max: 5999),
+  };
+
+  /// Returns true when [code] is a valid integer within [type]'s code range.
+  static bool isValidCodeForType(String code, AccountType type) {
+    final parsed = int.tryParse(code.trim());
+    if (parsed == null) return false;
+    final range = codeRangeFor(type);
+    return parsed >= range.min && parsed <= range.max;
+  }
+
   /// Category-specific sub-type presets for guided account creation.
   static List<AccountSubTypeOption> subTypesFor(AccountType type) {
     return switch (type) {

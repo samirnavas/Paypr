@@ -66,6 +66,8 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
   final List<({TextEditingController name, TextEditingController opening})>
   _extraLedgerWallets = [];
   final Set<String> _selectedSuggestedKeys = {};
+  String? _createdLedgerCompanyId;
+  Company? _createdLedgerCompany;
 
   @override
   void dispose() {
@@ -131,7 +133,8 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
     HapticFeedback.mediumImpact();
 
     try {
-      final companyId = const Uuid().v4();
+      final existingId = _createdLedgerCompanyId;
+      final companyId = existingId ?? const Uuid().v4();
       final currentUid = ref.read(activeUserIdProvider);
       final uuidRegex = RegExp(
         r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -140,22 +143,24 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           ? currentUid
           : null;
 
-      final newCompany = Company(
-        id: companyId,
-        name: _nameCtrl.text.trim(),
-        legalName:
-            _selectedMode == CompanyMode.expenseTracker &&
-                _legalNameCtrl.text.trim().isNotEmpty
-            ? _legalNameCtrl.text.trim()
-            : _nameCtrl.text.trim(),
-        currencyCode: _currencyCode,
-        mode: _selectedMode,
-        enabledModules: ModuleCatalog.defaultsFor(_selectedMode),
-        dealerType: _selectedMode == CompanyMode.ledger ? 'regular' : '',
-        ownerId: resolvedOwnerId,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-      );
+      final newCompany =
+          _createdLedgerCompany ??
+          Company(
+            id: companyId,
+            name: _nameCtrl.text.trim(),
+            legalName:
+                _selectedMode == CompanyMode.expenseTracker &&
+                    _legalNameCtrl.text.trim().isNotEmpty
+                ? _legalNameCtrl.text.trim()
+                : _nameCtrl.text.trim(),
+            currencyCode: _currencyCode,
+            mode: _selectedMode,
+            enabledModules: ModuleCatalog.defaultsFor(_selectedMode),
+            dealerType: _selectedMode == CompanyMode.ledger ? 'regular' : '',
+            ownerId: resolvedOwnerId,
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          );
 
       // Handle wallet opening balances for Expense Tracker mode
       Map<String, int>? initialWalletBalancesInCents;
@@ -173,12 +178,18 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         }
       }
 
-      await ref
-          .read(companyControllerProvider.notifier)
-          .addCompany(
-            newCompany,
-            initialWalletBalancesInCents: initialWalletBalancesInCents,
-          );
+      if (existingId == null) {
+        await ref
+            .read(companyControllerProvider.notifier)
+            .addCompany(
+              newCompany,
+              initialWalletBalancesInCents: initialWalletBalancesInCents,
+            );
+        if (_selectedMode == CompanyMode.ledger) {
+          _createdLedgerCompanyId = companyId;
+          _createdLedgerCompany = newCompany;
+        }
+      }
 
       if (_selectedMode == CompanyMode.ledger) {
         await _applyLedgerSetup(companyId);
@@ -229,6 +240,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         accountId: cashId,
         amountInCents: cashCents,
         date: openingDate,
+        idempotencyKey: 'initial_setup',
       );
     }
 
@@ -246,47 +258,60 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         accountId: bankId,
         amountInCents: bankCents,
         date: openingDate,
+        idempotencyKey: 'initial_setup',
       );
     }
 
-    // 2. Add any extra Cash / Bank accounts
+    // 2. Add any extra Cash / Bank accounts (idempotent on retry)
     var currentAccounts = await ledger.getAccounts();
-    for (final extra in _extraLedgerWallets) {
+    for (var i = 0; i < _extraLedgerWallets.length; i++) {
+      final extra = _extraLedgerWallets[i];
       final name = extra.name.text.trim();
       if (name.isEmpty) continue;
-      final code = DefaultAccounts.suggestNextCode(
-        AccountType.asset,
-        currentAccounts,
-        subType: DefaultAccounts.subTypesFor(AccountType.asset)[1],
+      final newId = const Uuid().v5(
+        Namespace.url.value,
+        'ledgerpulse:$companyId:setup_wallet:$i:${name.toLowerCase()}',
       );
-      final newId = const Uuid().v4();
-      final model = AccountModel(
-        id: newId,
-        companyId: companyId,
-        code: code,
-        name: name,
-        type: AccountType.asset,
-        kind: 'wallet',
-        isSystem: false,
-        isActive: true,
-        createdAt: now,
-        updatedAt: now,
-      );
-      await ledger.addAccount(model);
-      currentAccounts = [...currentAccounts, model];
+      if (!currentAccounts.any((a) => a.id == newId)) {
+        final code = DefaultAccounts.suggestNextCode(
+          AccountType.asset,
+          currentAccounts,
+          subType: DefaultAccounts.subTypesFor(AccountType.asset)[1],
+        );
+        final model = AccountModel(
+          id: newId,
+          companyId: companyId,
+          code: code,
+          name: name,
+          type: AccountType.asset,
+          kind: 'wallet',
+          isSystem: false,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await ledger.addAccount(model);
+        currentAccounts = [...currentAccounts, model];
+      }
       final cents = _parseCents(extra.opening.text);
       if (cents > 0) {
         await ledger.postAccountOpeningBalance(
           accountId: newId,
           amountInCents: cents,
           date: openingDate,
+          idempotencyKey: 'initial_setup',
         );
       }
     }
 
-    // 3. Add selected optional suggested Income / Expense accounts
+    // 3. Add selected optional suggested Income / Expense accounts (idempotent)
     for (final item in DefaultAccounts.suggestedSetupAccounts) {
       if (!_selectedSuggestedKeys.contains(item.key)) continue;
+      final newId = const Uuid().v5(
+        Namespace.url.value,
+        'ledgerpulse:$companyId:setup_suggested:${item.key}',
+      );
+      if (currentAccounts.any((a) => a.id == newId)) continue;
       final codeTaken = currentAccounts.any(
         (a) => a.code.toLowerCase() == item.code.toLowerCase(),
       );
@@ -294,7 +319,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           ? DefaultAccounts.suggestNextCode(item.type, currentAccounts)
           : item.code;
       final model = AccountModel(
-        id: const Uuid().v4(),
+        id: newId,
         companyId: companyId,
         code: code,
         name: item.name,
@@ -991,12 +1016,12 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         ),
         const SizedBox(height: 20),
         walletPair(
-          title: 'Primary Cash Account (1000)',
+          title: 'Primary Cash Account',
           nameCtrl: _ledgerCashNameCtrl,
           openingCtrl: _ledgerCashOpeningCtrl,
         ),
         walletPair(
-          title: 'Primary Bank Account (1010)',
+          title: 'Primary Bank Account',
           nameCtrl: _ledgerBankNameCtrl,
           openingCtrl: _ledgerBankOpeningCtrl,
         ),
@@ -1072,7 +1097,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
             CheckboxListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               value: _selectedSuggestedKeys.contains(item.key),
-              title: Text('${item.code} · ${item.name}'),
+              title: Text(item.name),
               subtitle: Text(item.description),
               onChanged: (checked) {
                 HapticFeedback.selectionClick();
@@ -1206,7 +1231,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         ]),
         sectionCard('Essential Control Accounts (System-Managed)', const [
           Text(
-            'Accounts Receivable (1100), Accounts Payable (2000), Owner\'s Capital (3000), Opening Balance Equity (3100), Retained Earnings (3200), Sales (4000), Purchases / COGS (5000)',
+            'Accounts Receivable, Accounts Payable, Owner\'s Capital, Opening Balance Equity, Retained Earnings, Sales, Purchases / COGS',
             style: TextStyle(fontSize: 13),
           ),
         ]),
@@ -1215,7 +1240,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
             const Text('None selected — you can add accounts anytime.')
           else
             for (final s in selectedSuggested)
-              Text('${s.code} · ${s.name} (${s.type.displayName})'),
+              Text('${s.name} (${s.type.displayName})'),
         ]),
       ],
     );

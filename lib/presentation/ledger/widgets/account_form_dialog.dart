@@ -21,6 +21,7 @@ Future<AccountModel?> showAccountFormDialog({
     AccountModel account, {
     int openingBalanceInCents,
     DateTime? openingDate,
+    bool? openingIsDebit,
   })
   onSave,
   Future<void> Function(String accountId)? onDelete,
@@ -65,6 +66,7 @@ class _AccountFormDialog extends StatefulWidget {
     AccountModel account, {
     int openingBalanceInCents,
     DateTime? openingDate,
+    bool? openingIsDebit,
   })
   onSave;
   final Future<void> Function(String accountId)? onDelete;
@@ -81,6 +83,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
   late final TextEditingController _descriptionCtrl;
   late final TextEditingController _openingCtrl;
   late DateTime _openingDate;
+  late bool _openingIsDebit;
   late String? _parentId;
   late bool _isActive;
   bool _codeManuallyEdited = false;
@@ -118,6 +121,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
     _descriptionCtrl = TextEditingController(text: existing?.description ?? '');
     _openingCtrl = TextEditingController();
     _openingDate = DateTime.now();
+    _openingIsDebit = _type.isDebitNormal;
     _parentId = existing?.parentAccountId;
     _isActive = existing?.isActive ?? true;
     _codeManuallyEdited = existing != null;
@@ -137,6 +141,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
     setState(() {
       _type = newType;
       _subType = subTypes.first;
+      _openingIsDebit = newType.isDebitNormal;
       _parentId = null;
       if (!_codeManuallyEdited) {
         _codeCtrl.text = DefaultAccounts.suggestNextCode(
@@ -188,6 +193,15 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
       setState(() => _error = 'Account code and name are required.');
       return;
     }
+    if (widget.existing?.isSystem != true &&
+        !DefaultAccounts.isValidCodeForType(code, _type)) {
+      final range = DefaultAccounts.codeRangeFor(_type);
+      setState(
+        () => _error =
+            'Code must be ${range.min}–${range.max} for ${_type.displayName}.',
+      );
+      return;
+    }
 
     final openingCents = widget.existing == null
         ? _parseCents(_openingCtrl.text)
@@ -221,6 +235,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
         model,
         openingBalanceInCents: openingCents,
         openingDate: openingCents > 0 ? _openingDate : null,
+        openingIsDebit: openingCents > 0 ? _openingIsDebit : null,
       );
       if (mounted) Navigator.of(context).pop(model);
     } catch (e) {
@@ -339,35 +354,15 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                 ),
               ],
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 110,
-                    child: TextField(
-                      controller: _codeCtrl,
-                      enabled: !_busy,
-                      decoration: const InputDecoration(
-                        labelText: 'Code',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onChanged: (_) => _codeManuallyEdited = true,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _nameCtrl,
-                      enabled: !_busy,
-                      autofocus: existing == null,
-                      decoration: const InputDecoration(
-                        labelText: 'Account name *',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                ],
+              TextField(
+                controller: _nameCtrl,
+                enabled: !_busy,
+                autofocus: existing == null,
+                decoration: const InputDecoration(
+                  labelText: 'Account name *',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -401,7 +396,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                     DropdownMenuItem(
                       value: account.id,
                       child: Text(
-                        '${account.code} · ${account.name}',
+                        account.name,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -439,6 +434,21 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: true, label: Text('Debit')),
+                        ButtonSegment(value: false, label: Text('Credit')),
+                      ],
+                      selected: {_openingIsDebit},
+                      onSelectionChanged: _busy
+                          ? null
+                          : (s) => setState(() => _openingIsDebit = s.first),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'If > 0, posts a balanced entry against Opening Balance Equity.',
@@ -463,6 +473,31 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                       : (v) => setState(() => _isActive = v),
                 ),
               ],
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
+                initiallyExpanded: existing != null,
+                title: const Text('Advanced'),
+                subtitle: Text(
+                  'Account code: ${_codeCtrl.text}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                children: [
+                  TextField(
+                    controller: _codeCtrl,
+                    enabled: !_busy,
+                    decoration: const InputDecoration(
+                      labelText: 'Account code',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() => _codeManuallyEdited = true),
+                  ),
+                ],
+              ),
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Text(_error!, style: TextStyle(color: colorScheme.error)),

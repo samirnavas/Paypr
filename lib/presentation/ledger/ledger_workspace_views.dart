@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
-import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../data/local/database.dart';
@@ -20,6 +19,8 @@ import '../providers/voucher_providers.dart';
 import 'add_entry_bottom_sheet.dart';
 import 'manual_journal_screen.dart';
 import 'voucher_composer_screen.dart';
+import 'widgets/ledger_transaction_detail_sheet.dart';
+import 'widgets/ledger_transaction_tile.dart';
 import 'widgets/party_transaction_voucher_sheet.dart';
 
 typedef _ActivityRow = ({Party party, LedgerEntry entry, bool archived});
@@ -190,10 +191,10 @@ Future<void> openLedgerTransaction(
 }) async {
   final companyId = ref.read(activeCompanyIdProvider);
   final options = <(String, IconData, VoucherType)>[
-    ("To Receive", Icons.arrow_downward_rounded, VoucherType.sales),
-    ("To Pay", Icons.arrow_upward_rounded, VoucherType.purchase),
-    ("Received", Icons.call_received, VoucherType.receipt),
-    ("Paid", Icons.call_made, VoucherType.payment),
+    ("To Receive", Icons.schedule_rounded, VoucherType.sales),
+    ("To Pay", Icons.schedule_rounded, VoucherType.purchase),
+    ("Received", Icons.south_west_rounded, VoucherType.receipt),
+    ("Paid", Icons.north_east_rounded, VoucherType.payment),
     if (party == null) ...[
       ("Transfer", Icons.swap_horiz, VoucherType.contra),
       ("Journal", Icons.menu_book_outlined, VoucherType.journal),
@@ -448,47 +449,92 @@ final _transactionHistory = FutureProvider.autoDispose
           (filter.start == null || !date.isBefore(filter.start!)) &&
           (filter.end == null || date.isBefore(filter.end!));
       bool matches(String text) => text.toLowerCase().contains(filter.search);
-      return <_HistoryRow>[
-        for (final v in vouchers)
-          if (!v.type.isOrderOrEstimate &&
-              (filter.partyId == null || v.partyId == filter.partyId) &&
-              within(v.date) &&
-              matches(
-                "${v.voucherNumber} ${v.partyName ?? parties[v.partyId] ?? ""} ${v.narration ?? ""}",
-              ))
-            (voucher: v, journal: null, legacy: null),
-        for (final j in journals)
-          if ((!j.isDeleted || j.status == "voided") &&
-              !legacyByJournal.contains(j.id) &&
-              !vouchersById.contains(j.voucherId) &&
-              within(j.date) &&
-              (partyJournalIds == null || partyJournalIds.contains(j.id)) &&
-              matches("${j.journalNumber} ${j.narration ?? ""}"))
-            (voucher: null, journal: j, legacy: null),
-        for (final row in legacy)
-          if (!(row.entry.id.startsWith("open_") ||
-                  row.entry.id.startsWith("journal_entry_")) ||
-              !journalIds.any(
-                (id) =>
-                    row.entry.id.startsWith("journal_entry_${id}_") ||
-                    row.entry.id.endsWith("_$id"),
-              ))
-            (voucher: null, journal: null, legacy: row),
-      ]..sort((a, b) => _historyDate(b).compareTo(_historyDate(a)));
+      final seenKeys = <String>{};
+      final combined = <_HistoryRow>[];
+
+      String canonicalEntryKey(String entryId) {
+        if (entryId.startsWith('vch_entry_')) {
+          return 'voucher:${entryId.substring(10)}';
+        }
+        if (entryId.startsWith('jnl_entry_')) {
+          return 'journal:${entryId.substring(10)}';
+        }
+        if (entryId.startsWith('journal_entry_')) {
+          final match = journalIds.where(
+            (id) =>
+                entryId.startsWith('journal_entry_${id}_') ||
+                entryId.endsWith('_$id'),
+          );
+          if (match.isNotEmpty) return 'journal:${match.first}';
+        }
+        return 'entry:$entryId';
+      }
+
+      for (final v in vouchers) {
+        if (!v.type.isOrderOrEstimate &&
+            v.status != VoucherStatus.cancelled &&
+            (filter.partyId == null || v.partyId == filter.partyId) &&
+            within(v.date) &&
+            matches(
+              "${v.voucherNumber} ${v.partyName ?? parties[v.partyId] ?? ""} ${v.narration ?? ""}",
+            )) {
+          if (seenKeys.add('voucher:${v.id}')) {
+            combined.add((voucher: v, journal: null, legacy: null));
+          }
+        }
+      }
+      for (final j in journals) {
+        if ((!j.isDeleted || j.status == "voided") &&
+            !legacyByJournal.contains(j.id) &&
+            !vouchersById.contains(j.voucherId) &&
+            within(j.date) &&
+            (partyJournalIds == null || partyJournalIds.contains(j.id)) &&
+            matches("${j.journalNumber} ${j.narration ?? ""}")) {
+          final key = j.voucherId != null
+              ? 'voucher:${j.voucherId}'
+              : 'journal:${j.id}';
+          if (seenKeys.add(key)) {
+            combined.add((voucher: null, journal: j, legacy: null));
+          }
+        }
+      }
+      for (final row in legacy) {
+        if (!(row.entry.id.startsWith("open_") ||
+                row.entry.id.startsWith("journal_entry_")) ||
+            !journalIds.any(
+              (id) =>
+                  row.entry.id.startsWith("journal_entry_${id}_") ||
+                  row.entry.id.endsWith("_$id"),
+            )) {
+          if (seenKeys.add(canonicalEntryKey(row.entry.id))) {
+            combined.add((voucher: null, journal: null, legacy: row));
+          }
+        }
+      }
+      combined.sort((a, b) => _historyDate(b).compareTo(_historyDate(a)));
+      return combined;
     });
 
 DateTime _historyDate(_HistoryRow row) =>
     row.voucher?.date ?? row.journal?.date ?? row.legacy!.entry.date;
 
-String _transactionLabel(VoucherType type) => switch (type) {
-  VoucherType.sales => "Invoice",
-  VoucherType.purchase => "Bill",
-  VoucherType.receipt => "Receipt",
-  VoucherType.payment => "Payment",
-  VoucherType.journal => "Journal",
-  VoucherType.contra || VoucherType.transfer => "Transfer / Contra",
-  _ => type.displayName,
-};
+String _transactionLabel(VoucherType type) => ledgerActionLabel(type);
+
+enum _TransactionScope { all, moneyMovement, obligations }
+
+bool _isHistoryObligation(_HistoryRow row) {
+  if (row.voucher case final v?) {
+    return (v.type == VoucherType.sales || v.type == VoucherType.purchase) &&
+        v.paymentMode == PaymentMode.credit;
+  }
+  if (row.legacy case final legacy?) {
+    final e = legacy.entry;
+    final isOpening =
+        e.id.startsWith('entry_init_') || e.id.startsWith('open_');
+    return !isOpening && !e.isPaymentFor(legacy.party.type);
+  }
+  return false;
+}
 
 class LedgerTransactionsView extends ConsumerStatefulWidget {
   const LedgerTransactionsView({super.key, this.partyId});
@@ -506,6 +552,7 @@ class _LedgerTransactionsViewState
   String? _partyId;
   VoucherType? _type;
   DateTimeRange? _range;
+  _TransactionScope _scope = _TransactionScope.all;
 
   @override
   Widget build(BuildContext context) =>
@@ -529,29 +576,34 @@ class _LedgerTransactionsViewState
       search: _query,
     ));
     final result = ref.watch(page);
-    final rows = (result.value ?? const <_HistoryRow>[])
-        .where(
-          (row) =>
-              _type == null ||
+    final rows = (result.value ?? const <_HistoryRow>[]).where((row) {
+      final matchesType =
+          _type == null ||
+          _type ==
+              (row.voucher?.type == VoucherType.transfer
+                  ? VoucherType.contra
+                  : row.voucher?.type) ||
+          (_type == VoucherType.journal && row.journal != null) ||
+          (row.legacy != null &&
               _type ==
-                  (row.voucher?.type == VoucherType.transfer
-                      ? VoucherType.contra
-                      : row.voucher?.type) ||
-              (_type == VoucherType.journal && row.journal != null) ||
-              (row.legacy != null &&
-                  _type ==
-                      (row.legacy!.entry.type == EntryType.got
-                          ? VoucherType.receipt
-                          : VoucherType.payment)),
-        )
-        .toList();
+                  (row.legacy!.entry.type == EntryType.got
+                      ? VoucherType.receipt
+                      : VoucherType.payment));
+      if (!matchesType) return false;
+      return switch (_scope) {
+        _TransactionScope.all => true,
+        _TransactionScope.moneyMovement => !_isHistoryObligation(row),
+        _TransactionScope.obligations => _isHistoryObligation(row),
+      };
+    }).toList();
     final filtered = rows.take(_limit).toList();
 
+    final isIos = AdaptiveThemeHelper.isIos(context);
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: AdaptiveThemeHelper.isIos(context)
+          child: isIos
               ? CupertinoSearchTextField(
                   placeholder: "Search transactions",
                   onChanged: _search,
@@ -562,16 +614,65 @@ class _LedgerTransactionsViewState
                   onChanged: _search,
                 ),
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            icon: const Icon(Icons.filter_list),
-            label: Text(
-              activeParty != null || _type != null || _range != null
-                  ? "Filters applied"
-                  : "Filters",
-            ),
-            onPressed: () => _showFilters(parties, activeParty),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: isIos
+                    ? CupertinoSlidingSegmentedControl<_TransactionScope>(
+                        groupValue: _scope,
+                        children: const {
+                          _TransactionScope.all: Text('All'),
+                          _TransactionScope.moneyMovement: Text('Money'),
+                          _TransactionScope.obligations: Text('Obligations'),
+                        },
+                        onValueChanged: (v) {
+                          if (v != null) {
+                            setState(() {
+                              _scope = v;
+                              _limit = _pageSize;
+                            });
+                          }
+                        },
+                      )
+                    : SegmentedButton<_TransactionScope>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: _TransactionScope.all,
+                            label: Text('All'),
+                          ),
+                          ButtonSegment(
+                            value: _TransactionScope.moneyMovement,
+                            label: Text('Money Movement'),
+                          ),
+                          ButtonSegment(
+                            value: _TransactionScope.obligations,
+                            label: Text('Obligations'),
+                          ),
+                        ],
+                        selected: {_scope},
+                        onSelectionChanged: (s) => setState(() {
+                          _scope = s.first;
+                          _limit = _pageSize;
+                        }),
+                      ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: activeParty != null || _type != null || _range != null
+                    ? "Filters applied"
+                    : "Filters",
+                icon: Icon(
+                  Icons.filter_list,
+                  color: activeParty != null || _type != null || _range != null
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+                onPressed: () => _showFilters(parties, activeParty),
+              ),
+            ],
           ),
         ),
         const Divider(height: 1),
@@ -736,55 +837,76 @@ class _LedgerTransactionsViewState
     final j = row.journal;
     final currency = ref.watch(activeCompanyProvider).currencyCode;
     final title = v == null
-        ? j!.narration ?? "Journal"
-        : _transactionLabel(v.type);
-    final reference = v?.voucherNumber ?? j!.journalNumber;
-    final status = v?.status.name ?? j!.status;
-    final amount = CurrencyFormatter.format(
-      v?.totalAmountInCents ?? j!.totalAmountInCents,
-      currencyCode: currency,
-    );
-    final editable =
+        ? (j!.narration?.trim().isNotEmpty == true
+              ? j.narration!
+              : j.journalNumber)
+        : (v.partyName ??
+              (v.narration?.trim().isNotEmpty == true
+                  ? v.narration!
+                  : v.voucherNumber));
+    final actionLabel = v == null ? 'Journal' : _transactionLabel(v.type);
+    final isIncoming =
         v != null &&
-        v.items.isEmpty &&
-        (v.status == VoucherStatus.draft || v.status == VoucherStatus.posted) &&
-        [
-          VoucherType.receipt,
-          VoucherType.payment,
-          VoucherType.sales,
-          VoucherType.purchase,
-          VoucherType.contra,
-        ].contains(v.type);
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(
-        [
-          reference,
-          ?v?.partyName,
-          DateFormatter.formatShortDate(_historyDate(row)),
-          if (status != "posted") status,
-        ].join(" \u00b7 "),
-      ),
-      trailing: Text(
-        amount,
-        style: status == "voided"
-            ? const TextStyle(decoration: TextDecoration.lineThrough)
-            : null,
-      ),
-      onTap: () async {
-        final edit = await showAdaptiveConfirmDialog(
+        (v.type == VoucherType.receipt ||
+            v.type == VoucherType.income ||
+            v.type == VoucherType.sales);
+    final isTransfer =
+        v == null ||
+        v.type == VoucherType.contra ||
+        v.type == VoucherType.transfer ||
+        v.type == VoucherType.journal;
+    final isObligation =
+        v != null &&
+        (v.type == VoucherType.sales || v.type == VoucherType.purchase) &&
+        v.paymentMode == PaymentMode.credit;
+    final isVoided =
+        v?.status == VoucherStatus.voided || j?.status == 'voided';
+    final isDraft = v?.status == VoucherStatus.draft;
+    final amountCents = v?.totalAmountInCents ?? j!.totalAmountInCents;
+
+    return LedgerTransactionRow(
+      title: title,
+      actionLabel: actionLabel,
+      date: v?.date ?? j!.date,
+      amountInCents: amountCents,
+      currencyCode: currency,
+      isIncoming: isIncoming,
+      isObligation: isObligation,
+      isTransfer: isTransfer,
+      isVoided: isVoided,
+      isDraft: isDraft,
+      onTap: () {
+        JournalModel? journalModel;
+        if (j != null) {
+          journalModel = JournalModel(
+            id: j.id,
+            companyId: j.companyId,
+            journalNumber: j.journalNumber,
+            voucherId: j.voucherId,
+            date: j.date,
+            narration: j.narration,
+            status: j.status,
+            createdAt: j.createdAt,
+            updatedAt: j.updatedAt,
+            lines: [
+              JournalLineModel(
+                id: '${j.id}_summary',
+                companyId: j.companyId,
+                journalId: j.id,
+                accountId: '',
+                debitInCents: j.totalAmountInCents,
+                creditInCents: 0,
+                createdAt: j.createdAt,
+                updatedAt: j.updatedAt,
+              ),
+            ],
+          );
+        }
+        showLedgerTransactionDetailSheet(
           context: context,
-          title: title,
-          message: [reference, amount, ?v?.narration, status].join("\n"),
-          confirmLabel: editable ? "Edit" : "Done",
-          cancelLabel: "Close",
-        );
-        if (!edit || !editable || !mounted) return;
-        Navigator.of(context).push(
-          createAdaptivePageRoute(
-            builder: (_) =>
-                VoucherComposerScreen(initialType: v.type, existing: v),
-          ),
+          ref: ref,
+          voucher: v,
+          journal: journalModel,
         );
       },
     );
@@ -805,37 +927,30 @@ class _TransactionTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currency = ref.watch(activeCompanyProvider).currencyCode;
     final gave = entry.type == EntryType.gave;
+    final isOpening =
+        entry.id.startsWith("entry_init_") || entry.id.startsWith("open_");
+    final isObligation = !isOpening && !entry.isPaymentFor(party.type);
     final direction = switch ((
       entry.isPaymentFor(party.type),
       party.type,
       gave,
     )) {
-      _
-          when entry.id.startsWith("entry_init_") ||
-              entry.id.startsWith("open_") =>
-        "Opening balance",
-      (true, _, true) => "Payment",
-      (true, _, false) => "Receipt",
-      (false, PartyType.customer, true) => "Invoice",
-      (false, PartyType.supplier, false) => "Bill",
+      _ when isOpening => "Opening balance",
+      (true, _, true) => "Paid",
+      (true, _, false) => "Received",
+      (false, PartyType.customer, true) => "To Receive",
+      (false, PartyType.supplier, false) => "To Pay",
       _ => "Adjustment",
     };
-    return ListTile(
-      leading: CircleAvatar(
-        child: Icon(gave ? Icons.arrow_upward : Icons.arrow_downward, size: 18),
-      ),
-      title: Text(party.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${entry.isVoided ? 'Voided · ' : ''}$direction · ${DateFormatter.formatShortDate(entry.date)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Text(
-        CurrencyFormatter.format(entry.amountInCents, currencyCode: currency),
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          decoration: entry.isVoided ? TextDecoration.lineThrough : null,
-        ),
-      ),
+    return LedgerTransactionRow(
+      title: party.name,
+      actionLabel: direction,
+      date: entry.date,
+      amountInCents: entry.amountInCents,
+      currencyCode: currency,
+      isIncoming: !gave,
+      isObligation: isObligation,
+      isVoided: entry.isVoided,
       onTap: () {
         showTransactionDetailSheet(
           context: context,

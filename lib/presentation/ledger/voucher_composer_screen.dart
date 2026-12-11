@@ -347,6 +347,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
         account, {
         int openingBalanceInCents = 0,
         DateTime? openingDate,
+        bool? openingIsDebit,
       }) async {
         await ledger.addAccount(account);
         if (openingBalanceInCents > 0) {
@@ -354,6 +355,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
             accountId: account.id,
             amountInCents: openingBalanceInCents,
             date: openingDate ?? DateTime.now(),
+            isDebit: openingIsDebit,
           );
         }
       },
@@ -407,6 +409,31 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
         () => _error = 'Select two different Cash/Bank accounts for Contra.',
       );
       return;
+    }
+
+    if ((_type == VoucherType.receipt || _type == VoucherType.payment) &&
+        _partyId == null &&
+        _categoryAccountId == null) {
+      final accounts =
+          ref.read(accountsListProvider).asData?.value ??
+          const <AccountModel>[];
+      final fallbackId = _type == VoucherType.receipt
+          ? '${company.id}_${DefaultAccounts.otherIncomeId}'
+          : '${company.id}_${DefaultAccounts.indirectExpensesId}';
+      if (!accounts.any((a) => a.id == fallbackId)) {
+        final fallbackLabel = _type == VoucherType.receipt
+            ? 'Other Income (4100)'
+            : 'Operating & Administrative Expenses (5200)';
+        final confirmed = await showAdaptiveConfirmDialog(
+          context: context,
+          title: 'Create optional account?',
+          message:
+              'No ${_type == VoucherType.receipt ? "income" : "expense"} account was selected. Create and use $fallbackLabel for this transaction?',
+          confirmLabel: 'Create & Save',
+          cancelLabel: 'Choose Account',
+        );
+        if (!confirmed || !mounted) return;
+      }
     }
 
     final partyName = _partyId == null
@@ -961,7 +988,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                           DropdownMenuItem<String?>(
                             value: a.id,
                             child: Text(
-                              '${a.code} · ${a.name}',
+                              a.name,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -1009,7 +1036,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                           DropdownMenuItem<String?>(
                             value: a.id,
                             child: Text(
-                              '${a.code} · ${a.name}',
+                              a.name,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -1050,7 +1077,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                     DropdownMenuItem<String?>(
                       value: a.id,
                       child: Text(
-                        '${a.code} · ${a.name}',
+                        a.name,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -1078,7 +1105,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                             DropdownMenuItem<String?>(
                               value: a.id,
                               child: Text(
-                                '${a.code} · ${a.name}',
+                                a.name,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),

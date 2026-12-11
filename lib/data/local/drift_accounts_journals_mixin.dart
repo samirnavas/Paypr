@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 import '../../core/network/ledger_sync_serializer.dart';
 import '../../core/network/drift_ledger_projection.dart'
     show hasLedgerJournalReversal;
@@ -159,6 +160,14 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
       final existing = byId[account.id];
       if (create ? existing != null : existing == null || existing.isDeleted) {
         throw StateError('Account is unavailable for this edit.');
+      }
+      if (!account.isSystem &&
+          existing?.isSystem != true &&
+          !DefaultAccounts.isValidCodeForType(code, account.type)) {
+        final range = DefaultAccounts.codeRangeFor(account.type);
+        throw ArgumentError(
+          'Account code must be between ${range.min} and ${range.max} for ${account.type.displayName}.',
+        );
       }
       if (create && account.isSystem) {
         throw ArgumentError('System accounts are managed by Ledger.');
@@ -334,6 +343,14 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
         currentCompanyId,
       );
       final now = DateTime.now();
+      if (existing.revision > 0 && commands != null) {
+        await commands.writeEntity(
+          'accounts',
+          accountId,
+          existing.revision,
+          {'deleted_at': true},
+        );
+      }
       await (db.update(db.accounts)..where(
             (row) =>
                 row.id.equals(accountId) &
@@ -342,19 +359,14 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
           .write(
             AccountsCompanion(
               isActive: const Value(false),
+              isDeleted: const Value(true),
+              revision: existing.revision > 0 && commands != null
+                  ? Value(existing.revision + 1)
+                  : const Value.absent(),
               updatedAt: Value(now),
               syncStatus: const Value(SyncRecordStatus.pending),
             ),
           );
-      if (existing.revision > 0) {
-        await commands?.account(accountId, ensure: false);
-      }
-      await (db.update(db.accounts)..where(
-            (row) =>
-                row.id.equals(accountId) &
-                row.companyId.equals(currentCompanyId),
-          ))
-          .write(const AccountsCompanion(isDeleted: Value(true)));
     });
     updateStreamController.add(null);
     triggerBackgroundSync();
@@ -364,6 +376,8 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
     required String accountId,
     required int amountInCents,
     required DateTime date,
+    bool? isDebit,
+    String? idempotencyKey,
     String? narration,
   }) async {
     if (amountInCents <= 0) {
@@ -401,9 +415,28 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
       (e) => e.name.toLowerCase() == accountRow.type.toLowerCase(),
       orElse: () => AccountType.asset,
     );
-    final isDebit = type.isDebitNormal;
+    final effectiveDebit = isDebit ?? type.isDebitNormal;
     final now = DateTime.now();
-    final journalId = uuid.v4();
+    final journalId = idempotencyKey != null
+        ? uuid.v5(
+            Namespace.url.value,
+            'ledgerpulse:$currentCompanyId:opening:$accountId:$idempotencyKey',
+          )
+        : uuid.v4();
+    if (idempotencyKey != null) {
+      final existingJournal =
+          await (db.select(db.journals)..where(
+                (row) =>
+                    row.id.equals(journalId) &
+                    row.companyId.equals(currentCompanyId) &
+                    row.isDeleted.equals(false) &
+                    row.status.equals('posted'),
+              ))
+              .getSingleOrNull();
+      if (existingJournal != null) {
+        return;
+      }
+    }
     final journalNumber =
         'OB-${now.millisecondsSinceEpoch % 100000}-${journalId.substring(0, 4).toUpperCase()}';
     final memo = (narration?.trim().isNotEmpty ?? false)
@@ -426,8 +459,8 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
             companyId: currentCompanyId,
             journalId: journalId,
             accountId: accountId,
-            debitInCents: isDebit ? amountInCents : 0,
-            creditInCents: isDebit ? 0 : amountInCents,
+            debitInCents: effectiveDebit ? amountInCents : 0,
+            creditInCents: effectiveDebit ? 0 : amountInCents,
             narration: memo,
             createdAt: now,
             updatedAt: now,
@@ -437,8 +470,8 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
             companyId: currentCompanyId,
             journalId: journalId,
             accountId: equityId,
-            debitInCents: isDebit ? 0 : amountInCents,
-            creditInCents: isDebit ? amountInCents : 0,
+            debitInCents: effectiveDebit ? 0 : amountInCents,
+            creditInCents: effectiveDebit ? amountInCents : 0,
             narration: 'Opening Balance Equity offset',
             createdAt: now,
             updatedAt: now,

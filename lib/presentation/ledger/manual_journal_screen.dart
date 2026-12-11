@@ -250,6 +250,7 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
                               account, {
                               int openingBalanceInCents = 0,
                               DateTime? openingDate,
+                              bool? openingIsDebit,
                             }) async {
                               await ledger.addAccount(account);
                               if (openingBalanceInCents > 0) {
@@ -257,6 +258,7 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
                                   accountId: account.id,
                                   amountInCents: openingBalanceInCents,
                                   date: openingDate ?? DateTime.now(),
+                                  isDebit: openingIsDebit,
                                 );
                               }
                             },
@@ -424,7 +426,7 @@ class _JournalLineEditor extends StatelessWidget {
                         DropdownMenuItem(
                           value: a.id,
                           child: Text(
-                            '${a.code} · ${a.name} (${a.type.displayName})',
+                            '${a.name} (${a.type.displayName})',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

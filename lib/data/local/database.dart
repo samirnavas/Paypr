@@ -1021,7 +1021,7 @@ class AppDatabase extends _$AppDatabase {
           },
           from6To7: (m, schema) async {
             await m.createTable(schema.accounts);
-            final defaultAccounts = DefaultAccounts.getDefaultAccounts('cmp_default');
+            final defaultAccounts = DefaultAccounts.getEssentialAccounts('cmp_default');
             for (final acc in defaultAccounts) {
               await into(accounts).insertOnConflictUpdate(
                 AccountsCompanion.insert(

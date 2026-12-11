@@ -6,14 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
-import '../../core/utils/date_formatter.dart';
 import '../../data/local/database.dart' show JournalTableData, VoucherTableData;
 import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
+import '../providers/voucher_providers.dart';
 import 'manual_journal_screen.dart';
 import 'voucher_composer_screen.dart';
+import 'widgets/ledger_transaction_detail_sheet.dart';
+import 'widgets/ledger_transaction_tile.dart';
 
 final ledgerDashboardProvider = FutureProvider.autoDispose((ref) async {
   ref.watch(ledgerFinancialUpdatesProvider);
@@ -297,7 +299,7 @@ class LedgerHomeView extends ConsumerWidget {
                         journal: data.recentJournals[i],
                         voucher:
                             data.vouchersById[data.recentJournals[i].voucherId],
-                        money: money,
+                        currencyCode: company.currencyCode,
                       ),
                     ],
                   ],
@@ -451,25 +453,27 @@ class _CreditBentoCard extends StatelessWidget {
   }
 }
 
-class _RecentTransactionRow extends StatelessWidget {
+class _RecentTransactionRow extends ConsumerWidget {
   const _RecentTransactionRow({
     required this.journal,
     required this.voucher,
-    required this.money,
+    required this.currencyCode,
   });
 
   final JournalTableData journal;
   final VoucherTableData? voucher;
-  final String Function(int cents) money;
+  final String currencyCode;
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+  Widget build(BuildContext context, WidgetRef ref) {
     final typeName = voucher?.type ?? '';
     final isIncoming =
         typeName == 'receipt' || typeName == 'income' || typeName == 'sales';
-    final isTransfer = typeName == 'contra' || typeName == 'journal';
+    final isTransfer =
+        voucher == null || typeName == 'contra' || typeName == 'journal';
+    final isObligation =
+        (typeName == 'sales' || typeName == 'purchase') &&
+        voucher?.paymentMode == 'credit';
 
     final typeLabel = switch (typeName) {
       'sales' => 'To Receive',
@@ -480,73 +484,57 @@ class _RecentTransactionRow extends StatelessWidget {
       'journal' => 'Journal',
       'income' => 'Income',
       'expense' => 'Expense',
-      _ => 'Entry',
+      _ => 'Journal',
     };
 
-    final icon = isTransfer
-        ? Icons.swap_horiz_rounded
-        : (isIncoming ? Icons.south_west_rounded : Icons.north_east_rounded);
-    final badgeBackground = isIncoming
-        ? colorScheme.primaryContainer
-        : (isTransfer
-              ? colorScheme.tertiary.withValues(alpha: 0.12)
-              : colorScheme.onSurfaceVariant.withValues(alpha: 0.12));
-    final badgeIconColor = isIncoming
-        ? colorScheme.onPrimaryContainer
-        : (isTransfer ? colorScheme.tertiary : colorScheme.onSurfaceVariant);
-    final amountText = isIncoming
-        ? '+ ${money(journal.totalAmountInCents)}'
-        : money(journal.totalAmountInCents);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: badgeBackground,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 20, color: badgeIconColor),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _recentTitle(journal, voucher),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+    return LedgerTransactionRow(
+      title: _recentTitle(journal, voucher),
+      actionLabel: typeLabel,
+      date: journal.date,
+      amountInCents: journal.totalAmountInCents,
+      currencyCode: currencyCode,
+      isIncoming: isIncoming,
+      isObligation: isObligation,
+      isTransfer: isTransfer,
+      onTap: () {
+        final vouchers =
+            ref.read(vouchersListProvider(null)).asData?.value ??
+            const <VoucherModel>[];
+        final matchedVoucher = voucher == null
+            ? null
+            : vouchers.where((v) => v.id == voucher!.id).firstOrNull;
+        final journalModel = matchedVoucher != null
+            ? null
+            : JournalModel(
+                id: journal.id,
+                companyId: journal.companyId,
+                journalNumber: journal.journalNumber,
+                voucherId: journal.voucherId,
+                date: journal.date,
+                narration: journal.narration,
+                status: journal.status,
+                createdAt: journal.createdAt,
+                updatedAt: journal.updatedAt,
+                lines: [
+                  JournalLineModel(
+                    id: '${journal.id}_summary',
+                    companyId: journal.companyId,
+                    journalId: journal.id,
+                    accountId: '',
+                    debitInCents: journal.totalAmountInCents,
+                    creditInCents: 0,
+                    createdAt: journal.createdAt,
+                    updatedAt: journal.updatedAt,
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${DateFormatter.formatShortDate(journal.date)} · $typeLabel',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            amountText,
-            style: textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: isIncoming ? colorScheme.primary : colorScheme.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+                ],
+              );
+        showLedgerTransactionDetailSheet(
+          context: context,
+          ref: ref,
+          voucher: matchedVoucher,
+          journal: journalModel,
+        );
+      },
     );
   }
 }

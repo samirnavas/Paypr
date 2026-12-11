@@ -11,16 +11,20 @@ import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
+import '../../data/accounting/voucher_posting_engine.dart'
+    show VoucherSettlementSummary;
 import '../../data/models/party_model.dart';
 import '../../data/models/transaction_model.dart';
 import '../../data/models/voucher_model.dart';
 import '../home/add_party_dialog.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/sync_providers.dart';
+import '../providers/voucher_providers.dart';
 import '../reports/statement_preview_screen.dart';
 import 'add_entry_bottom_sheet.dart';
 import 'widgets/animated_party_ledger_list.dart';
@@ -325,6 +329,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                   onCall: () => _makePhoneCall(context, party.phoneNumber),
                 ),
 
+                _PartyObligationsStrip(
+                  partyId: party.id,
+                  currencyCode: ref.watch(activeCompanyProvider).currencyCode,
+                ),
+
                 Expanded(
                   child: Stack(
                     children: [
@@ -599,6 +608,202 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _PartyObligationsStrip extends ConsumerStatefulWidget {
+  const _PartyObligationsStrip({
+    required this.partyId,
+    required this.currencyCode,
+  });
+
+  final String partyId;
+  final String currencyCode;
+
+  @override
+  ConsumerState<_PartyObligationsStrip> createState() =>
+      _PartyObligationsStripState();
+}
+
+class _PartyObligationsStripState
+    extends ConsumerState<_PartyObligationsStrip> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final vouchers =
+        ref.watch(vouchersListProvider(null)).asData?.value ??
+        const <VoucherModel>[];
+    final summaries =
+        ref.watch(voucherSettlementSummariesProvider).asData?.value ??
+        const <String, VoucherSettlementSummary>{};
+    final obligations = vouchers
+        .where(
+          (v) =>
+              v.partyId == widget.partyId &&
+              v.status == VoucherStatus.posted &&
+              (v.type == VoucherType.sales || v.type == VoucherType.purchase) &&
+              v.paymentMode == PaymentMode.credit,
+        )
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+
+    if (obligations.isEmpty) return const SizedBox.shrink();
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    String money(int cents) =>
+        CurrencyFormatter.format(cents, currencyCode: widget.currencyCode);
+
+    final openCount = obligations.where((v) {
+      final rem =
+          summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
+      return rem > 0;
+    }).length;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.assignment_outlined,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Obligations (${obligations.length} total · $openCount open)',
+                      style: textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                itemCount: obligations.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 6),
+                itemBuilder: (context, index) {
+                  final v = obligations[index];
+                  final summary = summaries[v.id];
+                  final orig = summary?.totalInCents ?? v.totalAmountInCents;
+                  final settled = summary?.allocatedInCents ?? 0;
+                  final remaining = summary?.outstandingInCents ?? orig;
+                  final isOverdue =
+                      remaining > 0 &&
+                      v.dueDate != null &&
+                      v.dueDate!.isBefore(today);
+                  final statusLabel = remaining <= 0
+                      ? 'Settled'
+                      : (isOverdue
+                            ? 'Overdue'
+                            : (settled > 0 ? 'Partial' : 'Open'));
+                  final statusColor = remaining <= 0
+                      ? colorScheme.primary
+                      : (isOverdue
+                            ? colorScheme.error
+                            : colorScheme.tertiary);
+                  final actionLabel = v.type == VoucherType.sales
+                      ? 'To Receive'
+                      : 'To Pay';
+
+                  return Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: colorScheme.outlineVariant.withValues(
+                          alpha: 0.4,
+                        ),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${v.voucherNumber} · $actionLabel',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                statusLabel,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Orig: ${money(orig)} · Settled: ${money(settled)} · Rem: ${money(remaining)}',
+                          style: textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (v.dueDate != null)
+                          Text(
+                            'Due: ${DateFormatter.formatShortDate(v.dueDate!)}',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: isOverdue
+                                  ? colorScheme.error
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -51,6 +51,7 @@ class ChartOfAccountsScreen extends ConsumerStatefulWidget {
 class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
   String _query = "";
   bool _showArchived = false;
+  bool _showCodes = false;
 
   String _groupTitle(AccountType type) => switch (type) {
     AccountType.asset => 'Assets',
@@ -92,6 +93,7 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                   account, {
                   int openingBalanceInCents = 0,
                   DateTime? openingDate,
+                  bool? openingIsDebit,
                 }) async {
                   if (ref.read(activeCompanyIdProvider) != company.id) {
                     throw StateError('Workspace changed.');
@@ -103,6 +105,7 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                         accountId: account.id,
                         amountInCents: openingBalanceInCents,
                         date: openingDate ?? DateTime.now(),
+                        isDebit: openingIsDebit,
                       );
                     }
                   } else {
@@ -171,26 +174,30 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (editable || archivedCount > 0)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (editable)
-                        FilledButton.icon(
-                          onPressed: () => edit(),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add account'),
-                        ),
-                      if (archivedCount > 0)
-                        FilterChip(
-                          selected: _showArchived,
-                          label: Text('Show archived ($archivedCount)'),
-                          onSelected: (v) => setState(() => _showArchived = v),
-                        ),
-                    ],
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (editable)
+                      FilledButton.icon(
+                        onPressed: () => edit(),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add account'),
+                      ),
+                    FilterChip(
+                      selected: _showCodes,
+                      label: const Text('Show account codes'),
+                      onSelected: (v) => setState(() => _showCodes = v),
+                    ),
+                    if (archivedCount > 0)
+                      FilterChip(
+                        selected: _showArchived,
+                        label: Text('Show archived ($archivedCount)'),
+                        onSelected: (v) => setState(() => _showArchived = v),
+                      ),
+                  ],
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: isIos
@@ -316,21 +323,44 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                                     ],
                                   ],
                                 ),
-                                subtitle: Text(switch (account.id) {
+                                subtitle: switch (account.id) {
                                   final id
                                       when id ==
                                               "${company.id}_${DefaultAccounts.arId}" &&
                                           dashboard != null &&
                                           dashboard.customerAdvances != 0 =>
-                                    "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
+                                    Text(
+                                      "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
+                                    ),
                                   final id
                                       when id ==
                                               "${company.id}_${DefaultAccounts.apId}" &&
                                           dashboard != null &&
                                           dashboard.supplierAdvances != 0 =>
-                                    "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
-                                  _ => account.code,
-                                }),
+                                    Text(
+                                      "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
+                                    ),
+                                  _ => () {
+                                    final desc = account.description?.trim();
+                                    if (_showCodes) {
+                                      return Text(
+                                        desc != null && desc.isNotEmpty
+                                            ? '${account.code} · $desc'
+                                            : account.code,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      );
+                                    }
+                                    if (desc != null && desc.isNotEmpty) {
+                                      return Text(
+                                        desc,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      );
+                                    }
+                                    return null;
+                                  }(),
+                                },
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
