@@ -107,14 +107,17 @@ class SupabaseGateway implements RemoteGateway {
         if (row['id'] != client.auth.currentUser?.id) {
           throw StateError('Personal account belongs to a different session.');
         }
-        await client.rpc<void>('ledgerpulse_save_account', params: {
-          'p_account_id': row['id'],
-          'p_details': {
-            'display_name': row['name'],
-            'phone_number': row['phone_number'],
-            'email': row['email'],
+        await client.rpc<void>(
+          'ledgerpulse_save_account',
+          params: {
+            'p_account_id': row['id'],
+            'p_details': {
+              'display_name': row['name'],
+              'phone_number': row['phone_number'],
+              'email': row['email'],
+            },
           },
-        });
+        );
         return null;
       }
       final response = await client
@@ -125,7 +128,9 @@ class SupabaseGateway implements RemoteGateway {
       return response;
     } on PostgrestException catch (e) {
       if (kDebugMode) {
-        debugPrint('SupabaseGateway.upsertRow error on $table: ${e.message} (code: ${e.code})');
+        debugPrint(
+          'SupabaseGateway.upsertRow error on $table: ${e.message} (code: ${e.code})',
+        );
       }
       rethrow;
     }
@@ -183,7 +188,8 @@ class SupabaseGateway implements RemoteGateway {
             {
               ...row,
               'name': row['display_name'],
-              'phone_number': row['phone_number'] ?? client.auth.currentUser?.phone,
+              'phone_number':
+                  row['phone_number'] ?? client.auth.currentUser?.phone,
               'email': row['email'] ?? client.auth.currentUser?.email,
             },
         ];
@@ -249,7 +255,8 @@ Map<String, dynamic> mapToSnakeCase(
   source.forEach((key, value) {
     if (defaultIgnore.contains(key) || ignoreKeys.contains(key)) return;
     final snakeKey = _toSnakeCase(key);
-    if (defaultIgnore.contains(snakeKey) || ignoreKeys.contains(snakeKey)) return;
+    if (defaultIgnore.contains(snakeKey) || ignoreKeys.contains(snakeKey))
+      return;
     result[snakeKey] = _sanitizeSyncValue(value);
   });
   return result;
@@ -310,38 +317,47 @@ class SyncEngine {
   void startUploadingEdits() {
     if (localOnly || _outboxSubscription != null || _isDisposed) return;
     var previous = <String, String>{};
-    _outboxSubscription = db.select(db.syncOutbox).watch().listen((rows) {
-      final current = <String, String>{};
-      for (final row in rows) {
-        if (row.lastError != null) continue;
-        current[row.id] = row.payload;
-        if (previous[row.id] == row.payload) continue;
-        try {
-          final decoded = jsonDecode(row.payload);
-          if (decoded is! Map<String, dynamic>) continue;
-          final payload = mapToSnakeCase(decoded);
-          final scope = switch (row.targetTable) {
-            'user_profiles' => 'cmp_default',
-            'profiles' || 'companies' => payload['profile_id'] ?? row.recordId,
-            _ => payload['profile_id'] ?? payload['company_id'],
-          };
-          if (scope is String && scope.isNotEmpty) _pendingUploads.add(scope);
-        } on FormatException {
-          // Malformed outbox rows are handled by sync cleanup.
-        }
-      }
-      previous = current;
-      unawaited(_uploadPendingEdits());
-    }, onError: (Object error) {
-      debugPrint('Unable to watch the sync outbox: ${error.runtimeType}');
-    });
+    _outboxSubscription = db
+        .select(db.syncOutbox)
+        .watch()
+        .listen(
+          (rows) {
+            final current = <String, String>{};
+            for (final row in rows) {
+              if (row.lastError != null) continue;
+              current[row.id] = row.payload;
+              if (previous[row.id] == row.payload) continue;
+              try {
+                final decoded = jsonDecode(row.payload);
+                if (decoded is! Map<String, dynamic>) continue;
+                final payload = mapToSnakeCase(decoded);
+                final scope = switch (row.targetTable) {
+                  'user_profiles' => 'cmp_default',
+                  'profiles' ||
+                  'companies' => payload['profile_id'] ?? row.recordId,
+                  _ => payload['profile_id'] ?? payload['company_id'],
+                };
+                if (scope is String && scope.isNotEmpty)
+                  _pendingUploads.add(scope);
+              } on FormatException {
+                // Malformed outbox rows are handled by sync cleanup.
+              }
+            }
+            previous = current;
+            unawaited(_uploadPendingEdits());
+          },
+          onError: (Object error) {
+            debugPrint('Unable to watch the sync outbox: ${error.runtimeType}');
+          },
+        );
   }
 
   Future<void> _uploadPendingEdits() async {
     if (_uploadRunning || _isSessionStale(_sessionGeneration)) return;
     _uploadRunning = true;
     try {
-      while (_pendingUploads.isNotEmpty && !_isSessionStale(_sessionGeneration)) {
+      while (_pendingUploads.isNotEmpty &&
+          !_isSessionStale(_sessionGeneration)) {
         final scope = _pendingUploads.first;
         _pendingUploads.remove(scope);
         try {
@@ -365,14 +381,15 @@ class SyncEngine {
     this.pageSize = 500,
     this.workspaceSync,
     this.localOnly = false,
-  }) : gateway = localOnly ? _NoOpGateway() :
-           gateway ??
-           fakeRemoteStore ??
-           (supabaseClient != null
-               ? SupabaseGateway(supabaseClient)
-               : (_getSafeSupabaseClient() != null
-                     ? SupabaseGateway(_getSafeSupabaseClient()!)
-                     : _NoOpGateway()));
+  }) : gateway = localOnly
+           ? _NoOpGateway()
+           : gateway ??
+                 fakeRemoteStore ??
+                 (supabaseClient != null
+                     ? SupabaseGateway(supabaseClient)
+                     : (_getSafeSupabaseClient() != null
+                           ? SupabaseGateway(_getSafeSupabaseClient()!)
+                           : _NoOpGateway()));
 
   RemoteGateway? get fakeRemoteStore => gateway;
 
@@ -443,7 +460,8 @@ class SyncEngine {
   Future<void> Function()? onBeforeApplyRemoteRows;
 
   @visibleForTesting
-  Future<void> Function(String table, String recordId, int rowIndex)? onInsidePullRow;
+  Future<void> Function(String table, String recordId, int rowIndex)?
+  onInsidePullRow;
 
   @visibleForTesting
   Future<void> Function()? onBeforePersistCursor;
@@ -452,10 +470,12 @@ class SyncEngine {
   Future<void> Function()? onInsideCursorTransaction;
 
   @visibleForTesting
-  Future<void> Function(String companyId, String accountId, int index)? onInsideAccountBalanceRecalculation;
+  Future<void> Function(String companyId, String accountId, int index)?
+  onInsideAccountBalanceRecalculation;
 
   @visibleForTesting
-  Future<void> Function(String profileId, String walletId, int index)? onInsideWalletBalanceRecalculation;
+  Future<void> Function(String profileId, String walletId, int index)?
+  onInsideWalletBalanceRecalculation;
 
   @visibleForTesting
   Future<void> Function(String table, String recordId)? onEnqueueMutation;
@@ -480,7 +500,8 @@ class SyncEngine {
   }
 
   bool get isRemoteConfigured {
-    return !localOnly && (SupabaseConfig.isConfigured || simulateSyncForTesting);
+    return !localOnly &&
+        (SupabaseConfig.isConfigured || simulateSyncForTesting);
   }
 
   static int tableDependencyRank(String table) {
@@ -534,9 +555,10 @@ class SyncEngine {
     if (_isDisposed) {
       if (T == SyncResult) {
         return SyncResult(
-          status: SyncEngineStatus.idle,
-          tableErrors: {'sync': 'SyncEngine is disposed'},
-        ) as T;
+              status: SyncEngineStatus.idle,
+              tableErrors: {'sync': 'SyncEngine is disposed'},
+            )
+            as T;
       }
       throw StateError('SyncEngine is disposed');
     }
@@ -545,9 +567,10 @@ class SyncEngine {
       if (_isDisposed) {
         if (T == SyncResult) {
           return SyncResult(
-            status: SyncEngineStatus.idle,
-            tableErrors: {'sync': 'SyncEngine is disposed'},
-          ) as T;
+                status: SyncEngineStatus.idle,
+                tableErrors: {'sync': 'SyncEngine is disposed'},
+              )
+              as T;
         }
         throw StateError('SyncEngine is disposed');
       }
@@ -558,10 +581,13 @@ class SyncEngine {
       return await withBrowserLock('account-sync:${db.userId}', () {
         if (_isDisposed) {
           if (T == SyncResult) {
-            return Future.value(SyncResult(
-              status: SyncEngineStatus.idle,
-              tableErrors: {'sync': 'SyncEngine is disposed'},
-            ) as T);
+            return Future.value(
+              SyncResult(
+                    status: SyncEngineStatus.idle,
+                    tableErrors: {'sync': 'SyncEngine is disposed'},
+                  )
+                  as T,
+            );
           }
           throw StateError('SyncEngine is disposed');
         }
@@ -594,16 +620,18 @@ class SyncEngine {
         try {
           final payloadMap = jsonDecode(row.payload) as Map<String, dynamic>;
           if (_recordBelongsToWorkspace(
-            targetTable: row.targetTable,
-            payloadMap: payloadMap,
-            companyId: effCompanyId,
-            activeUserId: activeUserId,
-          ) || (localScope != effCompanyId && _recordBelongsToWorkspace(
-            targetTable: row.targetTable,
-            payloadMap: payloadMap,
-            companyId: localScope,
-            activeUserId: activeUserId,
-          ))) {
+                targetTable: row.targetTable,
+                payloadMap: payloadMap,
+                companyId: effCompanyId,
+                activeUserId: activeUserId,
+              ) ||
+              (localScope != effCompanyId &&
+                  _recordBelongsToWorkspace(
+                    targetTable: row.targetTable,
+                    payloadMap: payloadMap,
+                    companyId: localScope,
+                    activeUserId: activeUserId,
+                  ))) {
             count++;
           }
         } catch (_) {
@@ -622,9 +650,11 @@ class SyncEngine {
       final updates = db
           .tableUpdates(TableUpdateQuery.onTable(db.syncOutbox))
           .listen((_) => events.add(null), onError: events.addError);
-      final preferences = workspaceSync == null ? null : db
-          .tableUpdates(TableUpdateQuery.onTable(db.userPreferences))
-          .listen((_) => events.add(null), onError: events.addError);
+      final preferences = workspaceSync == null
+          ? null
+          : db
+                .tableUpdates(TableUpdateQuery.onTable(db.userPreferences))
+                .listen((_) => events.add(null), onError: events.addError);
       final status = workspaceSync == null
           ? null
           : statusStream.listen((_) => events.add(null));
@@ -676,7 +706,9 @@ class SyncEngine {
     String? activeUserId,
   }) {
     final bool isGuest =
-        (activeUserId == null || activeUserId.isEmpty || activeUserId == 'usr_default');
+        (activeUserId == null ||
+        activeUserId.isEmpty ||
+        activeUserId == 'usr_default');
     if (isGuest && companyId == 'cmp_default') {
       return true;
     }
@@ -685,13 +717,19 @@ class SyncEngine {
       case 'companies':
         final id = payloadMap['id']?.toString();
         final ownerId = payloadMap['owner_id'] ?? payloadMap['ownerId'];
-        final isDeleted = payloadMap['is_deleted'] == true ||
-            payloadMap['isDeleted'] == true;
+        final isDeleted =
+            payloadMap['is_deleted'] == true || payloadMap['isDeleted'] == true;
         // A deleted workspace can no longer be selected to push its own tombstones.
         return id == companyId ||
             (targetTable == 'companies' &&
-                !isGuest && ownerId == activeUserId &&
-                _matchesScopeAliases(payloadMap, 'profile_id', 'profileId', companyId)) ||
+                !isGuest &&
+                ownerId == activeUserId &&
+                _matchesScopeAliases(
+                  payloadMap,
+                  'profile_id',
+                  'profileId',
+                  companyId,
+                )) ||
             (!isGuest && isDeleted && ownerId == activeUserId);
 
       case 'user_profiles':
@@ -706,7 +744,12 @@ class SyncEngine {
       case 'exp_budgets':
       case 'exp_recurring_rules':
       case ledgerCommandOutboxTable:
-        return _matchesScopeAliases(payloadMap, 'profile_id', 'profileId', companyId);
+        return _matchesScopeAliases(
+          payloadMap,
+          'profile_id',
+          'profileId',
+          companyId,
+        );
 
       case 'accounts':
       case 'parties':
@@ -719,7 +762,12 @@ class SyncEngine {
       case 'inventory_items':
       case 'stock_ledger':
       case 'audit_logs':
-        return _matchesScopeAliases(payloadMap, 'company_id', 'companyId', companyId);
+        return _matchesScopeAliases(
+          payloadMap,
+          'company_id',
+          'companyId',
+          companyId,
+        );
 
       default:
         return false;
@@ -745,7 +793,9 @@ class SyncEngine {
     final failedKeys = <String>{};
     final currentUserId = activeUserId;
     final bool isGuest =
-        (currentUserId == null || currentUserId.isEmpty || currentUserId == 'usr_default');
+        (currentUserId == null ||
+        currentUserId.isEmpty ||
+        currentUserId == 'usr_default');
     final bool allowAllCompanies = isGuest && companyId == 'cmp_default';
 
     Future<void> safeEnqueue({
@@ -768,7 +818,9 @@ class SyncEngine {
         );
       } catch (e) {
         if (kDebugMode) {
-          debugPrint('Failed to enqueue sync outbox mutation for $table:$recordId: $e');
+          debugPrint(
+            'Failed to enqueue sync outbox mutation for $table:$recordId: $e',
+          );
         }
         final key = '$table:$recordId';
         failedKeys.add(key);
@@ -829,9 +881,9 @@ class SyncEngine {
         );
 
         // Enqueue shared_memberships for this profile immediately after the profile
-        final memberships = await (db.select(db.sharedMemberships)
-              ..where((t) => t.profileId.equals(c.id)))
-            .get();
+        final memberships = await (db.select(
+          db.sharedMemberships,
+        )..where((t) => t.profileId.equals(c.id))).get();
         for (final m in memberships) {
           await safeEnqueue(
             db: db,
@@ -857,8 +909,8 @@ class SyncEngine {
               (activeUserId != null
                   ? t.id.equals(activeUserId!)
                   : (companyId == 'cmp_default'
-                      ? const Constant(true)
-                      : const Constant(false))) &
+                        ? const Constant(true)
+                        : const Constant(false))) &
               t.syncStatus.equalsValue(SyncRecordStatus.pending),
         );
       final pendingProfiles = await pendingProfilesQuery.get();
@@ -1032,8 +1084,10 @@ class SyncEngine {
             'updatedAt': encodeTime(a.updatedAt),
             'isDeleted': a.isDeleted,
             'revision': a.revision,
-            'ownerId': activeUserId ?? _getSafeSupabaseClient()?.auth.currentUser?.id,
-            'owner_id': activeUserId ?? _getSafeSupabaseClient()?.auth.currentUser?.id,
+            'ownerId':
+                activeUserId ?? _getSafeSupabaseClient()?.auth.currentUser?.id,
+            'owner_id':
+                activeUserId ?? _getSafeSupabaseClient()?.auth.currentUser?.id,
           },
         );
       }
@@ -1163,11 +1217,13 @@ class SyncEngine {
       }
 
       // 11. ExpenseWallets
-      final pendingWallets = await (db.select(db.expenseWallets)
-            ..where((t) =>
-                t.profileId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingWallets =
+          await (db.select(db.expenseWallets)..where(
+                (t) =>
+                    t.profileId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final w in pendingWallets) {
         await safeEnqueue(
           db: db,
@@ -1194,11 +1250,13 @@ class SyncEngine {
       }
 
       // 12. ExpenseCategories
-      final pendingCategories = await (db.select(db.expenseCategories)
-            ..where((t) =>
-                t.profileId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingCategories =
+          await (db.select(db.expenseCategories)..where(
+                (t) =>
+                    t.profileId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final c in pendingCategories) {
         await safeEnqueue(
           db: db,
@@ -1223,11 +1281,13 @@ class SyncEngine {
       }
 
       // 13. ExpenseBudgets
-      final pendingExpBudgets = await (db.select(db.expenseBudgets)
-            ..where((t) =>
-                t.profileId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingExpBudgets =
+          await (db.select(db.expenseBudgets)..where(
+                (t) =>
+                    t.profileId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final b in pendingExpBudgets) {
         await safeEnqueue(
           db: db,
@@ -1252,11 +1312,13 @@ class SyncEngine {
       }
 
       // 14. ExpenseRecurringRules
-      final pendingExpRecurring = await (db.select(db.expenseRecurringRules)
-            ..where((t) =>
-                t.profileId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingExpRecurring =
+          await (db.select(db.expenseRecurringRules)..where(
+                (t) =>
+                    t.profileId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final r in pendingExpRecurring) {
         await safeEnqueue(
           db: db,
@@ -1281,11 +1343,13 @@ class SyncEngine {
       }
 
       // 15. ExpenseTransactions
-      final pendingExpTxns = await (db.select(db.expenseTransactions)
-            ..where((t) =>
-                t.profileId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingExpTxns =
+          await (db.select(db.expenseTransactions)..where(
+                (t) =>
+                    t.profileId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final tx in pendingExpTxns) {
         await safeEnqueue(
           db: db,
@@ -1315,11 +1379,13 @@ class SyncEngine {
       }
 
       // 16. InventoryItems
-      final pendingItems = await (db.select(db.inventoryItems)
-            ..where((t) =>
-                t.companyId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingItems =
+          await (db.select(db.inventoryItems)..where(
+                (t) =>
+                    t.companyId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final item in pendingItems) {
         await safeEnqueue(
           db: db,
@@ -1349,11 +1415,13 @@ class SyncEngine {
       }
 
       // 17. StockLedger
-      final pendingStock = await (db.select(db.stockLedger)
-            ..where((t) =>
-                t.companyId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingStock =
+          await (db.select(db.stockLedger)..where(
+                (t) =>
+                    t.companyId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final sl in pendingStock) {
         await safeEnqueue(
           db: db,
@@ -1381,11 +1449,13 @@ class SyncEngine {
       }
 
       // 18. AuditLogs
-      final pendingAudit = await (db.select(db.auditLogs)
-            ..where((t) =>
-                t.companyId.equals(companyId) &
-                t.syncStatus.equalsValue(SyncRecordStatus.pending)))
-          .get();
+      final pendingAudit =
+          await (db.select(db.auditLogs)..where(
+                (t) =>
+                    t.companyId.equals(companyId) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.pending),
+              ))
+              .get();
       for (final al in pendingAudit) {
         await safeEnqueue(
           db: db,
@@ -1435,7 +1505,8 @@ class SyncEngine {
           return _pushQueueInternal(companyId: cid, accountOnly: true);
         }
         final workspace = await _canonicalLedgerSyncScope(cid);
-        if (_isValidUuid(workspace)) return _syncWorkspaceCommands(normalized, workspace);
+        if (_isValidUuid(workspace))
+          return _syncWorkspaceCommands(normalized, workspace);
         return SyncResult(status: SyncEngineStatus.idle);
       }
       return _pushQueueInternal(companyId: cid);
@@ -1446,51 +1517,91 @@ class SyncEngine {
     if (localOnly) return false;
     if (companyId == 'cmp_default') return true;
     final companies = db.companies;
-    final row = await (db.selectOnly(companies)
-          ..addColumns([companies.isCloudSyncEnabled])
-          ..where(companies.id.equals(companyId)))
-        .getSingleOrNull();
+    final row =
+        await (db.selectOnly(companies)
+              ..addColumns([companies.isCloudSyncEnabled])
+              ..where(companies.id.equals(companyId)))
+            .getSingleOrNull();
     if (row != null) return row.read(companies.isCloudSyncEnabled) != false;
     if (workspaceSync == null) return true;
-    final aliases = await (db.select(companies)..where((entry) =>
-      entry.profileId.equals(companyId) & entry.mode.equals('ledger') &
-      entry.ownerId.equals(db.userId))).get();
+    final aliases =
+        await (db.select(companies)..where(
+              (entry) =>
+                  entry.profileId.equals(companyId) &
+                  entry.mode.equals('ledger') &
+                  entry.ownerId.equals(db.userId),
+            ))
+            .get();
     return aliases.every((entry) => entry.isCloudSyncEnabled);
   }
 
   Future<String> _canonicalLedgerSyncScope(String company) async {
     if (workspaceSync == null || company == 'cmp_default') return company;
-    final alias = await (db.select(db.companies)..where((row) =>
-      row.id.equals(company) & row.mode.equals('ledger'))).getSingleOrNull();
+    final alias =
+        await (db.select(db.companies)..where(
+              (row) => row.id.equals(company) & row.mode.equals('ledger'),
+            ))
+            .getSingleOrNull();
     final workspace = alias?.profileId;
-    if (workspace == null || workspace == company || !_isValidUuid(workspace)) return company;
-    final profile = await (db.select(db.profiles)..where((row) =>
-      row.id.equals(workspace) & row.ownerId.equals(db.userId) &
-      row.profileType.equals('ledger'))).getSingleOrNull();
+    if (workspace == null || workspace == company || !_isValidUuid(workspace))
+      return company;
+    final profile =
+        await (db.select(db.profiles)..where(
+              (row) =>
+                  row.id.equals(workspace) &
+                  row.ownerId.equals(db.userId) &
+                  row.profileType.equals('ledger'),
+            ))
+            .getSingleOrNull();
     return profile == null ? company : workspace;
   }
 
   // A failed child can be retried once its referenced local parent is present.
   // This is restricted to expense foreign keys, not arbitrary constraint errors.
-  Future<bool> _hasExpenseDependency(SyncOutboxTableData row, String companyId) async {
+  Future<bool> _hasExpenseDependency(
+    SyncOutboxTableData row,
+    String companyId,
+  ) async {
     String? categoryId;
     if (row.targetTable == 'exp_categories') {
-      final category = await (db.select(db.expenseCategories)..where((t) => t.id.equals(row.recordId))).getSingleOrNull();
+      final category = await (db.select(
+        db.expenseCategories,
+      )..where((t) => t.id.equals(row.recordId))).getSingleOrNull();
       categoryId = category?.parentCategoryId;
     } else if (row.targetTable == 'exp_budgets') {
-      final budget = await (db.select(db.expenseBudgets)..where((t) => t.id.equals(row.recordId))).getSingleOrNull();
+      final budget = await (db.select(
+        db.expenseBudgets,
+      )..where((t) => t.id.equals(row.recordId))).getSingleOrNull();
       categoryId = budget?.categoryId;
     } else if (row.targetTable == 'exp_transactions') {
-      final transaction = await (db.select(db.expenseTransactions)..where((t) => t.id.equals(row.recordId))).getSingleOrNull();
+      final transaction = await (db.select(
+        db.expenseTransactions,
+      )..where((t) => t.id.equals(row.recordId))).getSingleOrNull();
       if (row.lastError!.contains('wallet_id')) {
-        final walletId = row.lastError!.contains('to_wallet_id') ? transaction?.toWalletId : transaction?.walletId;
+        final walletId = row.lastError!.contains('to_wallet_id')
+            ? transaction?.toWalletId
+            : transaction?.walletId;
         if (walletId == null) return false;
-        return await (db.select(db.expenseWallets)..where((t) => t.id.equals(walletId) & t.profileId.equals(companyId) & t.isDeleted.equals(false))).getSingleOrNull() != null;
+        return await (db.select(db.expenseWallets)..where(
+                  (t) =>
+                      t.id.equals(walletId) &
+                      t.profileId.equals(companyId) &
+                      t.isDeleted.equals(false),
+                ))
+                .getSingleOrNull() !=
+            null;
       }
       categoryId = transaction?.categoryId;
     }
     if (categoryId == null) return false;
-    return await (db.select(db.expenseCategories)..where((t) => t.id.equals(categoryId!) & t.profileId.equals(companyId) & t.isDeleted.equals(false))).getSingleOrNull() != null;
+    return await (db.select(db.expenseCategories)..where(
+              (t) =>
+                  t.id.equals(categoryId!) &
+                  t.profileId.equals(companyId) &
+                  t.isDeleted.equals(false),
+            ))
+            .getSingleOrNull() !=
+        null;
   }
 
   Future<void> _repairFailedSyncRecords({required String companyId}) async {
@@ -1498,19 +1609,21 @@ class SyncEngine {
       final authId = _resolveActiveAuthId();
       if (authId != null) {
         // Backfill ownerId on any unowned companies
-        await (db.update(db.companies)
-              ..where((t) =>
+        await (db.update(db.companies)..where(
+              (t) =>
                   t.ownerId.isNull() |
                   t.ownerId.equals('usr_default') |
-                  t.ownerId.equals('')))
+                  t.ownerId.equals(''),
+            ))
             .write(CompaniesCompanion(ownerId: Value(authId)));
 
         // Backfill accountId on any unowned shared_memberships
-        await (db.update(db.sharedMemberships)
-              ..where((t) =>
+        await (db.update(db.sharedMemberships)..where(
+              (t) =>
                   t.accountId.isNull() |
                   t.accountId.equals('usr_default') |
-                  t.accountId.equals('')))
+                  t.accountId.equals(''),
+            ))
             .write(SharedMembershipsCompanion(accountId: Value(authId)));
       }
 
@@ -1541,10 +1654,14 @@ class SyncEngine {
       for (final row in failedRows) {
         if (!belongs(row)) continue;
         final error = row.lastError!;
-        final dependencyReady = error.contains('23503') &&
+        final dependencyReady =
+            error.contains('23503') &&
             await _hasExpenseDependency(row, companyId);
-        final retry = dependencyReady ||
-            (row.targetTable == 'exp_budgets' && error.contains('23502') && error.contains('category_id')) ||
+        final retry =
+            dependencyReady ||
+            (row.targetTable == 'exp_budgets' &&
+                error.contains('23502') &&
+                error.contains('category_id')) ||
             error.contains('PGRST204') ||
             error.contains('schema cache') ||
             error.contains('SocketException') ||
@@ -1569,65 +1686,84 @@ class SyncEngine {
         );
       }
 
-      final permanentOutbox = await (db.select(db.syncOutbox)
-            ..where((t) => t.lastError.isNotNull() & t.nextAttemptAt.isNull()))
-          .get();
-      final permanentKeys =
-          permanentOutbox.map((r) => '${r.targetTable}:${r.recordId}').toSet();
+      final permanentOutbox =
+          await (db.select(db.syncOutbox)..where(
+                (t) => t.lastError.isNotNull() & t.nextAttemptAt.isNull(),
+              ))
+              .get();
+      final permanentKeys = permanentOutbox
+          .map((r) => '${r.targetTable}:${r.recordId}')
+          .toSet();
 
       // Companies
-      final errCompanies = await (db.select(db.companies)
-            ..where((t) =>
-                t.id.equals('cmp_default').not() &
-                (companyId != 'cmp_default'
-                    ? t.id.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errCompanies =
+          await (db.select(db.companies)..where(
+                (t) =>
+                    t.id.equals('cmp_default').not() &
+                    (companyId != 'cmp_default'
+                        ? t.id.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final comp in errCompanies) {
         if (!permanentKeys.contains('companies:${comp.id}')) {
-          await (db.update(db.companies)..where((t) => t.id.equals(comp.id))).write(
-            const CompaniesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.companies,
+          )..where((t) => t.id.equals(comp.id))).write(
+            const CompaniesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // UserProfiles
-      final errUserProfiles = await (db.select(db.userProfiles)
-            ..where((t) => t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errUserProfiles = await (db.select(
+        db.userProfiles,
+      )..where((t) => t.syncStatus.equalsValue(SyncRecordStatus.error))).get();
       for (final up in errUserProfiles) {
         if (!permanentKeys.contains('user_profiles:${up.id}')) {
-          await (db.update(db.userProfiles)..where((t) => t.id.equals(up.id))).write(
-            const UserProfilesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.userProfiles,
+          )..where((t) => t.id.equals(up.id))).write(
+            const UserProfilesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // Vouchers
-      final errVouchers = await (db.select(db.vouchers)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errVouchers =
+          await (db.select(db.vouchers)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final v in errVouchers) {
         if (!permanentKeys.contains('vouchers:${v.id}')) {
           await (db.update(db.vouchers)..where((t) => t.id.equals(v.id))).write(
-            const VouchersCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+            const VouchersCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // Budgets
-      final errBudgets = await (db.select(db.budgets)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errBudgets =
+          await (db.select(db.budgets)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final b in errBudgets) {
         if (!permanentKeys.contains('budgets:${b.id}')) {
           await (db.update(db.budgets)..where((t) => t.id.equals(b.id))).write(
@@ -1637,45 +1773,57 @@ class SyncEngine {
       }
 
       // RecurringRules
-      final errRules = await (db.select(db.recurringRules)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errRules =
+          await (db.select(db.recurringRules)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final r in errRules) {
         if (!permanentKeys.contains('recurring_rules:${r.id}')) {
-          await (db.update(db.recurringRules)..where((t) => t.id.equals(r.id))).write(
-            const RecurringRulesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.recurringRules,
+          )..where((t) => t.id.equals(r.id))).write(
+            const RecurringRulesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // Accounts
-      final errAccounts = await (db.select(db.accounts)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errAccounts =
+          await (db.select(db.accounts)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final a in errAccounts) {
         if (!permanentKeys.contains('accounts:${a.id}')) {
           await (db.update(db.accounts)..where((t) => t.id.equals(a.id))).write(
-            const AccountsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+            const AccountsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // Parties
-      final errParties = await (db.select(db.parties)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errParties =
+          await (db.select(db.parties)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final p in errParties) {
         if (!permanentKeys.contains('parties:${p.id}')) {
           await (db.update(db.parties)..where((t) => t.id.equals(p.id))).write(
@@ -1685,177 +1833,241 @@ class SyncEngine {
       }
 
       // LedgerEntries
-      final errEntries = await (db.select(db.ledgerEntries)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errEntries =
+          await (db.select(db.ledgerEntries)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final l in errEntries) {
         if (!permanentKeys.contains('ledger_entries:${l.id}')) {
-          await (db.update(db.ledgerEntries)..where((t) => t.id.equals(l.id))).write(
-            const LedgerEntriesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.ledgerEntries,
+          )..where((t) => t.id.equals(l.id))).write(
+            const LedgerEntriesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // Journals
-      final errJournals = await (db.select(db.journals)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errJournals =
+          await (db.select(db.journals)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final j in errJournals) {
         if (!permanentKeys.contains('journals:${j.id}')) {
           await (db.update(db.journals)..where((t) => t.id.equals(j.id))).write(
-            const JournalsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+            const JournalsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // JournalLines
-      final errLines = await (db.select(db.journalLines)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errLines =
+          await (db.select(db.journalLines)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final jl in errLines) {
         if (!permanentKeys.contains('journal_lines:${jl.id}')) {
-          await (db.update(db.journalLines)..where((t) => t.id.equals(jl.id))).write(
-            const JournalLinesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.journalLines,
+          )..where((t) => t.id.equals(jl.id))).write(
+            const JournalLinesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // ExpenseWallets
-      final errWallets = await (db.select(db.expenseWallets)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.profileId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errWallets =
+          await (db.select(db.expenseWallets)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.profileId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final w in errWallets) {
         if (!permanentKeys.contains('exp_wallets:${w.id}')) {
-          await (db.update(db.expenseWallets)..where((t) => t.id.equals(w.id))).write(
-            const ExpenseWalletsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.expenseWallets,
+          )..where((t) => t.id.equals(w.id))).write(
+            const ExpenseWalletsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // ExpenseCategories
-      final errCategories = await (db.select(db.expenseCategories)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.profileId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errCategories =
+          await (db.select(db.expenseCategories)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.profileId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final c in errCategories) {
         if (!permanentKeys.contains('exp_categories:${c.id}')) {
-          await (db.update(db.expenseCategories)..where((t) => t.id.equals(c.id))).write(
-            const ExpenseCategoriesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.expenseCategories,
+          )..where((t) => t.id.equals(c.id))).write(
+            const ExpenseCategoriesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // ExpenseTransactions
-      final errTxns = await (db.select(db.expenseTransactions)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.profileId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errTxns =
+          await (db.select(db.expenseTransactions)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.profileId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final tx in errTxns) {
         if (!permanentKeys.contains('exp_transactions:${tx.id}')) {
-          await (db.update(db.expenseTransactions)..where((t) => t.id.equals(tx.id))).write(
-            const ExpenseTransactionsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.expenseTransactions,
+          )..where((t) => t.id.equals(tx.id))).write(
+            const ExpenseTransactionsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // ExpenseBudgets
-      final errExpBudgets = await (db.select(db.expenseBudgets)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.profileId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errExpBudgets =
+          await (db.select(db.expenseBudgets)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.profileId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final eb in errExpBudgets) {
         if (!permanentKeys.contains('exp_budgets:${eb.id}')) {
-          await (db.update(db.expenseBudgets)..where((t) => t.id.equals(eb.id))).write(
-            const ExpenseBudgetsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.expenseBudgets,
+          )..where((t) => t.id.equals(eb.id))).write(
+            const ExpenseBudgetsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // ExpenseRecurringRules
-      final errExpRules = await (db.select(db.expenseRecurringRules)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.profileId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errExpRules =
+          await (db.select(db.expenseRecurringRules)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.profileId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final er in errExpRules) {
         if (!permanentKeys.contains('exp_recurring_rules:${er.id}')) {
-          await (db.update(db.expenseRecurringRules)..where((t) => t.id.equals(er.id))).write(
-            const ExpenseRecurringRulesCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.expenseRecurringRules,
+          )..where((t) => t.id.equals(er.id))).write(
+            const ExpenseRecurringRulesCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // InventoryItems
-      final errItems = await (db.select(db.inventoryItems)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errItems =
+          await (db.select(db.inventoryItems)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final it in errItems) {
         if (!permanentKeys.contains('inventory_items:${it.id}')) {
-          await (db.update(db.inventoryItems)..where((t) => t.id.equals(it.id))).write(
-            const InventoryItemsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.inventoryItems,
+          )..where((t) => t.id.equals(it.id))).write(
+            const InventoryItemsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // StockLedger
-      final errStock = await (db.select(db.stockLedger)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errStock =
+          await (db.select(db.stockLedger)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final sl in errStock) {
         if (!permanentKeys.contains('stock_ledger:${sl.id}')) {
-          await (db.update(db.stockLedger)..where((t) => t.id.equals(sl.id))).write(
-            const StockLedgerCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.stockLedger,
+          )..where((t) => t.id.equals(sl.id))).write(
+            const StockLedgerCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
 
       // AuditLogs
-      final errAudit = await (db.select(db.auditLogs)
-            ..where((t) =>
-                (companyId != 'cmp_default'
-                    ? t.companyId.equals(companyId)
-                    : const Constant(true)) &
-                t.syncStatus.equalsValue(SyncRecordStatus.error)))
-          .get();
+      final errAudit =
+          await (db.select(db.auditLogs)..where(
+                (t) =>
+                    (companyId != 'cmp_default'
+                        ? t.companyId.equals(companyId)
+                        : const Constant(true)) &
+                    t.syncStatus.equalsValue(SyncRecordStatus.error),
+              ))
+              .get();
       for (final al in errAudit) {
         if (!permanentKeys.contains('audit_logs:${al.id}')) {
-          await (db.update(db.auditLogs)..where((t) => t.id.equals(al.id))).write(
-            const AuditLogsCompanion(syncStatus: Value(SyncRecordStatus.pending)),
+          await (db.update(
+            db.auditLogs,
+          )..where((t) => t.id.equals(al.id))).write(
+            const AuditLogsCompanion(
+              syncStatus: Value(SyncRecordStatus.pending),
+            ),
           );
         }
       }
@@ -1904,8 +2116,8 @@ class SyncEngine {
         (t) =>
             t.targetTable.equals(ledgerCommandOutboxTable).not() &
             ((t.lastError.isNull() & t.nextAttemptAt.isNull()) |
-            (t.nextAttemptAt.isNotNull() &
-                t.nextAttemptAt.isSmallerOrEqual(Variable(now)))),
+                (t.nextAttemptAt.isNotNull() &
+                    t.nextAttemptAt.isSmallerOrEqual(Variable(now)))),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
 
@@ -1914,8 +2126,9 @@ class SyncEngine {
     }
     final outboxRows = await query.get();
     if (outboxRows.isEmpty) {
-      final status =
-          tableErrors.isEmpty ? SyncEngineStatus.success : SyncEngineStatus.partial;
+      final status = tableErrors.isEmpty
+          ? SyncEngineStatus.success
+          : SyncEngineStatus.partial;
       setStatus(status);
       return SyncResult(
         status: status,
@@ -1924,8 +2137,12 @@ class SyncEngine {
       );
     }
 
-    final categoryRows = await (db.select(db.expenseCategories)..where((t) => t.profileId.equals(companyId))).get();
-    final categoryParents = {for (final c in categoryRows) c.id: c.parentCategoryId};
+    final categoryRows = await (db.select(
+      db.expenseCategories,
+    )..where((t) => t.profileId.equals(companyId))).get();
+    final categoryParents = {
+      for (final c in categoryRows) c.id: c.parentCategoryId,
+    };
     int categoryDepth(String id) {
       final seen = <String>{};
       var depth = 0;
@@ -1936,14 +2153,18 @@ class SyncEngine {
       }
       return depth;
     }
+
     outboxRows.sort((a, b) {
       final rankA = tableDependencyRank(a.targetTable);
       final rankB = tableDependencyRank(b.targetTable);
       if (rankA != rankB) {
         return rankA.compareTo(rankB);
       }
-      if (a.targetTable == 'exp_categories' && b.targetTable == 'exp_categories') {
-        final parentOrder = categoryDepth(a.recordId).compareTo(categoryDepth(b.recordId));
+      if (a.targetTable == 'exp_categories' &&
+          b.targetTable == 'exp_categories') {
+        final parentOrder = categoryDepth(
+          a.recordId,
+        ).compareTo(categoryDepth(b.recordId));
         if (parentOrder != 0) return parentOrder;
       }
       return a.createdAt.compareTo(b.createdAt);
@@ -1960,20 +2181,21 @@ class SyncEngine {
       // DO NOT upload this stale outbox row. Preserve it for recovery, do not mark local synced,
       // and do not delete the outbox row.
       if (failedEnqueueKeys.contains(rowKey)) {
-        tableErrors[outboxRow.targetTable] = enqueueErrors[rowKey] ??
+        tableErrors[outboxRow.targetTable] =
+            enqueueErrors[rowKey] ??
             'Latest local mutation failed to enqueue for $rowKey; upload skipped';
         continue;
       }
 
-      final payloadMap =
-          jsonDecode(outboxRow.payload) as Map<String, dynamic>;
+      final payloadMap = jsonDecode(outboxRow.payload) as Map<String, dynamic>;
 
       // Workspace scoping: Skip rows belonging to other workspaces
       if (!_recordBelongsToWorkspace(
         targetTable: outboxRow.targetTable,
         payloadMap: payloadMap,
         companyId: companyId,
-        activeUserId: activeUserId ?? (gateway is SupabaseGateway ? db.userId : null),
+        activeUserId:
+            activeUserId ?? (gateway is SupabaseGateway ? db.userId : null),
       )) {
         continue;
       }
@@ -1995,45 +2217,63 @@ class SyncEngine {
                 outboxRow.targetTable == 'profiles') &&
             outboxRow.recordId == 'cmp_default') {
           // Never push local unauthenticated placeholder 'cmp_default' to cloud Supabase
-          await (db.delete(db.syncOutbox)
-                ..where((t) => t.id.equals(outboxRow.id)))
-              .go();
+          await (db.delete(
+            db.syncOutbox,
+          )..where((t) => t.id.equals(outboxRow.id))).go();
           continue;
         }
 
         if (outboxRow.targetTable == 'profiles') {
-          if (remoteMap.containsKey('mode') && remoteMap['profile_type'] == null) {
+          if (remoteMap.containsKey('mode') &&
+              remoteMap['profile_type'] == null) {
             remoteMap['profile_type'] = remoteMap['mode'];
           }
-          if (remoteMap.containsKey('profile_type') && remoteMap['mode'] == null) {
+          if (remoteMap.containsKey('profile_type') &&
+              remoteMap['mode'] == null) {
             remoteMap['mode'] = remoteMap['profile_type'];
           }
           final authId = _resolveActiveAuthId();
           final owner = remoteMap['owner_id']?.toString();
-          if (authId != null && (owner == null || owner.isEmpty || owner == 'usr_default')) {
+          if (authId != null &&
+              (owner == null || owner.isEmpty || owner == 'usr_default')) {
             remoteMap['owner_id'] = authId;
-            await (db.update(db.profiles)..where((t) => t.id.equals(outboxRow.recordId)))
+            await (db.update(db.profiles)
+                  ..where((t) => t.id.equals(outboxRow.recordId)))
                 .write(ProfilesCompanion(ownerId: Value(authId)));
           }
           if (remoteMap['settings_json'] is String) {
-            remoteMap['settings_json'] = jsonDecode(remoteMap['settings_json'] as String);
+            remoteMap['settings_json'] = jsonDecode(
+              remoteMap['settings_json'] as String,
+            );
           }
           const profileColumns = {
-            'id', 'owner_id', 'name', 'profile_type', 'mode', 'currency_code',
-            'settings_json', 'is_active', 'is_deleted', 'revision', 'created_at', 'updated_at',
+            'id',
+            'owner_id',
+            'name',
+            'profile_type',
+            'mode',
+            'currency_code',
+            'settings_json',
+            'is_active',
+            'is_deleted',
+            'revision',
+            'created_at',
+            'updated_at',
           };
           remoteMap.removeWhere((key, _) => !profileColumns.contains(key));
         } else if (outboxRow.targetTable == 'companies') {
           // Company outbox entries use this local routing key, but the remote
           // companies table identifies the workspace with id and profile_id.
           remoteMap.remove('company_id');
-          if (remoteMap['profile_id'] == null || remoteMap['profile_id'].toString().isEmpty) {
+          if (remoteMap['profile_id'] == null ||
+              remoteMap['profile_id'].toString().isEmpty) {
             remoteMap['profile_id'] = remoteMap['id'];
           }
           remoteMap.remove('enabled_modules_json');
           remoteMap.remove('enabledModulesJson');
 
-          final dynamic rawModules = remoteMap['enabled_modules'] ??
+          final dynamic rawModules =
+              remoteMap['enabled_modules'] ??
               payloadMap['enabled_modules'] ??
               payloadMap['enabledModules'] ??
               payloadMap['enabled_modules_json'] ??
@@ -2083,7 +2323,9 @@ class SyncEngine {
             'joined_at',
             'updated_at',
           };
-          remoteMap.removeWhere((k, _) => !validSharedMembershipColumns.contains(k));
+          remoteMap.removeWhere(
+            (k, _) => !validSharedMembershipColumns.contains(k),
+          );
         } else if (outboxRow.targetTable == 'exp_budgets') {
           remoteMap.remove('end_date');
           remoteMap.remove('alert_threshold_percent');
@@ -2099,8 +2341,9 @@ class SyncEngine {
         } else if (outboxRow.targetTable == 'user_profiles') {
           if (remoteMap['companies_json'] is String) {
             try {
-              remoteMap['companies_json'] =
-                  jsonDecode(remoteMap['companies_json'] as String);
+              remoteMap['companies_json'] = jsonDecode(
+                remoteMap['companies_json'] as String,
+              );
             } catch (_) {}
           }
           final authId = _resolveActiveAuthId();
@@ -2171,7 +2414,9 @@ class SyncEngine {
 
         final errStr = e.toString();
         if (kDebugMode) {
-          debugPrint('SyncEngine pushOutbox ERROR on ${outboxRow.targetTable} (${outboxRow.recordId}): $e');
+          debugPrint(
+            'SyncEngine pushOutbox ERROR on ${outboxRow.targetTable} (${outboxRow.recordId}): $e',
+          );
         }
         tableErrors[outboxRow.targetTable] = errStr;
 
@@ -2194,8 +2439,10 @@ class SyncEngine {
             expectedGeneration: currentGeneration,
           );
         } else {
-          final delaySeconds =
-              (1 << (newAttempts > 6 ? 6 : newAttempts)).clamp(1, 300);
+          final delaySeconds = (1 << (newAttempts > 6 ? 6 : newAttempts)).clamp(
+            1,
+            300,
+          );
           final nextAttempt = DateTime.now().add(
             Duration(seconds: delaySeconds),
           );
@@ -2293,392 +2540,391 @@ class SyncEngine {
         final now = DateTime.now();
         bool updated = false;
 
-
-    if (table == 'vouchers') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.vouchers,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.vouchers,
-        )..where((t) => t.id.equals(recordId))).write(
-          VouchersCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'accounts') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.accounts,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.accounts,
-        )..where((t) => t.id.equals(recordId))).write(
-          AccountsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'parties') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.parties,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.parties,
-        )..where((t) => t.id.equals(recordId))).write(
-          PartiesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'ledger_entries') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.ledgerEntries,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.ledgerEntries,
-        )..where((t) => t.id.equals(recordId))).write(
-          LedgerEntriesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'journals') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.journals,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.journals,
-        )..where((t) => t.id.equals(recordId))).write(
-          JournalsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'journal_lines') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.journalLines,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.journalLines,
-        )..where((t) => t.id.equals(recordId))).write(
-          JournalLinesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'budgets') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.budgets,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.budgets,
-        )..where((t) => t.id.equals(recordId))).write(
-          BudgetsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'recurring_rules') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.recurringRules,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.recurringRules,
-        )..where((t) => t.id.equals(recordId))).write(
-          RecurringRulesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'profiles') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.profiles,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.profiles,
-        )..where((t) => t.id.equals(recordId))).write(
-          ProfilesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'companies') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.companies,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.companies,
-        )..where((t) => t.id.equals(recordId))).write(
-          CompaniesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'user_profiles') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.userProfiles,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.userProfiles,
-        )..where((t) => t.id.equals(recordId))).write(
-          UserProfilesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'exp_wallets') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.expenseWallets,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.expenseWallets,
-        )..where((t) => t.id.equals(recordId))).write(
-          ExpenseWalletsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'exp_categories') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.expenseCategories,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.expenseCategories,
-        )..where((t) => t.id.equals(recordId))).write(
-          ExpenseCategoriesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'exp_transactions') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.expenseTransactions,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.expenseTransactions,
-        )..where((t) => t.id.equals(recordId))).write(
-          ExpenseTransactionsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'exp_budgets') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.expenseBudgets,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.expenseBudgets,
-        )..where((t) => t.id.equals(recordId))).write(
-          ExpenseBudgetsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'exp_recurring_rules') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.expenseRecurringRules,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.expenseRecurringRules,
-        )..where((t) => t.id.equals(recordId))).write(
-          ExpenseRecurringRulesCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'inventory_items') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.inventoryItems,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.inventoryItems,
-        )..where((t) => t.id.equals(recordId))).write(
-          InventoryItemsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'stock_ledger') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.stockLedger,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.stockLedger,
-        )..where((t) => t.id.equals(recordId))).write(
-          StockLedgerCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'audit_logs') {
-      if (_isSessionStale(expectedGeneration)) return false;
-      final local = await (db.select(
-        db.auditLogs,
-      )..where((t) => t.id.equals(recordId))).getSingleOrNull();
-      if (_isSessionStale(expectedGeneration)) return false;
-      if (local != null && local.revision == pushedRevision) {
-        if (_isSessionStale(expectedGeneration)) return false;
-        await (db.update(
-          db.auditLogs,
-        )..where((t) => t.id.equals(recordId))).write(
-          AuditLogsCompanion(
-            syncStatus: const Value(SyncRecordStatus.synced),
-            remoteUpdatedAt: Value(now),
-          ),
-        );
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      } else if (local == null) {
-        if (!_isSessionStale(expectedGeneration)) updated = true;
-      }
-    } else if (table == 'shared_memberships') {
-      if (!_isSessionStale(expectedGeneration)) {
-        updated = true;
-      }
-    }
+        if (table == 'vouchers') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.vouchers,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.vouchers,
+            )..where((t) => t.id.equals(recordId))).write(
+              VouchersCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'accounts') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.accounts,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.accounts,
+            )..where((t) => t.id.equals(recordId))).write(
+              AccountsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'parties') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.parties,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.parties,
+            )..where((t) => t.id.equals(recordId))).write(
+              PartiesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'ledger_entries') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.ledgerEntries,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.ledgerEntries,
+            )..where((t) => t.id.equals(recordId))).write(
+              LedgerEntriesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'journals') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.journals,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.journals,
+            )..where((t) => t.id.equals(recordId))).write(
+              JournalsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'journal_lines') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.journalLines,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.journalLines,
+            )..where((t) => t.id.equals(recordId))).write(
+              JournalLinesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'budgets') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.budgets,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.budgets,
+            )..where((t) => t.id.equals(recordId))).write(
+              BudgetsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'recurring_rules') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.recurringRules,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.recurringRules,
+            )..where((t) => t.id.equals(recordId))).write(
+              RecurringRulesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'profiles') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.profiles,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.profiles,
+            )..where((t) => t.id.equals(recordId))).write(
+              ProfilesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'companies') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.companies,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.companies,
+            )..where((t) => t.id.equals(recordId))).write(
+              CompaniesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'user_profiles') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.userProfiles,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.userProfiles,
+            )..where((t) => t.id.equals(recordId))).write(
+              UserProfilesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'exp_wallets') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.expenseWallets,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.expenseWallets,
+            )..where((t) => t.id.equals(recordId))).write(
+              ExpenseWalletsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'exp_categories') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.expenseCategories,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.expenseCategories,
+            )..where((t) => t.id.equals(recordId))).write(
+              ExpenseCategoriesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'exp_transactions') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.expenseTransactions,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.expenseTransactions,
+            )..where((t) => t.id.equals(recordId))).write(
+              ExpenseTransactionsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'exp_budgets') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.expenseBudgets,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.expenseBudgets,
+            )..where((t) => t.id.equals(recordId))).write(
+              ExpenseBudgetsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'exp_recurring_rules') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.expenseRecurringRules,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.expenseRecurringRules,
+            )..where((t) => t.id.equals(recordId))).write(
+              ExpenseRecurringRulesCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'inventory_items') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.inventoryItems,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.inventoryItems,
+            )..where((t) => t.id.equals(recordId))).write(
+              InventoryItemsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'stock_ledger') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.stockLedger,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.stockLedger,
+            )..where((t) => t.id.equals(recordId))).write(
+              StockLedgerCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'audit_logs') {
+          if (_isSessionStale(expectedGeneration)) return false;
+          final local = await (db.select(
+            db.auditLogs,
+          )..where((t) => t.id.equals(recordId))).getSingleOrNull();
+          if (_isSessionStale(expectedGeneration)) return false;
+          if (local != null && local.revision == pushedRevision) {
+            if (_isSessionStale(expectedGeneration)) return false;
+            await (db.update(
+              db.auditLogs,
+            )..where((t) => t.id.equals(recordId))).write(
+              AuditLogsCompanion(
+                syncStatus: const Value(SyncRecordStatus.synced),
+                remoteUpdatedAt: Value(now),
+              ),
+            );
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          } else if (local == null) {
+            if (!_isSessionStale(expectedGeneration)) updated = true;
+          }
+        } else if (table == 'shared_memberships') {
+          if (!_isSessionStale(expectedGeneration)) {
+            updated = true;
+          }
+        }
 
         if (_isSessionStale(expectedGeneration)) {
           throw const _SessionInvalidatedException();
@@ -2730,13 +2976,15 @@ class SyncEngine {
           throw const _SessionInvalidatedException();
         }
 
-        await (db.update(db.syncOutbox)
-              ..where((t) => t.id.equals(outboxId)))
-            .write(SyncOutboxCompanion(
-              attempts: Value(newAttempts),
-              lastError: Value(finalErr),
-              nextAttemptAt: const Value(null),
-            ));
+        await (db.update(
+          db.syncOutbox,
+        )..where((t) => t.id.equals(outboxId))).write(
+          SyncOutboxCompanion(
+            attempts: Value(newAttempts),
+            lastError: Value(finalErr),
+            nextAttemptAt: const Value(null),
+          ),
+        );
 
         if (_isSessionStale(expectedGeneration)) {
           throw const _SessionInvalidatedException();
@@ -2887,9 +3135,7 @@ class SyncEngine {
       );
     } else if (table == 'profiles') {
       if (_isSessionStale(expectedGeneration)) return;
-      await (db.update(
-        db.profiles,
-      )..where((t) => t.id.equals(recordId))).write(
+      await (db.update(db.profiles)..where((t) => t.id.equals(recordId))).write(
         const ProfilesCompanion(syncStatus: Value(SyncRecordStatus.error)),
       );
     } else if (table == 'companies') {
@@ -2911,7 +3157,9 @@ class SyncEngine {
       await (db.update(
         db.expenseWallets,
       )..where((t) => t.id.equals(recordId))).write(
-        const ExpenseWalletsCompanion(syncStatus: Value(SyncRecordStatus.error)),
+        const ExpenseWalletsCompanion(
+          syncStatus: Value(SyncRecordStatus.error),
+        ),
       );
     } else if (table == 'exp_categories') {
       if (_isSessionStale(expectedGeneration)) return;
@@ -2936,7 +3184,9 @@ class SyncEngine {
       await (db.update(
         db.expenseBudgets,
       )..where((t) => t.id.equals(recordId))).write(
-        const ExpenseBudgetsCompanion(syncStatus: Value(SyncRecordStatus.error)),
+        const ExpenseBudgetsCompanion(
+          syncStatus: Value(SyncRecordStatus.error),
+        ),
       );
     } else if (table == 'exp_recurring_rules') {
       if (_isSessionStale(expectedGeneration)) return;
@@ -2952,7 +3202,9 @@ class SyncEngine {
       await (db.update(
         db.inventoryItems,
       )..where((t) => t.id.equals(recordId))).write(
-        const InventoryItemsCompanion(syncStatus: Value(SyncRecordStatus.error)),
+        const InventoryItemsCompanion(
+          syncStatus: Value(SyncRecordStatus.error),
+        ),
       );
     } else if (table == 'stock_ledger') {
       if (_isSessionStale(expectedGeneration)) return;
@@ -2994,7 +3246,13 @@ class SyncEngine {
           name: Value(p['name'] as String? ?? ''),
           profileType: Value(p['profileType'] as String? ?? 'expense'),
           currencyCode: Value(p['currencyCode'] as String? ?? 'INR'),
-          settingsJson: Value(p['settingsJson'] == null ? null : p['settingsJson'] is String ? p['settingsJson'] as String : jsonEncode(p['settingsJson'])),
+          settingsJson: Value(
+            p['settingsJson'] == null
+                ? null
+                : p['settingsJson'] is String
+                ? p['settingsJson'] as String
+                : jsonEncode(p['settingsJson']),
+          ),
           isActive: Value(
             p['isActive'] == null ||
                 p['isActive'] == true ||
@@ -3029,7 +3287,8 @@ class SyncEngine {
             'enabledModulesJson',
           },
         );
-        if (row.enabledModulesJson != null && row.enabledModulesJson!.isNotEmpty) {
+        if (row.enabledModulesJson != null &&
+            row.enabledModulesJson!.isNotEmpty) {
           try {
             map['enabled_modules'] = jsonDecode(row.enabledModulesJson!);
           } catch (_) {
@@ -3042,7 +3301,10 @@ class SyncEngine {
       },
       fromRemote: (map) {
         final c = mapToCamelCase(map);
-        final dynamic rawModules = map['enabled_modules'] ?? c['enabledModules'] ?? c['enabledModulesJson'];
+        final dynamic rawModules =
+            map['enabled_modules'] ??
+            c['enabledModules'] ??
+            c['enabledModulesJson'];
         final String? modulesJson = rawModules is String
             ? rawModules
             : (rawModules != null ? jsonEncode(rawModules) : null);
@@ -3450,7 +3712,11 @@ class SyncEngine {
           date: Value(decodeTime(c['date'])),
           note: Value(c['note'] as String?),
           paymentMethod: Value(c['paymentMethod'] as String?),
-          entryKind: Value(LedgerEntryKind.values.where((kind) => kind.name == c['entryKind']).firstOrNull),
+          entryKind: Value(
+            LedgerEntryKind.values
+                .where((kind) => kind.name == c['entryKind'])
+                .firstOrNull,
+          ),
           receiptPhotoUrl: Value(c['receiptPhotoUrl'] as String?),
           isVoided: Value(c['isVoided'] == true || c['isVoided'] == 1),
           createdAt: Value(decodeTime(c['createdAt'])),
@@ -3615,13 +3881,17 @@ class SyncEngine {
           periodType: Value(c['periodType'] as String? ?? 'monthly'),
           amountInCents: Value((c['amountInCents'] as int?) ?? 0),
           startDate: Value(decodeTime(c['startDate'])),
-          endDate: Value(c['endDate'] != null ? decodeTime(c['endDate']) : null),
+          endDate: Value(
+            c['endDate'] != null ? decodeTime(c['endDate']) : null,
+          ),
           alertThresholdPercent: Value(
             (c['alertThresholdPercent'] as int?) ?? 80,
           ),
           rolloverEnabled: c['rolloverEnabled'] == null
               ? const Value.absent()
-              : Value(c['rolloverEnabled'] == true || c['rolloverEnabled'] == 1),
+              : Value(
+                  c['rolloverEnabled'] == true || c['rolloverEnabled'] == 1,
+                ),
           isActive: c['isActive'] == null
               ? const Value.absent()
               : Value(c['isActive'] == true || c['isActive'] == 1),
@@ -3653,7 +3923,9 @@ class SyncEngine {
           intervalType: Value(c['intervalType'] as String? ?? 'monthly'),
           intervalCount: Value((c['intervalCount'] as int?) ?? 1),
           nextRunDate: Value(decodeTime(c['nextRunDate'])),
-          endDate: Value(c['endDate'] != null ? decodeTime(c['endDate']) : null),
+          endDate: Value(
+            c['endDate'] != null ? decodeTime(c['endDate']) : null,
+          ),
           isActive: Value(
             c['isActive'] == null ||
                 c['isActive'] == true ||
@@ -3846,8 +4118,10 @@ class SyncEngine {
                     remoteMap['is_deleted'] == true ||
                     remoteMap['is_deleted'] == 1;
 
-                final archivedPartyWithHistory = table.name == 'parties' &&
-                    remoteMap['name'] != null && remoteMap['company_id'] == companyId;
+                final archivedPartyWithHistory =
+                    table.name == 'parties' &&
+                    remoteMap['name'] != null &&
+                    remoteMap['company_id'] == companyId;
                 if (isDeleted && !archivedPartyWithHistory) {
                   await _applySoftDeleteLocally(
                     table.name,
@@ -3892,8 +4166,9 @@ class SyncEngine {
               lastRow['updated_at'] ??
               lastRow['updatedAt'] ??
               lastRow['created_at'];
-          afterUpdatedAt =
-              lastUpdatedStr != null ? decodeTime(lastUpdatedStr) : null;
+          afterUpdatedAt = lastUpdatedStr != null
+              ? decodeTime(lastUpdatedStr)
+              : null;
           afterId = (lastRow['id'] ?? lastRow['record_id'])?.toString();
         }
 
@@ -3918,12 +4193,16 @@ class SyncEngine {
                 if (_isSessionStale(currentGeneration)) {
                   throw const _SessionInvalidatedException();
                 }
-                await (db.update(db.parties)..where((row) =>
-                    row.id.equals(entry.key) & row.companyId.equals(companyId) &
-                    row.isDeleted.equals(false) &
-                    row.netBalanceInCents.equals(entry.value).not())).write(
-                  PartiesCompanion(netBalanceInCents: Value(entry.value)),
-                );
+                await (db.update(db.parties)..where(
+                      (row) =>
+                          row.id.equals(entry.key) &
+                          row.companyId.equals(companyId) &
+                          row.isDeleted.equals(false) &
+                          row.netBalanceInCents.equals(entry.value).not(),
+                    ))
+                    .write(
+                      PartiesCompanion(netBalanceInCents: Value(entry.value)),
+                    );
               }
             });
           } else if (table.name == 'exp_transactions') {
@@ -4026,7 +4305,8 @@ class SyncEngine {
     String workspace,
   ) async {
     if (table == 'user_profiles') {
-      final owner = activeUserId ?? (gateway is SupabaseGateway ? db.userId : null);
+      final owner =
+          activeUserId ?? (gateway is SupabaseGateway ? db.userId : null);
       if (owner != null && recordId != owner) {
         throw const FormatException('Foreign account in sync page');
       }
@@ -4038,12 +4318,15 @@ class SyncEngine {
       }
       return;
     }
-    final profileScoped = table == 'shared_memberships' || table.startsWith('exp_');
+    final profileScoped =
+        table == 'shared_memberships' || table.startsWith('exp_');
     final column = profileScoped ? 'profile_id' : 'company_id';
     final alias = profileScoped ? 'profileId' : 'companyId';
     if ((remote[column] != null && remote[column] != workspace) ||
         (remote[alias] != null && remote[alias] != workspace) ||
-        (gateway is SupabaseGateway && remote[column] == null && remote[alias] == null)) {
+        (gateway is SupabaseGateway &&
+            remote[column] == null &&
+            remote[alias] == null)) {
       throw const FormatException('Foreign or missing scope in sync page');
     }
     final localTable = switch (table) {
@@ -4057,10 +4340,12 @@ class SyncEngine {
     // Table names come from the static sync registry. Keep the scope check
     // inside the page transaction so neither tombstones nor upserts can move
     // a local record with the same ID to another workspace.
-    final existing = await db.customSelect(
-      'SELECT $column AS scope FROM $localTable WHERE id = ?',
-      variables: [Variable(recordId)],
-    ).getSingleOrNull();
+    final existing = await db
+        .customSelect(
+          'SELECT $column AS scope FROM $localTable WHERE id = ?',
+          variables: [Variable(recordId)],
+        )
+        .getSingleOrNull();
     if (existing != null && existing.read<String>('scope') != workspace) {
       throw const FormatException('Local record belongs to another workspace');
     }
@@ -4123,11 +4408,13 @@ class SyncEngine {
       )..where((t) => t.id.equals(recordId))).getSingleOrNull();
       return r != null && r.syncStatus != SyncRecordStatus.synced;
     } else if (table == 'shared_memberships') {
-      final outboxItem = await (db.select(db.syncOutbox)
-            ..where((t) =>
-                t.targetTable.equals('shared_memberships') &
-                t.recordId.equals(recordId)))
-          .getSingleOrNull();
+      final outboxItem =
+          await (db.select(db.syncOutbox)..where(
+                (t) =>
+                    t.targetTable.equals('shared_memberships') &
+                    t.recordId.equals(recordId),
+              ))
+              .getSingleOrNull();
       return outboxItem != null;
     } else if (table == 'inventory_items') {
       final r = await (db.select(
@@ -4259,7 +4546,9 @@ class SyncEngine {
         ),
       );
     } else if (table == 'companies') {
-      await (db.update(db.companies)..where((t) => t.id.equals(recordId))).write(
+      await (db.update(
+        db.companies,
+      )..where((t) => t.id.equals(recordId))).write(
         CompaniesCompanion(
           isDeleted: const Value(true),
           syncStatus: const Value(SyncRecordStatus.synced),
@@ -4377,13 +4666,14 @@ class SyncEngine {
           .insertOnConflictUpdate(companion as PartiesCompanion);
     } else if (table == 'ledger_entries') {
       final incoming = companion as LedgerEntriesCompanion;
-      final existing = await (db.select(db.ledgerEntries)
-            ..where((row) => row.id.equals(incoming.id.value)))
-          .getSingleOrNull();
+      final existing = await (db.select(
+        db.ledgerEntries,
+      )..where((row) => row.id.equals(incoming.id.value))).getSingleOrNull();
       if (existing != null) {
         if (existing.companyId != incoming.companyId.value ||
             existing.isDeleted ||
-            (existing.isVoided && !incoming.isVoided.value &&
+            (existing.isVoided &&
+                !incoming.isVoided.value &&
                 !existing.id.startsWith('vch_entry_')) ||
             existing.revision > incoming.revision.value) {
           return;
@@ -4393,9 +4683,9 @@ class SyncEngine {
     } else if (table == 'journals') {
       final incoming = companion as JournalsCompanion;
       if (incoming.id.value.startsWith('jnl_entry_')) {
-        final existing = await (db.select(db.journals)
-              ..where((row) => row.id.equals(incoming.id.value)))
-            .getSingleOrNull();
+        final existing = await (db.select(
+          db.journals,
+        )..where((row) => row.id.equals(incoming.id.value))).getSingleOrNull();
         if (existing != null &&
             (existing.companyId != incoming.companyId.value ||
                 existing.isDeleted ||
@@ -4419,46 +4709,60 @@ class SyncEngine {
           .insertOnConflictUpdate(companion as RecurringRulesCompanion);
     } else if (table == 'profiles') {
       final prof = companion as ProfilesCompanion;
-      final existing = await (db.select(db.profiles)
-            ..where((t) => t.id.equals(prof.id.value)))
-          .getSingleOrNull();
+      final existing = await (db.select(
+        db.profiles,
+      )..where((t) => t.id.equals(prof.id.value))).getSingleOrNull();
       final effectiveCompanion = existing != null
           ? prof.copyWith(profileType: Value(existing.profileType))
           : prof;
-      await db
-          .into(db.profiles)
-          .insertOnConflictUpdate(effectiveCompanion);
+      await db.into(db.profiles).insertOnConflictUpdate(effectiveCompanion);
     } else if (table == 'companies') {
       final comp = companion as CompaniesCompanion;
       final profId = comp.profileId.present && comp.profileId.value != null
           ? comp.profileId.value!
           : comp.id.value;
-      final existingProf = await (db.select(db.profiles)
-            ..where((t) => t.id.equals(profId)))
-          .getSingleOrNull();
+      final existingProf = await (db.select(
+        db.profiles,
+      )..where((t) => t.id.equals(profId))).getSingleOrNull();
       if (existingProf == null) {
-        await db.into(db.profiles).insertOnConflictUpdate(
-          ProfilesCompanion.insert(
-            id: profId,
-            ownerId: Value(comp.ownerId.present ? comp.ownerId.value : null),
-            name: comp.name.value,
-            profileType: Value(comp.mode.present && comp.mode.value == 'expense' ? 'expense' : 'ledger'),
-            currencyCode: Value(comp.currencyCode.present ? comp.currencyCode.value : 'INR'),
-            createdAt: Value(comp.createdAt.present ? comp.createdAt.value : DateTime.now()),
-            updatedAt: Value(comp.updatedAt.present ? comp.updatedAt.value : DateTime.now()),
-            syncStatus: const Value(SyncRecordStatus.synced),
-          ),
-        );
+        await db
+            .into(db.profiles)
+            .insertOnConflictUpdate(
+              ProfilesCompanion.insert(
+                id: profId,
+                ownerId: Value(
+                  comp.ownerId.present ? comp.ownerId.value : null,
+                ),
+                name: comp.name.value,
+                profileType: Value(
+                  comp.mode.present && comp.mode.value == 'expense'
+                      ? 'expense'
+                      : 'ledger',
+                ),
+                currencyCode: Value(
+                  comp.currencyCode.present ? comp.currencyCode.value : 'INR',
+                ),
+                createdAt: Value(
+                  comp.createdAt.present
+                      ? comp.createdAt.value
+                      : DateTime.now(),
+                ),
+                updatedAt: Value(
+                  comp.updatedAt.present
+                      ? comp.updatedAt.value
+                      : DateTime.now(),
+                ),
+                syncStatus: const Value(SyncRecordStatus.synced),
+              ),
+            );
       }
-      final existing = await (db.select(db.companies)
-            ..where((t) => t.id.equals(comp.id.value)))
-          .getSingleOrNull();
+      final existing = await (db.select(
+        db.companies,
+      )..where((t) => t.id.equals(comp.id.value))).getSingleOrNull();
       final effectiveCompanion = existing != null
           ? comp.copyWith(mode: Value(existing.mode))
           : comp;
-      await db
-          .into(db.companies)
-          .insertOnConflictUpdate(effectiveCompanion);
+      await db.into(db.companies).insertOnConflictUpdate(effectiveCompanion);
     } else if (table == 'user_profiles') {
       await db
           .into(db.userProfiles)
@@ -4489,66 +4793,81 @@ class SyncEngine {
           .insertOnConflictUpdate(companion as ExpenseCategoriesCompanion);
     } else if (table == 'exp_transactions') {
       final tx = companion as ExpenseTransactionsCompanion;
-      if (tx.categoryId.present && tx.categoryId.value != null && tx.categoryId.value!.isNotEmpty) {
+      if (tx.categoryId.present &&
+          tx.categoryId.value != null &&
+          tx.categoryId.value!.isNotEmpty) {
         final catId = tx.categoryId.value!;
-        final exists = await (db.select(db.expenseCategories)..where((c) => c.id.equals(catId))).getSingleOrNull();
+        final exists = await (db.select(
+          db.expenseCategories,
+        )..where((c) => c.id.equals(catId))).getSingleOrNull();
         if (exists == null) {
-          await db.into(db.expenseCategories).insertOnConflictUpdate(
-            ExpenseCategoriesCompanion.insert(
-              id: catId,
-              profileId: tx.profileId.value,
-              name: 'Category',
-              categoryType: const Value('expense'),
-              createdAt: Value(tx.createdAt.value),
-              updatedAt: Value(tx.updatedAt.value),
-              syncStatus: const Value(SyncRecordStatus.synced),
-            ),
-          );
+          await db
+              .into(db.expenseCategories)
+              .insertOnConflictUpdate(
+                ExpenseCategoriesCompanion.insert(
+                  id: catId,
+                  profileId: tx.profileId.value,
+                  name: 'Category',
+                  categoryType: const Value('expense'),
+                  createdAt: Value(tx.createdAt.value),
+                  updatedAt: Value(tx.updatedAt.value),
+                  syncStatus: const Value(SyncRecordStatus.synced),
+                ),
+              );
         }
       }
       if (tx.walletId.present && tx.walletId.value.isNotEmpty) {
         final walId = tx.walletId.value;
-        final exists = await (db.select(db.expenseWallets)..where((w) => w.id.equals(walId))).getSingleOrNull();
+        final exists = await (db.select(
+          db.expenseWallets,
+        )..where((w) => w.id.equals(walId))).getSingleOrNull();
         if (exists == null) {
-          await db.into(db.expenseWallets).insertOnConflictUpdate(
-            ExpenseWalletsCompanion.insert(
-              id: walId,
-              profileId: tx.profileId.value,
-              name: 'Wallet',
-              walletType: const Value('cash'),
-              currencyCode: const Value('INR'),
-              createdAt: Value(tx.createdAt.value),
-              updatedAt: Value(tx.updatedAt.value),
-              syncStatus: const Value(SyncRecordStatus.synced),
-            ),
-          );
+          await db
+              .into(db.expenseWallets)
+              .insertOnConflictUpdate(
+                ExpenseWalletsCompanion.insert(
+                  id: walId,
+                  profileId: tx.profileId.value,
+                  name: 'Wallet',
+                  walletType: const Value('cash'),
+                  currencyCode: const Value('INR'),
+                  createdAt: Value(tx.createdAt.value),
+                  updatedAt: Value(tx.updatedAt.value),
+                  syncStatus: const Value(SyncRecordStatus.synced),
+                ),
+              );
         }
       }
-      if (tx.toWalletId.present && tx.toWalletId.value != null && tx.toWalletId.value!.isNotEmpty) {
+      if (tx.toWalletId.present &&
+          tx.toWalletId.value != null &&
+          tx.toWalletId.value!.isNotEmpty) {
         final toWalId = tx.toWalletId.value!;
-        final exists = await (db.select(db.expenseWallets)..where((w) => w.id.equals(toWalId))).getSingleOrNull();
+        final exists = await (db.select(
+          db.expenseWallets,
+        )..where((w) => w.id.equals(toWalId))).getSingleOrNull();
         if (exists == null) {
-          await db.into(db.expenseWallets).insertOnConflictUpdate(
-            ExpenseWalletsCompanion.insert(
-              id: toWalId,
-              profileId: tx.profileId.value,
-              name: 'Destination Wallet',
-              walletType: const Value('cash'),
-              currencyCode: const Value('INR'),
-              createdAt: Value(tx.createdAt.value),
-              updatedAt: Value(tx.updatedAt.value),
-              syncStatus: const Value(SyncRecordStatus.synced),
-            ),
-          );
+          await db
+              .into(db.expenseWallets)
+              .insertOnConflictUpdate(
+                ExpenseWalletsCompanion.insert(
+                  id: toWalId,
+                  profileId: tx.profileId.value,
+                  name: 'Destination Wallet',
+                  walletType: const Value('cash'),
+                  currencyCode: const Value('INR'),
+                  createdAt: Value(tx.createdAt.value),
+                  updatedAt: Value(tx.updatedAt.value),
+                  syncStatus: const Value(SyncRecordStatus.synced),
+                ),
+              );
         }
       }
-      await db
-          .into(db.expenseTransactions)
-          .insertOnConflictUpdate(tx);
+      await db.into(db.expenseTransactions).insertOnConflictUpdate(tx);
     } else if (table == 'exp_budgets') {
       final incoming = companion as ExpenseBudgetsCompanion;
-      final existing = await (db.select(db.expenseBudgets)
-        ..where((row) => row.id.equals(incoming.id.value))).getSingleOrNull();
+      final existing = await (db.select(
+        db.expenseBudgets,
+      )..where((row) => row.id.equals(incoming.id.value))).getSingleOrNull();
       if (existing != null && existing.profileId != incoming.profileId.value) {
         return;
       }
@@ -4556,18 +4875,22 @@ class SyncEngine {
       // locally from the old budget row during the v14 upgrade.
       final previousRemoteTime = existing?.remoteUpdatedAt;
       final incomingRemoteTime = incoming.remoteUpdatedAt.value;
-      final sameSnapshot = previousRemoteTime != null && incomingRemoteTime != null &&
+      final sameSnapshot =
+          previousRemoteTime != null &&
+          incomingRemoteTime != null &&
           previousRemoteTime.millisecondsSinceEpoch ~/ 1000 ==
               incomingRemoteTime.millisecondsSinceEpoch ~/ 1000 &&
           existing!.revision == incoming.revision.value;
-      await db.into(db.expenseBudgets).insertOnConflictUpdate(
-        sameSnapshot
-            ? incoming.copyWith(
-                rolloverEnabled: const Value.absent(),
-                isActive: const Value.absent(),
-              )
-            : incoming,
-      );
+      await db
+          .into(db.expenseBudgets)
+          .insertOnConflictUpdate(
+            sameSnapshot
+                ? incoming.copyWith(
+                    rolloverEnabled: const Value.absent(),
+                    isActive: const Value.absent(),
+                  )
+                : incoming,
+          );
     } else if (table == 'exp_recurring_rules') {
       await db
           .into(db.expenseRecurringRules)
@@ -4589,14 +4912,16 @@ class SyncEngine {
         throw const _SessionInvalidatedException();
       }
 
-      final wallets = await (db.select(db.expenseWallets)
-            ..where((t) => t.profileId.equals(profileId)))
-          .get();
+      final wallets = await (db.select(
+        db.expenseWallets,
+      )..where((t) => t.profileId.equals(profileId))).get();
 
-      final txns = await (db.select(db.expenseTransactions)
-            ..where((t) =>
-                t.profileId.equals(profileId) & t.isDeleted.equals(false)))
-          .get();
+      final txns =
+          await (db.select(db.expenseTransactions)..where(
+                (t) =>
+                    t.profileId.equals(profileId) & t.isDeleted.equals(false),
+              ))
+              .get();
 
       for (int i = 0; i < wallets.length; i++) {
         if (_isSessionStale(gen)) {
@@ -4614,7 +4939,8 @@ class SyncEngine {
         }
 
         int balance = wallet.startingBalanceInCents;
-        final direction = ExpenseWalletType.fromString(wallet.walletType).isLiability
+        final direction =
+            ExpenseWalletType.fromString(wallet.walletType).isLiability
             ? -1
             : 1;
         for (final tx in txns) {
@@ -4633,8 +4959,9 @@ class SyncEngine {
         }
 
         if (wallet.currentBalanceInCents != balance) {
-          await (db.update(db.expenseWallets)..where((t) => t.id.equals(wallet.id)))
-              .write(
+          await (db.update(
+            db.expenseWallets,
+          )..where((t) => t.id.equals(wallet.id))).write(
             ExpenseWalletsCompanion(
               currentBalanceInCents: Value(balance),
               updatedAt: Value(DateTime.now()),
@@ -4716,7 +5043,9 @@ class SyncEngine {
             : (credit - debit);
 
         if (acc.currentBalanceInCents != net) {
-          await (db.update(db.accounts)..where((t) => t.id.equals(acc.id))).write(
+          await (db.update(
+            db.accounts,
+          )..where((t) => t.id.equals(acc.id))).write(
             AccountsCompanion(
               currentBalanceInCents: Value(net),
               updatedAt: Value(DateTime.now()),
@@ -4741,20 +5070,27 @@ class SyncEngine {
     String workspace, {
     bool afterPull = false,
   }) async {
-    final profile = await (db.select(db.profiles)..where((row) =>
-        row.id.equals(workspace) & row.ownerId.equals(db.userId)))
-        .getSingleOrNull();
+    final profile =
+        await (db.select(db.profiles)..where(
+              (row) => row.id.equals(workspace) & row.ownerId.equals(db.userId),
+            ))
+            .getSingleOrNull();
     if (profile == null) return false;
     final isLedger = profile.profileType == 'ledger';
 
     final ledgerCompanies = isLedger
-        ? await (db.select(db.companies)..where((row) =>
-            row.profileId.equals(workspace) | row.id.equals(workspace))).get()
+        ? await (db.select(db.companies)..where(
+                (row) =>
+                    row.profileId.equals(workspace) | row.id.equals(workspace),
+              ))
+              .get()
         : const <CompanyTableData>[];
     final companyIds = {workspace, ...ledgerCompanies.map((row) => row.id)};
-    final rows = await (db.select(db.syncOutbox)
-          ..where((row) => row.targetTable.equals(ledgerCommandOutboxTable).not()))
-        .get();
+    final rows =
+        await (db.select(db.syncOutbox)..where(
+              (row) => row.targetTable.equals(ledgerCommandOutboxTable).not(),
+            ))
+            .get();
     Map<String, dynamic>? decode(SyncOutboxTableData row) {
       try {
         final value = jsonDecode(row.payload);
@@ -4763,11 +5099,17 @@ class SyncEngine {
         return null;
       }
     }
-    final pendingRecurrence = rows.any((row) =>
-        row.targetTable == "exp_recurring_rules" &&
-        decode(row)?["profile_id"] == workspace);
-    rows.sort((a, b) => tableDependencyRank(a.targetTable)
-        .compareTo(tableDependencyRank(b.targetTable)));
+
+    final pendingRecurrence = rows.any(
+      (row) =>
+          row.targetTable == "exp_recurring_rules" &&
+          decode(row)?["profile_id"] == workspace,
+    );
+    rows.sort(
+      (a, b) => tableDependencyRank(
+        a.targetTable,
+      ).compareTo(tableDependencyRank(b.targetTable)),
+    );
     var complete = true;
     for (final row in rows) {
       final payload = decode(row);
@@ -4775,10 +5117,15 @@ class SyncEngine {
       final scope = row.targetTable == 'profiles'
           ? payload['id']
           : payload['profile_id'] ??
-              (row.targetTable == 'companies' ? row.recordId :
-                isLedger ? payload['company_id'] : null);
+                (row.targetTable == 'companies'
+                    ? row.recordId
+                    : isLedger
+                    ? payload['company_id']
+                    : null);
       if (scope != workspace &&
-          !(isLedger && row.targetTable != 'profiles' && companyIds.contains(scope))) {
+          !(isLedger &&
+              row.targetTable != 'profiles' &&
+              companyIds.contains(scope))) {
         continue;
       }
       if (row.targetTable == 'profiles') {
@@ -4791,12 +5138,15 @@ class SyncEngine {
           complete = false;
           continue;
         }
-        final kind = revision == 0 ? 'create_workspace'
-            : deleted || !payload.containsKey('name') ? 'workspace_state'
+        final kind = revision == 0
+            ? 'create_workspace'
+            : deleted || !payload.containsKey('name')
+            ? 'workspace_state'
             : 'rename_workspace';
         final currency = payload['currency_code'] ?? profile.currencyCode;
         final name = payload['name'] ?? profile.name;
-        final changeCurrency = kind == 'rename_workspace' &&
+        final changeCurrency =
+            kind == 'rename_workspace' &&
             payload['previous_currency_code'] != null &&
             payload['previous_currency_code'] != currency;
         await db.transaction(() async {
@@ -4812,33 +5162,43 @@ class SyncEngine {
               applyLocal: () async {},
             );
           }
-          await _queueConverted(normalized, workspace, row, kind, switch (kind) {
-            'create_workspace' => {
-              'workspace_type': profile.profileType,
-              'name': name,
-              'currency_code': currency,
-              'time_zone': 'UTC',
-              if (isLedger)
-                'legal_name': ledgerCompanies.firstOrNull?.legalName ?? name,
+          await _queueConverted(
+            normalized,
+            workspace,
+            row,
+            kind,
+            switch (kind) {
+              'create_workspace' => {
+                'workspace_type': profile.profileType,
+                'name': name,
+                'currency_code': currency,
+                'time_zone': 'UTC',
+                if (isLedger)
+                  'legal_name': ledgerCompanies.firstOrNull?.legalName ?? name,
+              },
+              'rename_workspace' => {
+                'name': name,
+                'expected_revision': changeCurrency ? revision + 1 : revision,
+              },
+              _ => {
+                'state': deleted ? 'deleted' : 'active',
+                'expected_revision': revision,
+              },
             },
-            'rename_workspace' => {
-              'name': name,
-              'expected_revision': changeCurrency ? revision + 1 : revision,
-            },
-            _ => {
-              'state': deleted ? 'deleted' : 'active',
-              'expected_revision': revision,
-            },
-          });
+          );
         });
         continue;
       }
 
       if (isLedger && row.targetTable == 'companies') {
-        final company = await (db.select(db.companies)..where((entry) =>
-            entry.id.equals(row.recordId) &
-            (entry.profileId.equals(workspace) | entry.id.equals(workspace))))
-            .getSingleOrNull();
+        final company =
+            await (db.select(db.companies)..where(
+                  (entry) =>
+                      entry.id.equals(row.recordId) &
+                      (entry.profileId.equals(workspace) |
+                          entry.id.equals(workspace)),
+                ))
+                .getSingleOrNull();
         if (company == null || company.isDeleted) continue;
         if (company.revision == 0) {
           complete = false;
@@ -4866,17 +5226,29 @@ class SyncEngine {
         continue;
       }
 
-      final mappings = isLedger ? null : _expenseCommandColumns[row.targetTable];
+      final mappings = isLedger
+          ? null
+          : _expenseCommandColumns[row.targetTable];
       if (mappings == null) {
         // Local compatibility records have no cloud equivalent in Expense.
-        if (row.targetTable != 'companies' && row.targetTable != 'shared_memberships') {
-          if (isLedger && const {'journals', 'journal_lines'}.contains(row.targetTable) &&
+        if (row.targetTable != 'companies' &&
+            row.targetTable != 'shared_memberships') {
+          if (isLedger &&
+              const {'journals', 'journal_lines'}.contains(row.targetTable) &&
               await db.transaction(() async {
-                final company = ledgerCompanies.where((item) =>
-                    item.id == (payload['company_id'] ?? scope)).firstOrNull;
+                final company = ledgerCompanies
+                    .where(
+                      (item) => item.id == (payload['company_id'] ?? scope),
+                    )
+                    .firstOrNull;
                 if (company == null || !company.isActive) return false;
-                final writer = await LedgerCommandWriter.forCompany(db, company.id);
-                if (writer == null || !await writer.confirmsLegacyJournalMutation(row, payload)) return false;
+                final writer = await LedgerCommandWriter.forCompany(
+                  db,
+                  company.id,
+                );
+                if (writer == null ||
+                    !await writer.confirmsLegacyJournalMutation(row, payload))
+                  return false;
                 await _removeConvertedEntry(row);
                 return true;
               })) {
@@ -4884,36 +5256,52 @@ class SyncEngine {
           }
           complete = false;
           if (isLedger && row.lastError == null) {
-            await (db.update(db.syncOutbox)..where((entry) =>
-              entry.id.equals(row.id) & entry.payload.equals(row.payload))).write(
-                const SyncOutboxCompanion(lastError: Value(
-                  'Legacy Ledger mutation retained for reconciliation.',
-                )),
-              );
+            await (db.update(db.syncOutbox)..where(
+                  (entry) =>
+                      entry.id.equals(row.id) &
+                      entry.payload.equals(row.payload),
+                ))
+                .write(
+                  const SyncOutboxCompanion(
+                    lastError: Value(
+                      'Legacy Ledger mutation retained for reconciliation.',
+                    ),
+                  ),
+                );
           }
         }
         continue;
       }
       if ((pendingRecurrence && row.targetTable == 'exp_transactions') ||
-          !_isValidUuid(row.recordId) || payload['payee_or_payer'] != null ||
-          payload['receipt_photo_url'] != null || payload['is_cleared'] == false ||
+          !_isValidUuid(row.recordId) ||
+          payload['payee_or_payer'] != null ||
+          payload['receipt_photo_url'] != null ||
+          payload['is_cleared'] == false ||
           payload['end_date'] != null ||
-          (payload['alert_threshold_percent'] != null && payload['alert_threshold_percent'] != 80)) {
+          (payload['alert_threshold_percent'] != null &&
+              payload['alert_threshold_percent'] != 80)) {
         complete = false;
         continue;
       }
       final table = row.targetTable.replaceFirst('exp_', 'expense_');
       final isCategory = row.targetTable == 'exp_categories';
       if (isCategory) {
-        if (!await _queueCategoryCommand(normalized, workspace, row, afterPull)) {
+        if (!await _queueCategoryCommand(
+          normalized,
+          workspace,
+          row,
+          afterPull,
+        )) {
           complete = false;
         }
         continue;
       }
-      final existing = await db.customSelect(
-        'SELECT revision FROM $table WHERE id = ? AND profile_id = ?',
-        variables: [Variable(row.recordId), Variable(workspace)],
-      ).getSingleOrNull();
+      final existing = await db
+          .customSelect(
+            'SELECT revision FROM $table WHERE id = ? AND profile_id = ?',
+            variables: [Variable(row.recordId), Variable(workspace)],
+          )
+          .getSingleOrNull();
       if (existing == null) {
         complete = false;
         continue;
@@ -4934,7 +5322,9 @@ class SyncEngine {
         fields['start_on'] = date.split('T').first;
       }
       if (payload.containsKey('is_archived')) {
-        fields['archived_at'] = payload['is_archived'] == true ? payload['updated_at'] : null;
+        fields['archived_at'] = payload['is_archived'] == true
+            ? payload['updated_at']
+            : null;
       }
       if (payload['is_deleted'] == true) {
         if (revision == 0) {
@@ -4944,7 +5334,9 @@ class SyncEngine {
         fields['deleted_at'] = true;
       }
       await _queueConverted(normalized, workspace, row, 'write_entity', {
-        'table': table, 'id': row.recordId, 'expected_revision': revision,
+        'table': table,
+        'id': row.recordId,
+        'expected_revision': revision,
         'fields': fields,
       });
     }
@@ -4961,12 +5353,15 @@ class SyncEngine {
     WorkspaceSyncEngine normalized,
     String workspace,
   ) async {
-    final rows = await db.customSelect(
-      "SELECT * FROM sync_outbox WHERE table_name = ? "
-      r"AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.profile_id') END = ? ORDER BY rowid",
-      variables: [Variable(ledgerCommandOutboxTable), Variable(workspace)],
-      readsFrom: {db.syncOutbox},
-    ).map((row) => db.syncOutbox.map(row.data)).get();
+    final rows = await db
+        .customSelect(
+          "SELECT * FROM sync_outbox WHERE table_name = ? "
+          r"AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.profile_id') END = ? ORDER BY rowid",
+          variables: [Variable(ledgerCommandOutboxTable), Variable(workspace)],
+          readsFrom: {db.syncOutbox},
+        )
+        .map((row) => db.syncOutbox.map(row.data))
+        .get();
     var complete = true;
     var recovered = false;
     for (final row in rows) {
@@ -4975,56 +5370,85 @@ class SyncEngine {
       final data = payload['data'] as SyncJson;
       final table = data['table'];
       if (kind == 'unsupported' &&
-          data['reason'] == 'Ledger receipt needs a private workspace object key.' &&
+          data['reason'] ==
+              'Ledger receipt needs a private workspace object key.' &&
           data['id'] is String &&
           await _recoverLedgerReceipt(workspace, row, data['id'] as String)) {
         recovered = true;
         continue;
       }
       if (!const {
-        'write_entity', 'post_journal', 'reverse_journal', 'replace_journal',
-        'issue_document', 'remove_draft_line', 'stock_movement',
-      }.contains(kind) ||
-          (kind == 'write_entity' && !const {
-            'ledger_parties', 'ledger_accounts', 'ledger_vouchers',
-            'ledger_voucher_lines', 'ledger_inventory_items',
-          }.contains(table))) {
+            'write_entity',
+            'post_journal',
+            'reverse_journal',
+            'replace_journal',
+            'issue_document',
+            'remove_draft_line',
+            'stock_movement',
+          }.contains(kind) ||
+          (kind == 'write_entity' &&
+              !const {
+                'ledger_parties',
+                'ledger_accounts',
+                'ledger_vouchers',
+                'ledger_voucher_lines',
+                'ledger_inventory_items',
+              }.contains(table))) {
         complete = false;
-        final error = data['reason'] as String? ?? 'Unsupported Ledger command.';
+        final error =
+            data['reason'] as String? ?? 'Unsupported Ledger command.';
         if (row.lastError != error) {
-          await (db.update(db.syncOutbox)..where((item) => item.id.equals(row.id)))
+          await (db.update(db.syncOutbox)
+                ..where((item) => item.id.equals(row.id)))
               .write(SyncOutboxCompanion(lastError: Value(error)));
         }
         continue;
       }
       await _queueConverted(normalized, workspace, row, kind, data);
     }
-    return recovered ? await _queueLedgerCommands(normalized, workspace) && complete : complete;
+    return recovered
+        ? await _queueLedgerCommands(normalized, workspace) && complete
+        : complete;
   }
 
   Future<bool> _recoverLedgerReceipt(
-    String workspace, SyncOutboxTableData staged, String entryId,
+    String workspace,
+    SyncOutboxTableData staged,
+    String entryId,
   ) => db.transaction(() async {
-    final company = await (db.select(db.companies)..where((row) =>
-        (row.profileId.equals(workspace) | row.id.equals(workspace)) &
-        row.mode.equals('ledger') & row.ownerId.equals(db.userId))).getSingleOrNull();
+    final company =
+        await (db.select(db.companies)..where(
+              (row) =>
+                  (row.profileId.equals(workspace) | row.id.equals(workspace)) &
+                  row.mode.equals('ledger') &
+                  row.ownerId.equals(db.userId),
+            ))
+            .getSingleOrNull();
     if (company == null) return false;
     final writer = await LedgerCommandWriter.forCompany(db, company.id);
-    if (writer == null || !await writer.recoverReceiptPosting(entryId)) return false;
+    if (writer == null || !await writer.recoverReceiptPosting(entryId))
+      return false;
     await _removeConvertedEntry(staged);
     return true;
   });
 
   Future<void> _retireWorkspaceBootstrapEntries(String workspace) =>
       db.transaction(() async {
-        final profile = await (db.select(db.profiles)..where((row) =>
-            row.id.equals(workspace) & row.ownerId.equals(db.userId)))
-            .getSingleOrNull();
+        final profile =
+            await (db.select(db.profiles)..where(
+                  (row) =>
+                      row.id.equals(workspace) & row.ownerId.equals(db.userId),
+                ))
+                .getSingleOrNull();
         if (profile == null || profile.revision == 0) return;
-        final entries = await (db.select(db.syncOutbox)..where((row) =>
-            row.targetTable.equals('shared_memberships') |
-            (row.targetTable.equals('companies') & row.recordId.equals(workspace))))
-            .get();
+        final entries =
+            await (db.select(db.syncOutbox)..where(
+                  (row) =>
+                      row.targetTable.equals('shared_memberships') |
+                      (row.targetTable.equals('companies') &
+                          row.recordId.equals(workspace)),
+                ))
+                .get();
         for (final entry in entries) {
           final SyncJson payload;
           try {
@@ -5055,26 +5479,35 @@ class SyncEngine {
     if (await normalized.hasPendingCategoryWrite(workspace, row.recordId)) {
       return false;
     }
-    final category = await (db.select(db.expenseCategories)
-          ..where((entry) =>
-              entry.id.equals(row.recordId) & entry.profileId.equals(workspace)))
-        .getSingleOrNull();
+    final category =
+        await (db.select(db.expenseCategories)..where(
+              (entry) =>
+                  entry.id.equals(row.recordId) &
+                  entry.profileId.equals(workspace),
+            ))
+            .getSingleOrNull();
     if (category == null) return false;
     if (category.isDeleted && category.revision == 0) {
       if (!afterPull) return false;
       // The completed pull found no cloud revision for this local-only category.
       await db.transaction(() async {
         await _removeConvertedEntry(row);
-        await (db.update(db.expenseCategories)
-              ..where((entry) => entry.id.equals(category.id) &
-                  entry.profileId.equals(workspace)))
-            .write(const ExpenseCategoriesCompanion(
-              syncStatus: Value(SyncRecordStatus.synced),
-            ));
+        await (db.update(db.expenseCategories)..where(
+              (entry) =>
+                  entry.id.equals(category.id) &
+                  entry.profileId.equals(workspace),
+            ))
+            .write(
+              const ExpenseCategoriesCompanion(
+                syncStatus: Value(SyncRecordStatus.synced),
+              ),
+            );
       });
       return true;
     }
-    final payload = mapToSnakeCase(jsonDecode(row.payload) as Map<String, dynamic>);
+    final payload = mapToSnakeCase(
+      jsonDecode(row.payload) as Map<String, dynamic>,
+    );
     final fields = <String, dynamic>{
       if (category.revision == 0) ...{
         'name': category.name,
@@ -5085,10 +5518,16 @@ class SyncEngine {
         if (category.isSystem) 'system_key': category.id,
       } else if (!category.isDeleted)
         for (final key in const [
-          'name', 'category_type', 'parent_category_id', 'icon_name', 'color_hex',
+          'name',
+          'category_type',
+          'parent_category_id',
+          'icon_name',
+          'color_hex',
         ])
           if (payload.containsKey(key)) key: payload[key],
-      'archived_at': category.archivedAt == null ? null : encodeTime(category.archivedAt!),
+      'archived_at': category.archivedAt == null
+          ? null
+          : encodeTime(category.archivedAt!),
       if (category.isDeleted) 'deleted_at': true,
     };
     await _queueConverted(normalized, workspace, row, 'write_entity', {
@@ -5100,8 +5539,13 @@ class SyncEngine {
     return true;
   }
 
-  Future<void> _queueConverted(WorkspaceSyncEngine normalized, String workspace,
-      SyncOutboxTableData row, String kind, SyncJson data) => normalized.enqueue(
+  Future<void> _queueConverted(
+    WorkspaceSyncEngine normalized,
+    String workspace,
+    SyncOutboxTableData row,
+    String kind,
+    SyncJson data,
+  ) => normalized.enqueue(
     workspace: workspace,
     operationId: row.id,
     kind: kind,
@@ -5110,28 +5554,47 @@ class SyncEngine {
   );
 
   Future<void> _removeConvertedEntry(SyncOutboxTableData row) async {
-    final removed = await (db.delete(db.syncOutbox)..where((entry) =>
-        entry.id.equals(row.id) & entry.payload.equals(row.payload))).go();
+    final removed =
+        await (db.delete(db.syncOutbox)..where(
+              (entry) =>
+                  entry.id.equals(row.id) & entry.payload.equals(row.payload),
+            ))
+            .go();
     if (removed != 1) throw StateError('Local mutation changed during sync.');
   }
 
   static const _expenseCommandColumns = {
     'exp_wallets': {
-      'name': 'name', 'wallet_type': 'wallet_type', 'starting_balance_in_cents': 'opening_balance_minor',
-      'icon_name': 'icon_name', 'color_hex': 'color_hex',
+      'name': 'name',
+      'wallet_type': 'wallet_type',
+      'starting_balance_in_cents': 'opening_balance_minor',
+      'icon_name': 'icon_name',
+      'color_hex': 'color_hex',
     },
     'exp_categories': {
-      'name': 'name', 'category_type': 'category_type', 'parent_category_id': 'parent_category_id',
-      'icon_name': 'icon_name', 'color_hex': 'color_hex',
+      'name': 'name',
+      'category_type': 'category_type',
+      'parent_category_id': 'parent_category_id',
+      'icon_name': 'icon_name',
+      'color_hex': 'color_hex',
     },
     'exp_transactions': {
-      'transaction_type': 'transaction_type', 'amount_in_cents': 'amount_minor', 'wallet_id': 'wallet_id',
-      'to_wallet_id': 'to_wallet_id', 'category_id': 'category_id', 'transaction_date': 'occurred_at',
-      'note': 'note', 'reference_number': 'reference_number',
+      'transaction_type': 'transaction_type',
+      'amount_in_cents': 'amount_minor',
+      'wallet_id': 'wallet_id',
+      'to_wallet_id': 'to_wallet_id',
+      'category_id': 'category_id',
+      'transaction_date': 'occurred_at',
+      'note': 'note',
+      'reference_number': 'reference_number',
     },
     'exp_budgets': {
-      'category_id': 'category_id', 'period_type': 'period_type', 'amount_in_cents': 'amount_minor',
-      'start_date': 'start_on', 'rollover_enabled': 'rollover_enabled', 'is_active': 'is_active',
+      'category_id': 'category_id',
+      'period_type': 'period_type',
+      'amount_in_cents': 'amount_minor',
+      'start_date': 'start_on',
+      'rollover_enabled': 'rollover_enabled',
+      'is_active': 'is_active',
     },
   };
 
@@ -5158,9 +5621,14 @@ class SyncEngine {
           !_isSessionStale(generation)) {
         outcome = await normalized.synchronize();
       }
-      if (!allConverted && outcome == WorkspaceSyncOutcome.current &&
+      if (!allConverted &&
+          outcome == WorkspaceSyncOutcome.current &&
           !_isSessionStale(generation)) {
-        allConverted = await _queueWorkspaceCommands(normalized, workspace, afterPull: true);
+        allConverted = await _queueWorkspaceCommands(
+          normalized,
+          workspace,
+          afterPull: true,
+        );
         if (!_isSessionStale(generation)) {
           outcome = await normalized.synchronize();
         }
@@ -5171,16 +5639,19 @@ class SyncEngine {
         await _retireWorkspaceBootstrapEntries(workspace);
       }
       final status = switch (outcome) {
-        WorkspaceSyncOutcome.current => allConverted ? SyncEngineStatus.success : SyncEngineStatus.partial,
+        WorkspaceSyncOutcome.current =>
+          allConverted ? SyncEngineStatus.success : SyncEngineStatus.partial,
         WorkspaceSyncOutcome.suspended => SyncEngineStatus.idle,
         _ => SyncEngineStatus.partial,
       };
       setStatus(status);
       return SyncResult(
         status: status,
-                errorMessage: switch (outcome) {
-          WorkspaceSyncOutcome.conflicted => "A queued workspace change needs attention.",
-          WorkspaceSyncOutcome.current when !allConverted => "Some local changes need reconciliation before they can sync.",
+        errorMessage: switch (outcome) {
+          WorkspaceSyncOutcome.conflicted =>
+            "A queued workspace change needs attention.",
+          WorkspaceSyncOutcome.current when !allConverted =>
+            "Some local changes need reconciliation before they can sync.",
           _ => null,
         },
       );
@@ -5202,11 +5673,13 @@ class SyncEngine {
       if (normalized != null) {
         final workspaceId = await _canonicalLedgerSyncScope(cid);
         final account = await _pushQueueInternal(
-          companyId: 'cmp_default', accountOnly: true,
+          companyId: 'cmp_default',
+          accountOnly: true,
         );
         if (workspaceId == 'cmp_default' || _isValidUuid(workspaceId)) {
           final accountPull = await _pullChangesInternal(
-            companyId: 'cmp_default', accountOnly: true,
+            companyId: 'cmp_default',
+            accountOnly: true,
           );
           final workspace = workspaceId == 'cmp_default'
               ? SyncResult()
@@ -5218,7 +5691,11 @@ class SyncEngine {
           return SyncResult(
             status: status,
             errorMessage: workspace.errorMessage,
-            tableErrors: {...account.tableErrors, ...accountPull.tableErrors, ...workspace.tableErrors},
+            tableErrors: {
+              ...account.tableErrors,
+              ...accountPull.tableErrors,
+              ...workspace.tableErrors,
+            },
             pushedCount: account.pushedCount,
             pulledCount: accountPull.pulledCount,
           );

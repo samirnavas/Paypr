@@ -169,7 +169,7 @@ class _AdaptiveSearchFieldState extends State<AdaptiveSearchField> {
             ],
             onChanged: widget.onChanged,
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
+            constraints: const BoxConstraints(minHeight: 44, maxHeight: 44),
           );
 
     if (widget.padding != null) {

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paypr/core/constants/mode_strings.dart';
 import 'package:paypr/core/network/sync_engine.dart';
 import 'package:paypr/core/widgets/adaptive_bottom_nav.dart';
+import 'package:paypr/core/widgets/spring_morphing_fab.dart';
 import 'package:paypr/data/local/database.dart';
 import 'package:paypr/data/models/company_model.dart';
 import 'package:paypr/data/models/party_model.dart';
@@ -179,18 +180,20 @@ void main() {
           expect(container.read(dashboardTabProvider), 0);
 
           for (final label in [
-            'Available balance',
-            'Cash in hand',
-            'Bank balance',
-            'Total debtors',
-            'Total creditors',
+            'Available funds',
+            'Cash',
+            'Bank',
+            'Outstanding',
             'To receive',
             'To pay',
+            'Financial position',
+            'Business performance',
           ]) {
             expect(find.text(label), findsOneWidget);
           }
           if (platform == TargetPlatform.android) {
-            expect(find.byTooltip('New transaction'), findsOneWidget);
+            expect(find.byType(SpringMorphingFab), findsOneWidget);
+            expect(find.text('Add transaction'), findsOneWidget);
           }
 
           await tester.tap(find.byTooltip('My Account'));

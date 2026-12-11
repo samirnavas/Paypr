@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/reporting/report_models.dart';
+import '../ledger/ledger_home_view.dart';
 import '../providers/company_providers.dart';
 import '../providers/reporting_providers.dart';
 import 'statement_preview_screen.dart';
@@ -54,12 +56,12 @@ class ReportingHubScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Reporting Hub Disabled',
+                  'Use Expense Reports',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'The Advanced Reports module is disabled for the active company. You can enable it in company module settings or upgrade your subscription tier.',
+                  'Expense workspaces use the Expense Reports screen for summaries and exports.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey),
                 ),
@@ -71,6 +73,9 @@ class ReportingHubScreen extends ConsumerWidget {
     }
 
     final reports = ref.watch(reportCatalogProvider);
+    final dashData = ref.watch(ledgerDashboardProvider).asData?.value;
+    String money(int cents) =>
+        CurrencyFormatter.format(cents, currencyCode: company.currencyCode);
     final byId = {for (final report in reports) report.id: report};
     Widget reportTile(String id) =>
         _buildReportCard(context, byId[id]!, isIos, isDark);
@@ -78,40 +83,52 @@ class ReportingHubScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          for (final id in [
-            "rpt_pnl",
-            "rpt_balance_sheet",
-            "rpt_trial_balance",
-            "rpt_cash_flow",
-          ])
-            reportTile(id),
+          if (dashData != null) ...[
+            MonthlyIncomeExpenseChart(months: dashData.monthly, money: money),
+            const SizedBox(height: 12),
+          ],
           for (final (title, ids) in [
             (
-              "Account Books",
-              ["rpt_general_ledger", "rpt_cash_bank_book", "rpt_day_book"],
+              "Financial Statements",
+              [
+                "rpt_pnl",
+                "rpt_balance_sheet",
+                "rpt_trial_balance",
+                "rpt_cash_flow",
+              ],
             ),
             (
-              "Receivables & Payables",
+              "Account Reports",
+              [
+                "rpt_general_ledger",
+                "rpt_cash_bank_book",
+                "rpt_account_group_summary",
+                "rpt_income_expense",
+              ],
+            ),
+            (
+              "Outstanding Reports",
               [
                 "rpt_receivables_aging",
                 "rpt_payables_aging",
                 "rpt_party_balances",
+                "rpt_outstanding_bills",
               ],
             ),
             (
-              "Registers",
+              "Transaction Registers",
               [
+                "rpt_day_book",
                 "rpt_journal_register",
                 "rpt_receipt_register",
                 "rpt_payment_register",
               ],
             ),
-            (
-              "Other Reports",
-              ["rpt_account_group_summary", "rpt_transaction_audit"],
-            ),
+            ("Audit", ["rpt_transaction_audit"]),
           ])
             ExpansionTile(
+              initiallyExpanded: title == 'Financial Statements',
+              childrenPadding: const EdgeInsets.only(top: 4, bottom: 4),
               title: Text(title),
               children: [for (final id in ids) reportTile(id)],
             ),
@@ -220,19 +237,20 @@ class ReportingHubScreen extends ConsumerWidget {
       ),
     );
 
+    final Widget card;
     if (isIos) {
-      return LiquidGlassCard(
+      final colors = Theme.of(context).colorScheme;
+      card = LiquidGlassCard(
         borderRadius: 20,
-        color: isDark
-            ? const Color(0xFF1E293B).withValues(alpha: 0.5)
-            : Colors.white.withValues(alpha: 0.7),
-        borderColor: isDark
-            ? Colors.white.withValues(alpha: 0.1)
-            : Colors.black.withValues(alpha: 0.06),
+        color: colors.surfaceContainer.withValues(alpha: isDark ? 0.78 : 0.72),
+        borderColor: colors.outlineVariant.withValues(
+          alpha: isDark ? 0.5 : 0.35,
+        ),
         child: cardContent,
       );
     } else {
-      return Card(
+      card = Card(
+        margin: EdgeInsets.zero,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
@@ -246,6 +264,10 @@ class ReportingHubScreen extends ConsumerWidget {
         child: cardContent,
       );
     }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: card,
+    );
   }
 
   IconData _getIconData(String code, bool isIos) {

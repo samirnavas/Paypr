@@ -3,16 +3,17 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:real_liquid_glass/real_liquid_glass.dart';
 import '../../core/constants/strings.dart';
 import '../../core/constants/typography.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
+import '../../core/widgets/adaptive_icon_surface_button.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_search_field.dart';
 import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
 import '../../data/models/party_model.dart';
@@ -150,7 +151,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       showCupertinoModalPopup(
         context: context,
         builder: (context) => CupertinoActionSheet(
-          title: const Text('Sort Parties By'),
+          title: const Text('Sort Entities By'),
           actions: PartySortOption.values.map((option) {
             final isSelected = option == currentSort;
             return CupertinoActionSheetAction(
@@ -208,7 +209,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                     vertical: 8,
                   ),
                   child: Text(
-                    'Sort Parties By',
+                    'Sort Entities By',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -298,10 +299,10 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       );
       await showAdaptiveInfoDialog(
         context: context,
-        title: 'Cannot Archive Party',
+        title: 'Cannot Archive Entity',
         message: trade != null
             ? 'Settle both trade balances and any advances before archiving this entity.'
-            : 'Cannot archive a party with an outstanding balance of $formattedBalance. Settle the dues first.',
+            : 'Cannot archive an entity with an outstanding balance of $formattedBalance. Settle the dues first.',
         buttonLabel: 'OK',
       );
       return false;
@@ -310,7 +311,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
     // 2. Open Adaptive Confirmation Dialog for 0-balance party
     final shouldDelete = await showAdaptiveConfirmDialog(
       context: context,
-      title: 'Archive Party?',
+      title: 'Archive Entity?',
       message:
           'Archive ${party.name}? Their transaction history stays in your ledger.',
       confirmLabel: 'Archive',
@@ -337,7 +338,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not archive this party. Try again.')),
+            SnackBar(content: Text('Could not archive this entity. Try again.')),
           );
         }
         return false;
@@ -382,7 +383,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                 children: [
                   Icon(CupertinoIcons.trash, size: 20),
                   SizedBox(width: 8),
-                  Text('Archive Party'),
+                  Text('Archive Entity'),
                 ],
               ),
             ),
@@ -476,7 +477,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                           color: colorScheme.error,
                         ),
                         title: Text(
-                          'Archive Party',
+                          'Archive Entity',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             color: colorScheme.error,
@@ -540,213 +541,60 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
 
     return Material(
       type: MaterialType.transparency,
-      child: Column(
-      children: [
-        // 1. Sticky Search Bar & Sort Action Row
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              // Search Input Field
-              Expanded(
-                child: isIos
-                    ? LiquidGlassContainer(
-                        height: 44,
-                        borderRadius: 14,
-                        blur: 20,
-                        border: 1.2,
-                        borderColor:
-                            Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white.withValues(alpha: 0.22)
-                            : Colors.black.withValues(alpha: 0.15),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
-                          children: [
-                            Icon(
-                              CupertinoIcons.search,
-                              size: 18,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _searchController,
-                                focusNode: _searchFocusNode,
-                                onTapOutside: (event) => FocusManager
-                                    .instance
-                                    .primaryFocus
-                                    ?.unfocus(),
-                                onChanged: (val) {
-                                  ref
-                                      .read(partySearchQueryProvider.notifier)
-                                      .setQuery(val);
-                                },
-                                decoration: InputDecoration(
-                                  hintText: AppStrings.searchHint,
-                                  hintStyle: TextStyle(
-                                    fontSize: 14,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  contentPadding: EdgeInsets.zero,
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                            if (currentQuery.isNotEmpty)
-                              GestureDetector(
-                                onTap: _clearSearch,
-                                child: Icon(
-                                  CupertinoIcons.clear_circled_solid,
-                                  size: 16,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
-                        ),
-                      )
-                    : SearchBar(
-                        controller: _searchController,
-                        focusNode: _searchFocusNode,
-                        elevation: const WidgetStatePropertyAll(0),
-                        backgroundColor: WidgetStatePropertyAll(
-                          Theme.of(context).colorScheme.surfaceContainerHigh,
-                        ),
-                        side: WidgetStatePropertyAll(
-                          BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.outlineVariant.withValues(alpha: 0.6),
-                            width: 1.0,
-                          ),
-                        ),
-                        shape: WidgetStatePropertyAll(
-                          RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                            side: BorderSide(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .outlineVariant
-                                  .withValues(alpha: 0.6),
-                              width: 1.0,
-                            ),
-                          ),
-                        ),
-                        leading: const Icon(Icons.search),
-                        hintText: AppStrings.searchHint,
-                        hintStyle: WidgetStatePropertyAll(
-                          TextStyle(
-                            fontSize: 14,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: [
-                          if (currentQuery.isNotEmpty)
-                            IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: _clearSearch,
-                            ),
-                        ],
-                        onChanged: (val) {
-                          ref
-                              .read(partySearchQueryProvider.notifier)
-                              .setQuery(val);
-                        },
-                        onTapOutside: (event) =>
-                            FocusManager.instance.primaryFocus?.unfocus(),
-                        constraints: const BoxConstraints(
-                          minHeight: 48,
-                          maxHeight: 48,
+      child: AppPullToRefresh(
+        onRefresh: () async {
+          ref.invalidate(partyListProvider);
+          ref.invalidate(businessSummaryProvider);
+          await ref.read(syncControllerProvider.notifier).triggerSync();
+        },
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverFloatingHeader(
+              child: Material(
+                color:
+                    Scaffold.maybeOf(context)?.widget.backgroundColor ??
+                    Theme.of(context).scaffoldBackgroundColor,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AdaptiveSearchField(
+                          controller: _searchController,
+                          focusNode: _searchFocusNode,
+                          hint: AppStrings.searchHint,
+                          onChanged: (val) {
+                            ref
+                                .read(partySearchQueryProvider.notifier)
+                                .setQuery(val);
+                          },
+                          onClear: _clearSearch,
                         ),
                       ),
-              ),
-
-              const SizedBox(width: 10),
-
-              // Sort Action Button
-              InkWell(
-                onTap: () => _showSortOptions(context, currentSort),
-                borderRadius: BorderRadius.circular(isIos ? 14 : 24),
-                child: isIos
-                    ? LiquidGlassContainer(
-                        height: 44,
-                        width: 44,
-                        borderRadius: 14,
-                        blur: 20,
-                        border: 1.0,
-                        child: Icon(
-                          CupertinoIcons.sort_down,
-                          size: 20,
-                          color: currentSort != PartySortOption.mostRecent
-                              ? Theme.of(context).colorScheme.primary
-                              : (Theme.of(context).brightness == Brightness.dark
-                                    ? Theme.of(context).colorScheme.onSurface
-                                    : Theme.of(context).colorScheme.onSurface),
-                        ),
-                      )
-                    : Container(
-                        height: 48,
-                        width: 48,
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outlineVariant
-                                .withValues(
-                                  alpha:
-                                      Theme.of(context).brightness ==
-                                          Brightness.dark
-                                      ? 0.35
-                                      : 0.5,
-                                ),
-                            width: 1,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.sort_rounded,
-                          size: 22,
-                          color: currentSort != PartySortOption.mostRecent
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.onSurface,
-                        ),
+                      const SizedBox(width: 10),
+                      AdaptiveIconSurfaceButton(
+                        icon: isIos
+                            ? CupertinoIcons.sort_down
+                            : Icons.sort_rounded,
+                        isActive: currentSort != PartySortOption.mostRecent,
+                tooltip: 'Sort entities',
+                        onTap: () => _showSortOptions(context, currentSort),
                       ),
-              ),
-            ],
-          ),
-        ),
-
-        // 2. Party List View with swipe-down-to-refresh
-        Expanded(
-          child: AppPullToRefresh(
-            onRefresh: () async {
-              ref.invalidate(partyListProvider);
-              ref.invalidate(businessSummaryProvider);
-              await ref.read(syncControllerProvider.notifier).triggerSync();
-            },
-            child: AnimatedSwitcher(
-              duration: AppMotion.duration(context, AppMotion.content),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: KeyedSubtree(
-                key: ValueKey<PartyType?>(
-                  ref.watch(selectedPartyTypeFilterProvider),
+                    ],
+                  ),
                 ),
-                child: listState.when(
-                  loading: () => ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+              ),
+            ),
+            ...listState.when(
+              loading: () => [
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  sliver: SliverList.separated(
                     itemCount: 6,
                     separatorBuilder: (_, _) => Divider(
                       height: 1,
@@ -763,68 +611,69 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                     ),
                     itemBuilder: (context, index) => const SkeletonListTile(),
                   ),
-                  error: (err, stack) => ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 60,
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Could not load parties. Pull down to retry.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                ),
+              ],
+              error: (err, stack) => [
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24, vertical: 60),
+                    child: Center(
+                      child: Text(
+                        'Could not load parties. Pull down to retry.',
+                        textAlign: TextAlign.center,
                       ),
-                    ],
+                    ),
                   ),
-                  data: (parties) {
-                    if (parties.isEmpty) {
-                      final tabName = switch (widget.position) {
-                        EntityPosition.debtor => 'debtors',
-                        EntityPosition.creditor => 'creditors',
-                        null => 'entities',
-                      };
+                ),
+              ],
+              data: (parties) {
+                if (parties.isEmpty) {
+                  final tabName = switch (widget.position) {
+                    EntityPosition.debtor => 'debtors',
+                    EntityPosition.creditor => 'creditors',
+                    null => 'entities',
+                  };
 
-                      return ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
+                  return [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
                         padding: EdgeInsets.only(
                           top: 12,
                           bottom: widget.bottomPadding,
                         ),
-                        children: [
-                          EmptyStateView(
-                            fallbackIcon: currentQuery.isNotEmpty
-                                ? (isIos
-                                      ? CupertinoIcons.search
-                                      : Icons.search_off_rounded)
-                                : (isIos
-                                      ? CupertinoIcons.person_2
-                                      : Icons.people_outline_rounded),
-                            title: currentQuery.isNotEmpty
-                                ? 'No matches for "$currentQuery"'
-                                : 'No $tabName',
-                            subtitle: currentQuery.isNotEmpty
-                                ? 'Try searching by a different name or phone number.'
-                                : widget.position == null
-                                ? 'Add an entity to start tracking transactions.'
-                                : 'Outstanding balances will appear here.',
-                          ),
-                        ],
-                      );
-                    }
-
-                    final isDark =
-                        Theme.of(context).brightness == Brightness.dark;
-
-                    return ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.only(
-                        top: 4,
-                        bottom: widget.bottomPadding,
+                        child: EmptyStateView(
+                          fallbackIcon: currentQuery.isNotEmpty
+                              ? (isIos
+                                    ? CupertinoIcons.search
+                                    : Icons.search_off_rounded)
+                              : (isIos
+                                    ? CupertinoIcons.person_2
+                                    : Icons.people_outline_rounded),
+                          title: currentQuery.isNotEmpty
+                              ? 'No matches for "$currentQuery"'
+                              : 'No $tabName',
+                          subtitle: currentQuery.isNotEmpty
+                              ? 'Try searching by a different name or phone number.'
+                              : widget.position == null
+                              ? 'Add an entity to start tracking transactions.'
+                              : 'Outstanding balances will appear here.',
+                        ),
                       ),
+                    ),
+                  ];
+                }
+
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+
+                return [
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: 4,
+                      bottom: widget.bottomPadding,
+                    ),
+                    sliver: SliverList.separated(
                       itemCount: parties.length,
                       separatorBuilder: (_, _) => Divider(
                         height: 1,
@@ -944,7 +793,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                             IconButton(
                               icon: const Icon(Icons.more_vert_rounded),
                               visualDensity: VisualDensity.compact,
-                              tooltip: 'Party Options',
+                              tooltip: 'Entity Options',
                               onPressed: () =>
                                   _showPartyContextMenu(context, party),
                             ),
@@ -982,14 +831,13 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                           ),
                         );
                       },
-                    );
-                  },
-                ),
-              ),
+                    ),
+                  ),
+                ];
+              },
             ),
-          ),
+          ],
         ),
-      ],
       ),
     );
   }

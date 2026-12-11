@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -19,7 +19,6 @@ import '../../domain/repositories/i_profile_repository.dart';
 import 'auth_providers.dart';
 import 'database_providers.dart';
 import 'guest_transfer_provider.dart';
-import 'ledger_creation_provider.dart';
 import 'profile_provider.dart';
 import 'profile_session_state.dart';
 
@@ -31,8 +30,8 @@ class DriftProfileRepository implements IProfileRepository {
   final SyncEngine syncEngine;
   final SupabaseClient? supabaseClient;
   final VoucherPostingEngine? postingEngine;
+  @Deprecated('Ledger creation is permanently available.')
   final bool Function()? ledgerCreationEnabled;
-
   DriftProfileRepository({
     required this.db,
     required this.syncEngine,
@@ -336,10 +335,6 @@ class DriftProfileRepository implements IProfileRepository {
     String? customId,
     String? accountId,
   }) async {
-    if (type == ProfileType.ledger &&
-        !(ledgerCreationEnabled?.call() ?? defaultLedgerCreationEnabled)) {
-      throw StateError('Ledger creation is disabled.');
-    }
     final profileId = customId ?? const Uuid().v4();
     final now = DateTime.now();
     final effectiveLegalName = legalName ?? name;
@@ -760,7 +755,6 @@ final profileRepositoryProvider = Provider<IProfileRepository>((ref) {
     syncEngine: syncEngine,
     supabaseClient: client,
     postingEngine: VoucherPostingEngine(db, AuditService(db)),
-    ledgerCreationEnabled: () => ref.read(ledgerCreationEnabledProvider),
   );
 });
 

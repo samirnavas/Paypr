@@ -33,23 +33,27 @@ void main() {
       currentCompanyId: companyId,
     );
 
-    await db.into(db.companies).insert(
-      CompaniesCompanion.insert(
-        id: companyId,
-        name: 'Tx UI Co',
-        legalName: 'Tx UI Co',
-        mode: const Value('ledger'),
-        currencyCode: const Value('INR'),
-      ),
-    );
-    await db.into(db.profiles).insert(
-      ProfilesCompanion.insert(
-        id: companyId,
-        name: 'Tx UI Co',
-        profileType: const Value('ledger'),
-        ownerId: const Value('usr_default'),
-      ),
-    );
+    await db
+        .into(db.companies)
+        .insert(
+          CompaniesCompanion.insert(
+            id: companyId,
+            name: 'Tx UI Co',
+            legalName: 'Tx UI Co',
+            mode: const Value('ledger'),
+            currencyCode: const Value('INR'),
+          ),
+        );
+    await db
+        .into(db.profiles)
+        .insert(
+          ProfilesCompanion.insert(
+            id: companyId,
+            name: 'Tx UI Co',
+            profileType: const Value('ledger'),
+            ownerId: const Value('usr_default'),
+          ),
+        );
     await engine.seedAccountsFor(
       Company(
         id: companyId,
@@ -60,16 +64,18 @@ void main() {
         updatedAt: DateTime(2026, 1, 1),
       ),
     );
-    await db.into(db.parties).insert(
-      PartiesCompanion.insert(
-        id: 'party_1',
-        companyId: const Value(companyId),
-        name: 'Acme Trader',
-        phoneNumber: '9999999999',
-        type: PartyType.customer,
-        lastUpdated: DateTime(2026, 6, 1),
-      ),
-    );
+    await db
+        .into(db.parties)
+        .insert(
+          PartiesCompanion.insert(
+            id: 'party_1',
+            companyId: const Value(companyId),
+            name: 'Acme Trader',
+            phoneNumber: '9999999999',
+            type: PartyType.customer,
+            lastUpdated: DateTime(2026, 6, 1),
+          ),
+        );
   });
 
   tearDown(() async {
@@ -160,28 +166,31 @@ void main() {
 
       // Both unified rows appear once each (deduplicated) with entity-first titles
       expect(find.text('Acme Trader'), findsNWidgets(2));
-      expect(find.textContaining('To Receive'), findsOneWidget);
-      expect(find.textContaining('Received'), findsOneWidget);
+      expect(find.textContaining('· To Receive'), findsOneWidget);
+      expect(find.textContaining('· Received'), findsOneWidget);
 
-      // Filter to Obligations only
-      await tester.tap(find.text('Obligations'));
+      // Filter to Pending only
+      await tester.tap(find.text('Pending'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('To Receive'), findsOneWidget);
-      expect(find.textContaining('Received'), findsNothing);
+      expect(find.textContaining('· To Receive'), findsOneWidget);
+      expect(find.textContaining('· Received'), findsNothing);
 
       // Filter to Money Movement only
       await tester.tap(find.text('Money Movement'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Received'), findsOneWidget);
-      expect(find.textContaining('To Receive'), findsNothing);
+      expect(find.textContaining('· Received'), findsOneWidget);
+      expect(find.textContaining('· To Receive'), findsNothing);
 
       // Back to All and tap the To Receive obligation to open adaptive detail sheet
       await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('To Receive'));
+      await tester.tap(find.textContaining('To Receive').last);
       await tester.pumpAndSettle();
 
       expect(find.text('Transaction details'), findsOneWidget);
+      expect(find.text('Journal lines'), findsOneWidget);
+      expect(find.text('Accounts Receivable (Sundry Debtors)'), findsOneWidget);
+      expect(find.text('Sales Revenue'), findsOneWidget);
       expect(find.text('Settlement status'), findsOneWidget);
       expect(find.text('Linked payments'), findsOneWidget);
       expect(find.textContaining('RCPT-101'), findsOneWidget);

@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+﻿import 'dart:io' show Platform;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -24,7 +24,6 @@ import '../ledger/chart_of_accounts_screen.dart';
 import '../ledger/manual_journal_screen.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
-import '../providers/ledger_creation_provider.dart';
 import '../../data/models/company_model.dart';
 import '../providers/sync_providers.dart';
 import '../reports/reporting_hub_screen.dart';
@@ -118,25 +117,6 @@ class SettingsScreen extends ConsumerWidget {
                           context,
                         ).push(createAdaptivePageRoute(builder: (_) => page)),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-              ],
-              if (kDebugMode) ...[
-                _buildSectionHeader(context, 'DEVELOPMENT'),
-                const SizedBox(height: 8),
-                _buildCard(
-                  context,
-                  isDark,
-                  isIos,
-                  children: [
-                    SwitchListTile(
-                      title: const Text('Allow Ledger creation'),
-                      value: ref.watch(ledgerCreationEnabledProvider),
-                      onChanged: ref
-                          .read(ledgerCreationEnabledProvider.notifier)
-                          .setEnabled,
-                    ),
                   ],
                 ),
                 const SizedBox(height: 24),

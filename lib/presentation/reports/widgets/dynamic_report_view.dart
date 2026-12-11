@@ -357,24 +357,29 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                             : () => _exportDynamicCsv(report),
                         type: AdaptiveButtonType.secondary,
                         height: 48,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              AdaptiveThemeHelper.isIos(context)
-                                  ? CupertinoIcons.table
-                                  : Icons.table_view_rounded,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Export Excel (CSV)',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                AdaptiveThemeHelper.isIos(context)
+                                    ? CupertinoIcons.table
+                                    : Icons.table_view_rounded,
+                                size: 18,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              const Text(
+                                'Export Excel (CSV)',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -386,24 +391,29 @@ class _DynamicReportViewState extends ConsumerState<DynamicReportView> {
                             : () => _printDynamicPdf(report),
                         type: AdaptiveButtonType.primary,
                         height: 48,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              AdaptiveThemeHelper.isIos(context)
-                                  ? CupertinoIcons.printer
-                                  : Icons.print_rounded,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Print / PDF',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                AdaptiveThemeHelper.isIos(context)
+                                    ? CupertinoIcons.printer
+                                    : Icons.print_rounded,
+                                size: 18,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              const Text(
+                                'Print / PDF',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

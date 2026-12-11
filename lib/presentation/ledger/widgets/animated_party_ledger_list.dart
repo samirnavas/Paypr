@@ -68,8 +68,8 @@ class _AnimatedPartyLedgerListState extends State<AnimatedPartyLedgerList> {
         final entry = widget.entries[index];
         final isGave = entry.type == EntryType.gave;
         final color = isGave
-            ? Theme.of(context).colorScheme.adjustment
-            : Theme.of(context).colorScheme.transfer;
+            ? Theme.of(context).colorScheme.expense
+            : Theme.of(context).colorScheme.income;
         final isNew =
             !MediaQuery.disableAnimationsOf(context) &&
             _newlyAddedEntryIds.contains(entry.id);

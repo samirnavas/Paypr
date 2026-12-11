@@ -484,6 +484,83 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
     triggerBackgroundSync();
   }
 
+  /// Sets the net opening amount for an asset by posting the difference against
+  /// Opening Balance Equity. Existing opening entries remain in the audit trail.
+  Future<void> setAssetOpeningBalance({
+    required String accountId,
+    required int amountInCents,
+    required DateTime date,
+  }) async {
+    if (amountInCents < 0) {
+      throw ArgumentError('Opening balance must be zero or greater.');
+    }
+    await ensureInitialized();
+    AccessControlService.verifyPermission(currentRole, UserAction.editCompanySettings);
+    await requireLedgerProfile();
+    await postingEngine.ensureCompanyAccounts(currentCompanyId, fillLedgerDefaults: true);
+    final account = await (db.select(db.accounts)..where((row) =>
+        row.companyId.equals(currentCompanyId) & row.id.equals(accountId) &
+        row.isDeleted.equals(false) & row.isActive.equals(true))).getSingleOrNull();
+    if (account == null || account.type != AccountType.asset.name) {
+      throw ArgumentError('Choose an active asset account.');
+    }
+    final existingJournals = await (db.select(db.journals)..where((row) =>
+        row.companyId.equals(currentCompanyId) & row.isDeleted.equals(false) &
+        row.status.equals('posted') &
+        (row.journalNumber.like('JNL-OPENING%') | row.journalNumber.like('OB-%')))).get();
+    final ids = existingJournals.map((journal) => journal.id).toSet();
+    var existingOpening = 0;
+    if (ids.isNotEmpty) {
+      final lines = await (db.select(db.journalLines)..where((line) =>
+          line.companyId.equals(currentCompanyId) & line.accountId.equals(accountId) &
+          line.journalId.isIn(ids) & line.isDeleted.equals(false))).get();
+      existingOpening = lines.fold<int>(0, (sum, line) =>
+          sum + line.debitInCents - line.creditInCents);
+    }
+    final difference = amountInCents - existingOpening;
+    if (difference == 0) return;
+
+    final equityId = '${currentCompanyId}_${DefaultAccounts.openingBalanceEquityId}';
+    final now = DateTime.now();
+    final journalId = uuid.v4();
+    final magnitude = difference.abs();
+    final increasesAsset = difference > 0;
+    final effectiveDate = DateTime(date.year, date.month, date.day);
+    final narration = 'Opening balance adjustment · ${account.name}';
+    await postingEngine.postJournalEntry(
+      journal: JournalModel(
+        id: journalId,
+        companyId: currentCompanyId,
+        journalNumber: 'JNL-OPENING-ACCOUNT-${account.code}-${now.millisecondsSinceEpoch}',
+        date: effectiveDate,
+        narration: narration,
+        status: 'posted',
+        createdAt: now,
+        updatedAt: now,
+        lines: [
+          JournalLineModel(
+            id: uuid.v4(), companyId: currentCompanyId, journalId: journalId,
+            accountId: accountId,
+            debitInCents: increasesAsset ? magnitude : 0,
+            creditInCents: increasesAsset ? 0 : magnitude,
+            narration: narration, createdAt: now, updatedAt: now,
+          ),
+          JournalLineModel(
+            id: uuid.v4(), companyId: currentCompanyId, journalId: journalId,
+            accountId: equityId,
+            debitInCents: increasesAsset ? 0 : magnitude,
+            creditInCents: increasesAsset ? magnitude : 0,
+            narration: 'Opening Balance Equity offset', createdAt: now, updatedAt: now,
+          ),
+        ],
+      ),
+      userId: currentUserId,
+      opening: true,
+    );
+    updateStreamController.add(null);
+    triggerBackgroundSync();
+  }
+
   Future<List<JournalModel>> getJournals({
     DateTime? startDate,
     DateTime? endDate,

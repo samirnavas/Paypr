@@ -145,7 +145,7 @@ void main() {
       expect(find.text('+ Create New Workspace'), findsOneWidget);
     });
 
-    testWidgets('Ledger creation can be enabled and disabled during development',
+    testWidgets('Ledger creation remains available in onboarding',
         (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
@@ -168,12 +168,7 @@ void main() {
       final flag = container.read(ledgerCreationEnabledProvider.notifier);
       await flag.setEnabled(false);
       await tester.pumpAndSettle();
-
-      final disabledLedger = find.widgetWithText(
-        FilledButton,
-        'Ledger coming soon',
-      );
-      expect(tester.widget<FilledButton>(disabledLedger).onPressed, isNull);
+      expect(container.read(ledgerCreationEnabledProvider), isTrue);
 
       expect(find.text('Workspace name'), findsOneWidget);
       expect(find.text('Business details'), findsNothing);
@@ -191,8 +186,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.check_rounded), findsOneWidget);
 
-      await flag.setEnabled(true);
-      await tester.pumpAndSettle();
       final ledger = find.text('Ledger');
       await tester.ensureVisible(ledger);
       await tester.tap(ledger);

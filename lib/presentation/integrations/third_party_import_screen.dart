@@ -218,7 +218,9 @@ INVITEM	Server Rack Cabinet	42U Server Rack	45000	32000''';
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['csv', 'xlsx', 'xml', 'iif', 'txt'],
+        allowedExtensions: widget.csvOnly
+            ? ['csv', 'xlsx']
+            : ['csv', 'xlsx', 'xml', 'iif', 'txt'],
       );
       if (files.isEmpty) return;
       final file = files.first;

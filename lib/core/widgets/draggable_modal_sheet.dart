@@ -47,6 +47,7 @@ class DraggableModalSheet extends StatefulWidget {
 
 class _DraggableModalSheetState extends State<DraggableModalSheet> {
   final _internalController = DraggableScrollableController();
+  double _lastViewInsetsBottom = 0;
 
   DraggableScrollableController get _controller =>
       widget.controller ?? _internalController;
@@ -90,6 +91,29 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    if (viewInsetsBottom > 0 && _lastViewInsetsBottom == 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !_controller.isAttached ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        if (_controller.size < widget.maxChildSize) {
+          if (MediaQuery.disableAnimationsOf(context)) {
+            _controller.jumpTo(widget.maxChildSize);
+          } else {
+            _controller.animateTo(
+              widget.maxChildSize,
+              duration: AppMotion.content,
+              curve: Curves.easeOut,
+            );
+          }
+        }
+      });
+    }
+    _lastViewInsetsBottom = viewInsetsBottom;
+
     final isIos = AdaptiveThemeHelper.isIos(context);
     final isDark = Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;

@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' as drift;
+﻿import 'package:drift/drift.dart' as drift;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,7 +15,6 @@ import '../../data/local/outbox_helper.dart';
 import '../../domain/models/workspace_profile_header.dart';
 import '../providers/auth_providers.dart';
 import '../providers/database_providers.dart';
-import '../providers/ledger_creation_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/workspace_appearance.dart';
@@ -89,11 +88,6 @@ class _ProfileOnboardingScreenState
 
   void _handleCreate() async {
     if (_isCreating) return;
-    if (_selectedType == ProfileType.ledger &&
-        !ref.read(ledgerCreationEnabledProvider)) {
-      setState(() => _errorMessage = 'Ledger creation is disabled.');
-      return;
-    }
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() {
@@ -195,17 +189,13 @@ class _ProfileOnboardingScreenState
 
   @override
   Widget build(BuildContext context) {
-    final ledgerEnabled = ref.watch(ledgerCreationEnabledProvider);
-    final isExpense = _selectedType == ProfileType.expense || !ledgerEnabled;
-    final selectedType = isExpense ? ProfileType.expense : ProfileType.ledger;
+    final isExpense = _selectedType == ProfileType.expense;
+    final selectedType = _selectedType;
     final isIos = AdaptiveThemeHelper.isIos(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final disabledTypes = {
-      if (!ledgerEnabled || _isCreating) ProfileType.ledger,
-      if (_isCreating) ProfileType.expense,
-    };
+    final disabledTypes = _isCreating ? ProfileType.values.toSet() : <ProfileType>{};
 
     void selectType(ProfileType type) {
       if (disabledTypes.contains(type) || selectedType == type) return;
@@ -240,16 +230,12 @@ class _ProfileOnboardingScreenState
         children: [
           Icon(
             isIos
-                ? (ledgerEnabled
-                      ? CupertinoIcons.building_2_fill
-                      : CupertinoIcons.lock)
-                : (ledgerEnabled
-                      ? Icons.business_outlined
-                      : Icons.lock_outline_rounded),
+                ? CupertinoIcons.building_2_fill
+                : Icons.business_outlined,
             size: 18,
           ),
           Text(
-            ledgerEnabled ? 'Ledger' : 'Ledger coming soon',
+            'Ledger',
             textAlign: TextAlign.center,
           ),
         ],

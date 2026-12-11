@@ -2,12 +2,18 @@ import 'widgets/ledger_date_filter.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
+import '../../core/widgets/adaptive_icon_surface_button.dart';
+import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_search_field.dart';
+import '../../core/widgets/spring_morphing_fab.dart';
+import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/local/database.dart';
 import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/party_model.dart';
@@ -19,6 +25,7 @@ import '../providers/voucher_providers.dart';
 import 'add_entry_bottom_sheet.dart';
 import 'manual_journal_screen.dart';
 import 'voucher_composer_screen.dart';
+import 'transaction_type_sheet.dart';
 import 'widgets/ledger_transaction_detail_sheet.dart';
 import 'widgets/ledger_transaction_tile.dart';
 import 'widgets/party_transaction_voucher_sheet.dart';
@@ -190,56 +197,11 @@ Future<void> openLedgerTransaction(
   Party? party,
 }) async {
   final companyId = ref.read(activeCompanyIdProvider);
-  final options = <(String, IconData, VoucherType)>[
-    ("To Receive", Icons.schedule_rounded, VoucherType.sales),
-    ("To Pay", Icons.schedule_rounded, VoucherType.purchase),
-    ("Received", Icons.south_west_rounded, VoucherType.receipt),
-    ("Paid", Icons.north_east_rounded, VoucherType.payment),
-    if (party == null) ...[
-      ("Transfer", Icons.swap_horiz, VoucherType.contra),
-      ("Journal", Icons.menu_book_outlined, VoucherType.journal),
-    ],
-  ];
-  final type = await (AdaptiveThemeHelper.isIos(context)
-      ? showCupertinoModalPopup<VoucherType>(
-          context: context,
-          builder: (sheet) => CupertinoActionSheet(
-            title: const Text("Add Transaction"),
-            actions: [
-              for (final (label, _, type) in options)
-                CupertinoActionSheetAction(
-                  onPressed: () => Navigator.pop(sheet, type),
-                  child: Text(label),
-                ),
-            ],
-            cancelButton: CupertinoActionSheetAction(
-              onPressed: () => Navigator.pop(sheet),
-              child: const Text("Cancel"),
-            ),
-          ),
-        )
-      : showModalBottomSheet<VoucherType>(
-          context: context,
-          useSafeArea: true,
-          showDragHandle: true,
-          isScrollControlled: true,
-          builder: (sheet) => SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ListTile(title: Text("Add Transaction")),
-                  for (final (label, icon, type) in options)
-                    ListTile(
-                      leading: Icon(icon),
-                      title: Text(label),
-                      onTap: () => Navigator.pop(sheet, type),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ));
+  final type = await showTransactionTypeSheet(context);
+  if (party != null &&
+      (type == VoucherType.contra || type == VoucherType.journal)) {
+    return;
+  }
   if (type == null ||
       !context.mounted ||
       ref.read(activeCompanyIdProvider) != companyId) {
@@ -386,7 +348,7 @@ Future<void> showArchivedLedgerParties(
 
 typedef _HistoryRow = ({
   VoucherModel? voucher,
-  JournalTableData? journal,
+  JournalModel? journal,
   _ActivityRow? legacy,
 });
 
@@ -399,9 +361,7 @@ final _transactionHistory = FutureProvider.autoDispose
       final repo = ref.watch(voucherRepositoryProvider);
       final parties = await ref.watch(_transactionParties.future);
       final vouchers = await repo.getVouchers();
-      final journals = await (db.select(
-        db.journals,
-      )..where((j) => j.companyId.equals(id))).get();
+      final journals = await ref.read(journalEntriesProvider.future);
       final represented = <String>{
         for (final voucher in vouchers) "vch_entry_${voucher.id}",
         for (final journal in journals) ...[
@@ -484,8 +444,7 @@ final _transactionHistory = FutureProvider.autoDispose
         }
       }
       for (final j in journals) {
-        if ((!j.isDeleted || j.status == "voided") &&
-            !legacyByJournal.contains(j.id) &&
+        if (!legacyByJournal.contains(j.id) &&
             !vouchersById.contains(j.voucherId) &&
             within(j.date) &&
             (partyJournalIds == null || partyJournalIds.contains(j.id)) &&
@@ -537,8 +496,13 @@ bool _isHistoryObligation(_HistoryRow row) {
 }
 
 class LedgerTransactionsView extends ConsumerStatefulWidget {
-  const LedgerTransactionsView({super.key, this.partyId});
+  const LedgerTransactionsView({
+    super.key,
+    this.partyId,
+    this.isStandalone = false,
+  });
   final String? partyId;
+  final bool isStandalone;
   @override
   ConsumerState<LedgerTransactionsView> createState() =>
       _LedgerTransactionsViewState();
@@ -553,10 +517,53 @@ class _LedgerTransactionsViewState
   VoucherType? _type;
   DateTimeRange? _range;
   _TransactionScope _scope = _TransactionScope.all;
+  bool _fabExtended = true;
+
+  bool _handleScroll(UserScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.direction != ScrollDirection.idle) {
+      final extended = notification.direction == ScrollDirection.forward;
+      if (_fabExtended != extended) setState(() => _fabExtended = extended);
+    }
+    return false;
+  }
 
   @override
-  Widget build(BuildContext context) =>
-      Material(type: MaterialType.transparency, child: _buildHistory(context));
+  Widget build(BuildContext context) {
+    final content = Material(
+      type: MaterialType.transparency,
+      child: _buildHistory(context),
+    );
+    if (!widget.isStandalone) return content;
+
+    final colorScheme = Theme.of(context).colorScheme;
+    return AdaptiveScaffold(
+      title: 'Transactions',
+      floatingActionButton: SpringMorphingFab(
+        key: const Key('ledger_transactions_fab'),
+        isExtended:
+            _fabExtended && MediaQuery.textScalerOf(context).scale(14) <= 21,
+        icon: Icons.add_rounded,
+        label: 'Add transaction',
+        backgroundColor: colorScheme.primaryContainer,
+        foregroundColor: colorScheme.onPrimaryContainer,
+        onPressed: () async {
+          final type = await showTransactionTypeSheet(context);
+          if (!context.mounted || type == null) return;
+          await Navigator.of(context).push(createAdaptivePageRoute(
+            builder: (_) => type == VoucherType.journal
+                ? const ManualJournalScreen()
+                : VoucherComposerScreen(initialType: type),
+          ));
+        },
+      ),
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: _handleScroll,
+        child: content,
+      ),
+    );
+  }
 
   Widget _buildHistory(BuildContext context) {
     final parties =
@@ -599,119 +606,154 @@ class _LedgerTransactionsViewState
     final filtered = rows.take(_limit).toList();
 
     final isIos = AdaptiveThemeHelper.isIos(context);
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: isIos
-              ? CupertinoSearchTextField(
-                  placeholder: "Search transactions",
-                  onChanged: _search,
-                )
-              : SearchBar(
-                  hintText: 'Search transactions',
-                  leading: const Icon(Icons.search),
-                  onChanged: _search,
-                ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
-          child: Row(
-            children: [
-              Expanded(
-                child: isIos
-                    ? CupertinoSlidingSegmentedControl<_TransactionScope>(
-                        groupValue: _scope,
-                        children: const {
-                          _TransactionScope.all: Text('All'),
-                          _TransactionScope.moneyMovement: Text('Money'),
-                          _TransactionScope.obligations: Text('Obligations'),
-                        },
-                        onValueChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              _scope = v;
-                              _limit = _pageSize;
-                            });
-                          }
-                        },
-                      )
-                    : SegmentedButton<_TransactionScope>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: _TransactionScope.all,
-                            label: Text('All'),
-                          ),
-                          ButtonSegment(
-                            value: _TransactionScope.moneyMovement,
-                            label: Text('Money Movement'),
-                          ),
-                          ButtonSegment(
-                            value: _TransactionScope.obligations,
-                            label: Text('Obligations'),
-                          ),
-                        ],
-                        selected: {_scope},
-                        onSelectionChanged: (s) => setState(() {
-                          _scope = s.first;
-                          _limit = _pageSize;
-                        }),
+    return CustomScrollView(
+      key: PageStorageKey((companyId, activeParty, _type, _range, _query)),
+      physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverFloatingHeader(
+          child: Material(
+            color:
+                Scaffold.maybeOf(context)?.widget.backgroundColor ??
+                Theme.of(context).scaffoldBackgroundColor,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AdaptiveSearchField(
+                          hint: 'Search transactions',
+                          onChanged: _search,
+                        ),
                       ),
-              ),
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: activeParty != null || _type != null || _range != null
-                    ? "Filters applied"
-                    : "Filters",
-                icon: Icon(
-                  Icons.filter_list,
-                  color: activeParty != null || _type != null || _range != null
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
+                      const SizedBox(width: 10),
+                      AdaptiveIconSurfaceButton(
+                        icon: isIos
+                            ? CupertinoIcons.slider_horizontal_3
+                            : Icons.filter_list_rounded,
+                        isActive:
+                            activeParty != null ||
+                            _type != null ||
+                            _range != null,
+                        filledActive: true,
+                        tooltip:
+                            activeParty != null ||
+                                _type != null ||
+                                _range != null
+                            ? 'Filters applied'
+                            : 'Filters',
+                        onTap: () => _showFilters(parties, activeParty),
+                      ),
+                    ],
+                  ),
                 ),
-                onPressed: () => _showFilters(parties, activeParty),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: isIos
+                            ? CupertinoSlidingSegmentedControl<_TransactionScope>(
+                                groupValue: _scope,
+                                children: const {
+                                  _TransactionScope.all: Text('All'),
+                                  _TransactionScope.moneyMovement: Text(
+                                    'Money',
+                                  ),
+                                  _TransactionScope.obligations: Text(
+                                    'Pending',
+                                  ),
+                                },
+                                onValueChanged: (v) {
+                                  if (v != null) {
+                                    setState(() {
+                                      _scope = v;
+                                      _limit = _pageSize;
+                                    });
+                                  }
+                                },
+                              )
+                            : SegmentedButton<_TransactionScope>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(
+                                    value: _TransactionScope.all,
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text('All', maxLines: 1),
+                                    ),
+                                  ),
+                                  ButtonSegment(
+                                    value: _TransactionScope.moneyMovement,
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Money Movement',
+                                        maxLines: 1,
+                                      ),
+                                    ),
+                                  ),
+                                  ButtonSegment(
+                                    value: _TransactionScope.obligations,
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text('Pending', maxLines: 1),
+                                    ),
+                                  ),
+                                ],
+                                selected: {_scope},
+                                onSelectionChanged: (s) => setState(() {
+                                  _scope = s.first;
+                                  _limit = _pageSize;
+                                }),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+              ],
+            ),
           ),
         ),
-        const Divider(height: 1),
-        Expanded(
-          child: result.isLoading && !result.hasValue
-              ? const _Loading()
-              : result.hasError
-              ? _Retry(onRetry: () => ref.invalidate(page))
-              : filtered.isEmpty
-              ? Center(
-                  child: Text(
-                    activeParty == null &&
-                            _type == null &&
-                            _range == null &&
-                            _query.isEmpty
-                        ? 'No transactions yet'
-                        : 'No matching transactions',
-                  ),
-                )
-              : ListView.separated(
-                  key: PageStorageKey((
-                    companyId,
-                    activeParty,
-                    _type,
-                    _range,
-                    _query,
-                  )),
-                  padding: const EdgeInsets.only(bottom: 88),
-                  itemCount: filtered.length + (rows.length > _limit ? 1 : 0),
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1, indent: 64),
-                  itemBuilder: (_, index) => index == filtered.length
-                      ? TextButton(
-                          onPressed: () => setState(() => _limit += _pageSize),
-                          child: const Text('Load more'),
-                        )
-                      : _historyTile(filtered[index]),
-                ),
-        ),
+        if (result.isLoading && !result.hasValue)
+          const SliverFillRemaining(hasScrollBody: false, child: _Loading())
+        else if (result.hasError)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _Retry(onRetry: () => ref.invalidate(page)),
+          )
+        else if (filtered.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Text(
+                activeParty == null &&
+                        _type == null &&
+                        _range == null &&
+                        _query.isEmpty
+                    ? 'No transactions yet'
+                    : 'No matching transactions',
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 104),
+            sliver: SliverList.separated(
+              itemCount: filtered.length + (rows.length > _limit ? 1 : 0),
+              separatorBuilder: (_, _) => const Divider(height: 1, indent: 64),
+              itemBuilder: (_, index) => index == filtered.length
+                  ? TextButton(
+                      onPressed: () => setState(() => _limit += _pageSize),
+                      child: const Text('Load more'),
+                    )
+                  : _historyTile(filtered[index]),
+            ),
+          ),
       ],
     );
   }
@@ -859,10 +901,31 @@ class _LedgerTransactionsViewState
         v != null &&
         (v.type == VoucherType.sales || v.type == VoucherType.purchase) &&
         v.paymentMode == PaymentMode.credit;
-    final isVoided =
-        v?.status == VoucherStatus.voided || j?.status == 'voided';
+    final isVoided = v?.status == VoucherStatus.voided || j?.status == 'voided';
     final isDraft = v?.status == VoucherStatus.draft;
     final amountCents = v?.totalAmountInCents ?? j!.totalAmountInCents;
+    final summaries =
+        ref.watch(voucherSettlementSummariesProvider).asData?.value ??
+        const <String, VoucherSettlementSummary>{};
+    String? statusBadge;
+    if (v != null && isObligation && !isVoided && !isDraft) {
+      final summary = summaries[v.id];
+      final outstanding = summary?.outstandingInCents ?? v.totalAmountInCents;
+      final settled = summary?.allocatedInCents ?? 0;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final isOverdue =
+          outstanding > 0 && v.dueDate != null && v.dueDate!.isBefore(today);
+      if (outstanding <= 0) {
+        statusBadge = 'Paid';
+      } else if (isOverdue) {
+        statusBadge = 'Overdue';
+      } else if (settled > 0) {
+        statusBadge = 'Partially paid';
+      } else {
+        statusBadge = 'Unpaid';
+      }
+    }
 
     return LedgerTransactionRow(
       title: title,
@@ -872,41 +935,17 @@ class _LedgerTransactionsViewState
       currencyCode: currency,
       isIncoming: isIncoming,
       isObligation: isObligation,
+      voucherType: v?.type ?? (j != null ? VoucherType.journal : null),
       isTransfer: isTransfer,
       isVoided: isVoided,
       isDraft: isDraft,
+      statusBadge: statusBadge,
       onTap: () {
-        JournalModel? journalModel;
-        if (j != null) {
-          journalModel = JournalModel(
-            id: j.id,
-            companyId: j.companyId,
-            journalNumber: j.journalNumber,
-            voucherId: j.voucherId,
-            date: j.date,
-            narration: j.narration,
-            status: j.status,
-            createdAt: j.createdAt,
-            updatedAt: j.updatedAt,
-            lines: [
-              JournalLineModel(
-                id: '${j.id}_summary',
-                companyId: j.companyId,
-                journalId: j.id,
-                accountId: '',
-                debitInCents: j.totalAmountInCents,
-                creditInCents: 0,
-                createdAt: j.createdAt,
-                updatedAt: j.updatedAt,
-              ),
-            ],
-          );
-        }
         showLedgerTransactionDetailSheet(
           context: context,
           ref: ref,
           voucher: v,
-          journal: journalModel,
+          journal: j,
         );
       },
     );

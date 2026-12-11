@@ -71,23 +71,21 @@ void main() {
       await dbA.close();
     });
 
-    test('Disabled Ledger creation leaves no workspace or queued writes', () async {
+    test('Legacy disabled callback cannot block Ledger workspace creation', () async {
       final profiles = DriftProfileRepository(
         db: dbA,
         syncEngine: syncEngineA,
         ledgerCreationEnabled: () => false,
       );
 
-      await expectLater(
-        profiles.createProfile(
+      final created = await profiles.createProfile(
           name: 'Blocked Ledger',
           type: ProfileType.ledger,
           accountId: testUserId,
-        ),
-        throwsStateError,
       );
-      expect(await dbA.select(dbA.profiles).get(), isEmpty);
-      expect(await dbA.select(dbA.syncOutbox).get(), isEmpty);
+      expect(created.id, isNotEmpty);
+      expect(await dbA.select(dbA.profiles).get(), hasLength(1));
+      expect(await dbA.select(dbA.syncOutbox).get(), isNotEmpty);
     });
 
     test('Workspace setup stores and syncs business and bank details', () async {

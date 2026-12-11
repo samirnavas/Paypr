@@ -125,9 +125,9 @@ void main() {
           mapper.substitute(null, 'path', 'fill', const Color(0xfff4b99d)),
           colors.primary,
         );
-        await tester.tap(find.text('Ledger coming soon'), warnIfMissed: false);
+        await tester.tap(find.text('Ledger'), warnIfMissed: false);
         await tester.pumpAndSettle();
-        expect(find.text('See where your money goes'), findsOneWidget);
+        expect(find.text("Keep track of what you're owed"), findsOneWidget);
 
         final appearance = find.byType(WorkspaceAppearancePicker);
         await tester.ensureVisible(appearance);

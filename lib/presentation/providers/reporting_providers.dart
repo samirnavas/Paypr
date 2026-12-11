@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show DateTimeRange;
+﻿import 'package:flutter/material.dart' show DateTimeRange;
 import '../../data/local/ledger_entry_balance.dart';
 import 'package:drift/drift.dart';
 import '../../core/utils/date_formatter.dart';
@@ -8,107 +8,12 @@ import '../../data/models/transaction_model.dart';
 import '../../data/models/party_model.dart';
 import '../../data/models/voucher_model.dart';
 import '../../data/reporting/financial_statement_engine.dart';
-import '../../data/reporting/inventory_report_engine.dart';
 import '../../data/reporting/report_catalog.dart';
 import '../../data/reporting/report_models.dart';
 import 'company_providers.dart';
 import 'inventory_providers.dart';
 import 'ledger_providers.dart';
 import 'voucher_providers.dart';
-
-const ledgerReports = [
-  ReportMetadata(
-    id: 'rpt_party_balances',
-    title: 'Outstanding balances',
-    category: ReportCategory.financial,
-    description: 'Amounts to receive or pay, by party.',
-  ),
-  ReportMetadata(
-    id: 'rpt_day_book',
-    title: 'Transaction register',
-    category: ReportCategory.financial,
-    description: 'Ledger transaction history by date, including voids.',
-  ),
-  ReportMetadata(
-    id: 'rpt_payments',
-    title: 'Payment summary',
-    category: ReportCategory.financial,
-    description: 'Payments received and paid, based on posted cash or bank movements.',
-  ),
-  ReportMetadata(
-    id: 'rpt_general_ledger',
-    title: 'General Ledger',
-    category: ReportCategory.financial,
-    description: 'Posted journal lines by account with opening, running, and closing balances.',
-  ),
-  ReportMetadata(
-    id: 'rpt_cash_bank_book',
-    title: 'Cash & Bank Book',
-    category: ReportCategory.financial,
-    description: 'Posted cash and bank inflows, outflows, and running balances.',
-  ),
-  ReportMetadata(
-    id: 'rpt_journal_register',
-    title: 'Journal Register',
-    category: ReportCategory.financial,
-    description: 'Chronological register of posted journals and total debits/credits.',
-  ),
-  ReportMetadata(
-    id: 'rpt_receipt_register',
-    title: 'Receipt Register',
-    category: ReportCategory.salesReceivables,
-    description: 'Posted customer and account receipt vouchers.',
-  ),
-  ReportMetadata(
-    id: 'rpt_payment_register',
-    title: 'Payment Register',
-    category: ReportCategory.purchasesPayables,
-    description: 'Posted supplier and account payment vouchers.',
-  ),
-  ReportMetadata(
-    id: 'rpt_income_expense',
-    title: 'Income & Expense Report',
-    category: ReportCategory.financial,
-    description: 'Posted income and expense accounts for the selected period.',
-  ),
-  ReportMetadata(
-    id: 'rpt_account_group_summary',
-    title: 'Account Group Summary',
-    category: ReportCategory.financial,
-    description: 'Account balances grouped by Asset, Liability, Equity, Income, and Expense.',
-  ),
-  ReportMetadata(
-    id: 'rpt_receivables_aging',
-    title: 'Receivables Ageing',
-    category: ReportCategory.salesReceivables,
-    description: 'Open customer invoices grouped by overdue ageing buckets.',
-  ),
-  ReportMetadata(
-    id: 'rpt_payables_aging',
-    title: 'Payables Ageing',
-    category: ReportCategory.purchasesPayables,
-    description: 'Open supplier bills grouped by overdue ageing buckets.',
-  ),
-  ReportMetadata(
-    id: 'rpt_outstanding_bills',
-    title: 'Outstanding Bills',
-    category: ReportCategory.purchasesPayables,
-    description: 'Open sales invoices and purchase bills with paid and remaining balances.',
-  ),
-  ReportMetadata(
-    id: 'rpt_transaction_audit',
-    title: 'Transaction Audit',
-    category: ReportCategory.financial,
-    description: 'Audit trail of voucher creations, voids, replacements, and journal postings.',
-  ),
-];
-
-const ledgerStatementIds = {
-  'rpt_balance_sheet',
-  'rpt_pnl',
-  'rpt_trial_balance',
-  'rpt_cash_flow',
-};
 
 class ReportDateRangeNotifier extends Notifier<DateTimeRange?> {
   @override
@@ -135,9 +40,8 @@ final reportAccountIdProvider =
 );
 
 final reportCatalogProvider = Provider<List<ReportMetadata>>((ref) {
-  return ref.watch(activeCompanyProvider).isLedger
-      ? [...ledgerReports, ...ReportCatalog.allReports.where((report) => ledgerStatementIds.contains(report.id))]
-      : ReportCatalog.allReports;
+  ref.watch(activeCompanyProvider);
+  return ReportCatalog.allReports;
 });
 
 class SelectedReportCategoryNotifier extends Notifier<ReportCategory?> {
@@ -176,7 +80,7 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
         ? 'All dates'
         : '${DateFormatter.formatShortDate(dateRange.start)} – ${DateFormatter.formatShortDate(dateRange.end)}';
 
-    if (ledgerStatementIds.contains(reportId)) {
+    if (ReportCatalog.coreStatementIds.contains(reportId)) {
       final ledger = ref.watch(driftLedgerRepositoryProvider);
       ref.watch(ledgerFinancialUpdatesProvider);
       final accounts = await ledger.getAccounts();
@@ -219,7 +123,7 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
         ).copyWithDateRange(dateLabel),
       };
     }
-    final metadata = ledgerReports.where((report) => report.id == reportId).firstOrNull;
+    final metadata = ReportCatalog.getById(reportId);
     if (metadata == null) throw ArgumentError.value(reportId, 'reportId');
 
     ref.watch(ledgerUpdatesStreamProvider);
@@ -850,12 +754,6 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
         entries: convertedEntries,
       );
 
-    case 'rpt_stock_summary':
-      return InventoryReportEngine.generateStockSummary(items: items);
-
-    case 'rpt_low_stock':
-      return InventoryReportEngine.generateLowStockRegister(items: items);
-
     default:
       return FinancialStatementEngine.generateBalanceSheet(
         company: company,
@@ -867,125 +765,5 @@ final dynamicReportDataProvider = FutureProvider.family<ReportData, String>((ref
         journalLines: convertedJournalLines,
       );
   }
-});
-
-class DashboardBiMetrics {
-  final int totalIncomeInCents;
-  final int totalExpenseInCents;
-  final int netProfitInCents;
-  final int totalReceivableInCents;
-  final int totalPayableInCents;
-  final double salesVelocityPerDayInCents;
-  final List<MonthlyTrendPoint> monthlyTrends;
-  final List<CategoryShare> topExpenseCategories;
-
-  const DashboardBiMetrics({
-    required this.totalIncomeInCents,
-    required this.totalExpenseInCents,
-    required this.netProfitInCents,
-    required this.totalReceivableInCents,
-    required this.totalPayableInCents,
-    required this.salesVelocityPerDayInCents,
-    required this.monthlyTrends,
-    required this.topExpenseCategories,
-  });
-}
-
-class MonthlyTrendPoint {
-  final String monthLabel;
-  final int incomeInCents;
-  final int expenseInCents;
-
-  const MonthlyTrendPoint({
-    required this.monthLabel,
-    required this.incomeInCents,
-    required this.expenseInCents,
-  });
-}
-
-class CategoryShare {
-  final String categoryName;
-  final int amountInCents;
-  final double percentage;
-
-  const CategoryShare({
-    required this.categoryName,
-    required this.amountInCents,
-    required this.percentage,
-  });
-}
-
-final dashboardBiMetricsProvider = FutureProvider<DashboardBiMetrics>((ref) async {
-  final (totalReceivable, totalPayable) = await ref.watch(businessSummaryProvider.future);
-  final vouchers = await ref.watch(vouchersListProvider(null).future);
-
-  int totalIncome = 0;
-  int totalExpense = 0;
-
-  final Map<String, int> monthlyIncome = {};
-  final Map<String, int> monthlyExpense = {};
-  final Map<String, int> expenseCategories = {};
-
-  final now = DateTime.now();
-  final monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-  // Seed last 4 months
-  for (int i = 3; i >= 0; i--) {
-    final d = DateTime(now.year, now.month - i, 1);
-    final key = '${monthNames[d.month - 1]} ${d.year.toString().substring(2)}';
-    monthlyIncome[key] = 0;
-    monthlyExpense[key] = 0;
-  }
-
-  for (final v in vouchers) {
-    final isIncome = v.type == VoucherType.sales || v.type == VoucherType.receipt || v.type == VoucherType.income;
-    final isExpense = v.type == VoucherType.purchase || v.type == VoucherType.payment || v.type == VoucherType.expense;
-
-    if (isIncome) {
-      totalIncome += v.totalAmountInCents;
-      final mKey = '${monthNames[v.date.month - 1]} ${v.date.year.toString().substring(2)}';
-      if (monthlyIncome.containsKey(mKey)) {
-        monthlyIncome[mKey] = (monthlyIncome[mKey] ?? 0) + v.totalAmountInCents;
-      }
-    } else if (isExpense) {
-      totalExpense += v.totalAmountInCents;
-      final mKey = '${monthNames[v.date.month - 1]} ${v.date.year.toString().substring(2)}';
-      if (monthlyExpense.containsKey(mKey)) {
-        monthlyExpense[mKey] = (monthlyExpense[mKey] ?? 0) + v.totalAmountInCents;
-      }
-      final cat = (v.narration != null && v.narration!.trim().isNotEmpty)
-          ? v.narration!.trim()
-          : (v.type == VoucherType.purchase ? 'Stock Purchases' : (v.type == VoucherType.expense ? 'Expenses' : 'Vendor Payments'));
-      expenseCategories[cat] = (expenseCategories[cat] ?? 0) + v.totalAmountInCents;
-    }
-  }
-
-  final trends = monthlyIncome.keys.map((k) {
-    return MonthlyTrendPoint(
-      monthLabel: k,
-      incomeInCents: monthlyIncome[k] ?? 0,
-      expenseInCents: monthlyExpense[k] ?? 0,
-    );
-  }).toList();
-
-  final sortedCategories = expenseCategories.entries.toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  final top5 = sortedCategories.take(5).map((e) {
-    final pct = totalExpense > 0 ? (e.value / totalExpense) * 100 : 0.0;
-    return CategoryShare(categoryName: e.key, amountInCents: e.value, percentage: pct);
-  }).toList();
-
-  final salesVelocity = totalIncome > 0 ? (totalIncome / 30.0) : 0.0;
-
-  return DashboardBiMetrics(
-    totalIncomeInCents: totalIncome,
-    totalExpenseInCents: totalExpense,
-    netProfitInCents: totalIncome - totalExpense,
-    totalReceivableInCents: totalReceivable,
-    totalPayableInCents: totalPayable,
-    salesVelocityPerDayInCents: salesVelocity,
-    monthlyTrends: trends,
-    topExpenseCategories: top5,
-  );
 });
 

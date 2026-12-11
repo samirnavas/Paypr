@@ -1,4 +1,4 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/local/audit_service.dart';
 import '../../data/local/drift_voucher_repository.dart';
@@ -45,25 +45,9 @@ final salesInvoicesListProvider = FutureProvider<List<VoucherModel>>((ref) async
   return await repo.getVouchers(type: VoucherType.sales);
 });
 
-final salesOrdersListProvider = FutureProvider<List<VoucherModel>>((ref) async {
-  final repo = ref.watch(voucherRepositoryProvider);
-  return await repo.getVouchers(type: VoucherType.salesOrder);
-});
-
-final estimatesListProvider = FutureProvider<List<VoucherModel>>((ref) async {
-  final repo = ref.watch(voucherRepositoryProvider);
-  return await repo.getVouchers(type: VoucherType.estimate);
-});
-
 final purchasesListProvider = FutureProvider<List<VoucherModel>>((ref) async {
   final repo = ref.watch(voucherRepositoryProvider);
   return await repo.getVouchers(type: VoucherType.purchase);
-});
-
-final ordersAndEstimatesProvider = FutureProvider<List<VoucherModel>>((ref) async {
-  final repo = ref.watch(voucherRepositoryProvider);
-  final allVouchers = await repo.getVouchers();
-  return allVouchers.where((v) => v.type.isOrderOrEstimate).toList();
 });
 
 final draftAndHeldVouchersProvider = FutureProvider<List<VoucherModel>>((ref) async {
@@ -119,10 +103,7 @@ class VoucherController extends Notifier<void> {
   void _invalidateAll() {
     ref.invalidate(vouchersListProvider);
     ref.invalidate(salesInvoicesListProvider);
-    ref.invalidate(salesOrdersListProvider);
-    ref.invalidate(estimatesListProvider);
     ref.invalidate(purchasesListProvider);
-    ref.invalidate(ordersAndEstimatesProvider);
     ref.invalidate(draftAndHeldVouchersProvider);
     ref.invalidate(receivablesVouchersProvider);
     ref.invalidate(payablesVouchersProvider);
@@ -139,34 +120,6 @@ class VoucherController extends Notifier<void> {
     final posted = await repo.createVoucher(voucher);
     _invalidateAll();
     return posted;
-  }
-
-  Future<VoucherModel> convertEstimateToSalesOrder(String estimateId) async {
-    final repo = ref.read(voucherRepositoryProvider);
-    final order = await repo.convertEstimateToSalesOrder(estimateId);
-    _invalidateAll();
-    return order;
-  }
-
-  Future<VoucherModel> convertEstimateToSalesInvoice(String estimateId) async {
-    final repo = ref.read(voucherRepositoryProvider);
-    final invoice = await repo.convertEstimateToSalesInvoice(estimateId);
-    _invalidateAll();
-    return invoice;
-  }
-
-  Future<VoucherModel> convertSalesOrderToSalesInvoice(String salesOrderId) async {
-    final repo = ref.read(voucherRepositoryProvider);
-    final invoice = await repo.convertSalesOrderToSalesInvoice(salesOrderId);
-    _invalidateAll();
-    return invoice;
-  }
-
-  Future<VoucherModel> convertToInvoice(String orderOrEstimateId) async {
-    final repo = ref.read(voucherRepositoryProvider);
-    final invoice = await repo.convertToInvoice(orderOrEstimateId);
-    _invalidateAll();
-    return invoice;
   }
 
   Future<void> voidVoucher(String voucherId) async {

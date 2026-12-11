@@ -12,6 +12,7 @@ import '../settings/settings_screen.dart';
 import 'company_switcher_sheet.dart';
 import 'sync_settings_sheet.dart';
 import '../../core/widgets/paypr_logo.dart';
+import '../expense/expense_reports_screen.dart';
 
 class DashboardSidebarDrawer extends ConsumerWidget {
   const DashboardSidebarDrawer({super.key, this.onOpenArchivedParties});
@@ -397,7 +398,9 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                         Navigator.pop(context);
                         Navigator.of(context).push(
                           createAdaptivePageRoute(
-                            builder: (context) => const ReportingHubScreen(),
+                            builder: (context) => isExpense
+                                ? const ExpenseReportsScreen()
+                                : const ReportingHubScreen(),
                           ),
                         );
                       },

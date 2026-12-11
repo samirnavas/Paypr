@@ -9,7 +9,8 @@ import '../local/database.dart';
 import '../local/outbox_helper.dart';
 import '../local/ledger_command_writer.dart';
 import '../../core/network/ledger_sync_serializer.dart';
-import '../../core/network/drift_ledger_projection.dart' show hasLedgerJournalReversal;
+import '../../core/network/drift_ledger_projection.dart'
+    show hasLedgerJournalReversal;
 import '../models/account_model.dart';
 import '../models/accounting_period_model.dart';
 import '../models/audit_log_model.dart';
@@ -27,9 +28,9 @@ class VoucherPostingEngine {
 
   Future<void> _assertPeriodOpen(String companyId, DateTime date) async {
     final normalized = DateTime(date.year, date.month, date.day);
-    final company = await (_db.select(_db.companies)
-          ..where((t) => t.id.equals(companyId)))
-        .getSingleOrNull();
+    final company = await (_db.select(
+      _db.companies,
+    )..where((t) => t.id.equals(companyId))).getSingleOrNull();
     if (company?.booksLockedBefore != null) {
       final lock = DateTime(
         company!.booksLockedBefore!.year,
@@ -44,12 +45,22 @@ class VoucherPostingEngine {
       }
     }
 
-    final periods = await (_db.select(_db.accountingPeriods)
-          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
-        .get();
+    final periods =
+        await (_db.select(_db.accountingPeriods)..where(
+              (t) => t.companyId.equals(companyId) & t.isDeleted.equals(false),
+            ))
+            .get();
     for (final row in periods) {
-      final start = DateTime(row.startDate.year, row.startDate.month, row.startDate.day);
-      final end = DateTime(row.endDate.year, row.endDate.month, row.endDate.day);
+      final start = DateTime(
+        row.startDate.year,
+        row.startDate.month,
+        row.startDate.day,
+      );
+      final end = DateTime(
+        row.endDate.year,
+        row.endDate.month,
+        row.endDate.day,
+      );
       if (!normalized.isBefore(start) && !normalized.isAfter(end)) {
         final status = AccountingPeriodStatus.fromName(row.status);
         if (status.blocksPosting) {
@@ -71,20 +82,25 @@ class VoucherPostingEngine {
     Map<String, int>? initialWalletBalancesInCents,
   }) async {
     // Ensure canonical profile and company rows exist to guarantee foreign key referential integrity
-    final existingComp = await (_db.select(_db.companies)
-          ..where((c) => c.id.equals(company.id)))
-        .getSingleOrNull();
+    final existingComp = await (_db.select(
+      _db.companies,
+    )..where((c) => c.id.equals(company.id))).getSingleOrNull();
     final profileId = company.mode == CompanyMode.ledger
-        ? existingComp?.profileId ?? company.id : company.id;
-    final existingProf = await (_db.select(_db.profiles)
-          ..where((p) => p.id.equals(profileId)))
-        .getSingleOrNull();
+        ? existingComp?.profileId ?? company.id
+        : company.id;
+    final existingProf = await (_db.select(
+      _db.profiles,
+    )..where((p) => p.id.equals(profileId))).getSingleOrNull();
     if (existingProf == null) {
-      await _db.into(_db.profiles).insertOnConflictUpdate(
+      await _db
+          .into(_db.profiles)
+          .insertOnConflictUpdate(
             ProfilesCompanion.insert(
               id: profileId,
               name: company.name,
-              profileType: Value(company.mode == CompanyMode.ledger ? 'ledger' : 'expense'),
+              profileType: Value(
+                company.mode == CompanyMode.ledger ? 'ledger' : 'expense',
+              ),
               currencyCode: Value(company.currencyCode),
               createdAt: Value(company.createdAt),
               updatedAt: Value(company.updatedAt),
@@ -94,7 +110,9 @@ class VoucherPostingEngine {
     }
 
     if (existingComp == null) {
-      await _db.into(_db.companies).insertOnConflictUpdate(
+      await _db
+          .into(_db.companies)
+          .insertOnConflictUpdate(
             CompaniesCompanion.insert(
               id: company.id,
               profileId: Value(company.id),
@@ -109,9 +127,11 @@ class VoucherPostingEngine {
           );
     }
 
-    final existingCount = await (_db.select(_db.accounts)
-          ..where((t) => t.companyId.equals(company.id) & t.isDeleted.equals(false)))
-        .get();
+    final existingCount =
+        await (_db.select(_db.accounts)..where(
+              (t) => t.companyId.equals(company.id) & t.isDeleted.equals(false),
+            ))
+            .get();
 
     if (existingCount.isNotEmpty) return;
 
@@ -129,7 +149,9 @@ class VoucherPostingEngine {
     }
 
     for (final acc in accountsToSeed) {
-      await _db.into(_db.accounts).insertOnConflictUpdate(
+      await _db
+          .into(_db.accounts)
+          .insertOnConflictUpdate(
             AccountsCompanion.insert(
               id: acc.id,
               companyId: Value(company.id),
@@ -151,7 +173,9 @@ class VoucherPostingEngine {
 
       if (company.mode == CompanyMode.expenseTracker) {
         if (acc.kind == 'wallet' || acc.type == AccountType.asset) {
-          await _db.into(_db.expenseWallets).insertOnConflictUpdate(
+          await _db
+              .into(_db.expenseWallets)
+              .insertOnConflictUpdate(
                 ExpenseWalletsCompanion.insert(
                   id: acc.id,
                   profileId: company.id,
@@ -165,13 +189,18 @@ class VoucherPostingEngine {
                   syncStatus: const Value(SyncRecordStatus.synced),
                 ),
               );
-        } else if (acc.type == AccountType.expense || acc.type == AccountType.income) {
-          await _db.into(_db.expenseCategories).insertOnConflictUpdate(
+        } else if (acc.type == AccountType.expense ||
+            acc.type == AccountType.income) {
+          await _db
+              .into(_db.expenseCategories)
+              .insertOnConflictUpdate(
                 ExpenseCategoriesCompanion.insert(
                   id: acc.id,
                   profileId: company.id,
                   name: acc.name,
-                  categoryType: Value(acc.type == AccountType.income ? 'income' : 'expense'),
+                  categoryType: Value(
+                    acc.type == AccountType.income ? 'income' : 'expense',
+                  ),
                   parentCategoryId: Value(acc.parentAccountId),
                   isSystem: Value(acc.isSystem),
                   createdAt: Value(acc.createdAt),
@@ -184,16 +213,20 @@ class VoucherPostingEngine {
     }
 
     // If expense tracker wallets have initial balances, post a balanced opening journal entry
-    if (company.mode == CompanyMode.expenseTracker && initialWalletBalancesInCents != null) {
+    if (company.mode == CompanyMode.expenseTracker &&
+        initialWalletBalancesInCents != null) {
       final cashId = '${company.id}_${ExpenseTrackerDefaults.walletCashId}';
       final bankId = '${company.id}_${ExpenseTrackerDefaults.walletBankId}';
-      final equityId = '${company.id}_${ExpenseTrackerDefaults.openingBalanceEquityId}';
+      final equityId =
+          '${company.id}_${ExpenseTrackerDefaults.openingBalanceEquityId}';
 
-      final cashBal = initialWalletBalancesInCents[ExpenseTrackerDefaults.walletCashId] ??
+      final cashBal =
+          initialWalletBalancesInCents[ExpenseTrackerDefaults.walletCashId] ??
           initialWalletBalancesInCents[cashId] ??
           initialWalletBalancesInCents['cash'] ??
           0;
-      final bankBal = initialWalletBalancesInCents[ExpenseTrackerDefaults.walletBankId] ??
+      final bankBal =
+          initialWalletBalancesInCents[ExpenseTrackerDefaults.walletBankId] ??
           initialWalletBalancesInCents[bankId] ??
           initialWalletBalancesInCents['bank'] ??
           0;
@@ -206,46 +239,54 @@ class VoucherPostingEngine {
         final List<JournalLinesCompanion> lines = [];
 
         if (cashBal > 0) {
-          lines.add(JournalLinesCompanion.insert(
-            id: '${journalId}_cash',
-            companyId: Value(company.id),
-            journalId: journalId,
-            accountId: cashId,
-            debitInCents: Value(cashBal),
-            creditInCents: const Value(0),
-            narration: const Value('Opening Wallet Balance - Cash'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ));
+          lines.add(
+            JournalLinesCompanion.insert(
+              id: '${journalId}_cash',
+              companyId: Value(company.id),
+              journalId: journalId,
+              accountId: cashId,
+              debitInCents: Value(cashBal),
+              creditInCents: const Value(0),
+              narration: const Value('Opening Wallet Balance - Cash'),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
         }
 
         if (bankBal > 0) {
-          lines.add(JournalLinesCompanion.insert(
-            id: '${journalId}_bank',
-            companyId: Value(company.id),
-            journalId: journalId,
-            accountId: bankId,
-            debitInCents: Value(bankBal),
-            creditInCents: const Value(0),
-            narration: const Value('Opening Wallet Balance - Bank'),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ));
+          lines.add(
+            JournalLinesCompanion.insert(
+              id: '${journalId}_bank',
+              companyId: Value(company.id),
+              journalId: journalId,
+              accountId: bankId,
+              debitInCents: Value(bankBal),
+              creditInCents: const Value(0),
+              narration: const Value('Opening Wallet Balance - Bank'),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
         }
 
-        lines.add(JournalLinesCompanion.insert(
-          id: '${journalId}_equity',
-          companyId: Value(company.id),
-          journalId: journalId,
-          accountId: equityId,
-          debitInCents: const Value(0),
-          creditInCents: Value(totalEquity),
-          narration: const Value('Opening Balance Equity'),
-          createdAt: Value(now),
-          updatedAt: Value(now),
-        ));
+        lines.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_equity',
+            companyId: Value(company.id),
+            journalId: journalId,
+            accountId: equityId,
+            debitInCents: const Value(0),
+            creditInCents: Value(totalEquity),
+            narration: const Value('Opening Balance Equity'),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
 
-        await _db.into(_db.journals).insertOnConflictUpdate(
+        await _db
+            .into(_db.journals)
+            .insertOnConflictUpdate(
               JournalsCompanion.insert(
                 id: journalId,
                 companyId: Value(company.id),
@@ -275,18 +316,29 @@ class VoucherPostingEngine {
   /// Existing accounts and historical postings are retained.
   ///
   /// Idempotent if called multiple times: only missing accounts are inserted.
-  Future<List<AccountModel>> seedMissingLedgerAccountsFor(String companyId, {Set<String> requiredOptionalAccounts = const {}}) async {
-    final existingAccounts = await (_db.select(_db.accounts)
-          ..where((t) => t.companyId.equals(companyId)))
-        .get();
+  Future<List<AccountModel>> seedMissingLedgerAccountsFor(
+    String companyId, {
+    Set<String> requiredOptionalAccounts = const {},
+  }) async {
+    final existingAccounts = await (_db.select(
+      _db.accounts,
+    )..where((t) => t.companyId.equals(companyId))).get();
     final existingIds = existingAccounts.map((a) => a.id).toSet();
 
-    final standardAccounts = DefaultAccounts.getDefaultAccounts(companyId).where((account) =>
-        !DefaultAccounts.isOptionalSystemAccount(companyId, account.id) || requiredOptionalAccounts.contains(account.id));
-    final missingAccounts = standardAccounts.where((a) => !existingIds.contains(a.id)).toList();
+    final standardAccounts = DefaultAccounts.getDefaultAccounts(companyId)
+        .where(
+          (account) =>
+              !DefaultAccounts.isOptionalSystemAccount(companyId, account.id) ||
+              requiredOptionalAccounts.contains(account.id),
+        );
+    final missingAccounts = standardAccounts
+        .where((a) => !existingIds.contains(a.id))
+        .toList();
 
     for (final acc in missingAccounts) {
-      await _db.into(_db.accounts).insertOnConflictUpdate(
+      await _db
+          .into(_db.accounts)
+          .insertOnConflictUpdate(
             AccountsCompanion.insert(
               id: acc.id,
               companyId: Value(companyId),
@@ -313,21 +365,26 @@ class VoucherPostingEngine {
   /// Verifies that accounts exist for [companyId].
   /// If accounts are missing (for legacy companies created before transactional seeding),
   /// seeds them when first used for backwards compatibility.
-  Future<void> ensureCompanyAccounts(String companyId, {bool fillLedgerDefaults = false}) async {
+  Future<void> ensureCompanyAccounts(
+    String companyId, {
+    bool fillLedgerDefaults = false,
+  }) async {
     if (fillLedgerDefaults) {
       await seedMissingLedgerAccountsFor(companyId);
       return;
     }
-    final existingAccounts = await (_db.select(_db.accounts)
-          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
-        .get();
+    final existingAccounts =
+        await (_db.select(_db.accounts)..where(
+              (t) => t.companyId.equals(companyId) & t.isDeleted.equals(false),
+            ))
+            .get();
 
     if (existingAccounts.isNotEmpty) return;
 
     // Backward-compatibility: companies created before transactional seeding get accounts when first used.
-    final companyRow = await (_db.select(_db.companies)
-          ..where((t) => t.id.equals(companyId)))
-        .getSingleOrNull();
+    final companyRow = await (_db.select(
+      _db.companies,
+    )..where((t) => t.id.equals(companyId))).getSingleOrNull();
 
     final company = companyRow != null
         ? Company(
@@ -366,6 +423,22 @@ class VoucherPostingEngine {
       );
     }
 
+    if (voucher.partyId != null) {
+      final party =
+          await (_db.select(_db.parties)..where(
+                (row) =>
+                    row.id.equals(voucher.partyId!) &
+                    row.companyId.equals(voucher.companyId) &
+                    row.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
+      if (party == null) {
+        throw const VoucherValidationException(
+          'The selected entity does not exist in this company.',
+        );
+      }
+    }
+
     // 2. Transfer / Contra source differs from destination
     if (voucher.type == VoucherType.transfer ||
         voucher.type == VoucherType.contra) {
@@ -382,9 +455,13 @@ class VoucherPostingEngine {
     final companyId = voucher.companyId;
 
     if (voucher.walletAccountId != null) {
-      final walletAcc = await (_db.select(_db.accounts)
-            ..where((t) => t.id.equals(voucher.walletAccountId!) & t.isDeleted.equals(false)))
-          .getSingleOrNull();
+      final walletAcc =
+          await (_db.select(_db.accounts)..where(
+                (t) =>
+                    t.id.equals(voucher.walletAccountId!) &
+                    t.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
       if (walletAcc == null || walletAcc.companyId != companyId) {
         throw VoucherValidationException(
           'Wallet account ${voucher.walletAccountId} does not belong to company $companyId or does not exist.',
@@ -393,9 +470,13 @@ class VoucherPostingEngine {
     }
 
     if (voucher.toWalletAccountId != null) {
-      final toWalletAcc = await (_db.select(_db.accounts)
-            ..where((t) => t.id.equals(voucher.toWalletAccountId!) & t.isDeleted.equals(false)))
-          .getSingleOrNull();
+      final toWalletAcc =
+          await (_db.select(_db.accounts)..where(
+                (t) =>
+                    t.id.equals(voucher.toWalletAccountId!) &
+                    t.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
       if (toWalletAcc == null || toWalletAcc.companyId != companyId) {
         throw VoucherValidationException(
           'Destination wallet account ${voucher.toWalletAccountId} does not belong to company $companyId or does not exist.',
@@ -404,9 +485,13 @@ class VoucherPostingEngine {
     }
 
     if (voucher.categoryAccountId != null) {
-      final categoryAcc = await (_db.select(_db.accounts)
-            ..where((t) => t.id.equals(voucher.categoryAccountId!) & t.isDeleted.equals(false)))
-          .getSingleOrNull();
+      final categoryAcc =
+          await (_db.select(_db.accounts)..where(
+                (t) =>
+                    t.id.equals(voucher.categoryAccountId!) &
+                    t.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
       if (categoryAcc == null || categoryAcc.companyId != companyId) {
         throw VoucherValidationException(
           'Category account ${voucher.categoryAccountId} does not belong to company $companyId or does not exist.',
@@ -419,7 +504,8 @@ class VoucherPostingEngine {
         orElse: () => AccountType.expense,
       );
 
-      if (voucher.type == VoucherType.expense && catType != AccountType.expense) {
+      if (voucher.type == VoucherType.expense &&
+          catType != AccountType.expense) {
         throw VoucherValidationException(
           'Category account ${categoryAcc.name} must be of type Expense for an expense voucher. Found: ${catType.name}',
         );
@@ -441,37 +527,46 @@ class VoucherPostingEngine {
   }) async {
     return await _db.transaction(() async {
       final now = DateTime.now();
-      final commands = await LedgerCommandWriter.forCompany(_db, voucher.companyId);
+      final commands = await LedgerCommandWriter.forCompany(
+        _db,
+        voucher.companyId,
+      );
       await _assertPeriodOpen(voucher.companyId, voucher.date);
-      final existing = await (_db.select(_db.vouchers)
-            ..where((row) => row.id.equals(voucher.id)))
-          .getSingleOrNull();
+      final existing = await (_db.select(
+        _db.vouchers,
+      )..where((row) => row.id.equals(voucher.id))).getSingleOrNull();
       if (existing != null) {
         if (existing.companyId != voucher.companyId ||
             existing.isDeleted ||
             existing.status == 'voided') {
           throw const VoucherValidationException('Voucher ID is unavailable');
         }
-        final company = await (_db.select(_db.companies)
-              ..where((row) => row.id.equals(voucher.companyId)))
-            .getSingleOrNull();
-        if (company?.mode == 'ledger' && existing.status == 'posted' &&
-            VoucherType.values.any((type) =>
-                type.name == existing.type && type.isFinancialPosting)) {
+        final company = await (_db.select(
+          _db.companies,
+        )..where((row) => row.id.equals(voucher.companyId))).getSingleOrNull();
+        if (company?.mode == 'ledger' &&
+            existing.status == 'posted' &&
+            VoucherType.values.any(
+              (type) => type.name == existing.type && type.isFinancialPosting,
+            )) {
           final previous = _voucherFromRow(existing).copyWith(
             items: (jsonDecode(existing.itemsJson ?? '[]') as List)
-                .map((item) => VoucherItemModel.fromMap(item as Map<String, dynamic>))
+                .map(
+                  (item) =>
+                      VoucherItemModel.fromMap(item as Map<String, dynamic>),
+                )
                 .toList(),
           );
           Map<String, dynamic> comparable(VoucherModel model) => model.toMap()
-            ..removeWhere((key, _) => const {
-              'createdAt', 'updatedAt',
-            }.contains(key))
+            ..removeWhere(
+              (key, _) => const {'createdAt', 'updatedAt'}.contains(key),
+            )
             ..['date'] = model.date.millisecondsSinceEpoch ~/ 1000
             ..['dueDate'] = model.dueDate == null
                 ? null
                 : model.dueDate!.millisecondsSinceEpoch ~/ 1000;
-          if (jsonEncode(comparable(previous)) != jsonEncode(comparable(voucher))) {
+          if (jsonEncode(comparable(previous)) !=
+              jsonEncode(comparable(voucher))) {
             throw const VoucherValidationException(
               'Void the posted voucher and create a replacement to correct it',
             );
@@ -481,15 +576,17 @@ class VoucherPostingEngine {
       }
 
       // Prevent duplicate active voucher numbers for the same company and voucher type
-      final duplicateNumber = await (_db.select(_db.vouchers)
-            ..where((row) =>
-                row.companyId.equals(voucher.companyId) &
-                row.type.equals(voucher.type.name) &
-                row.voucherNumber.equals(voucher.voucherNumber) &
-                row.isDeleted.equals(false) &
-                row.status.isNotIn(const ['voided', 'cancelled']) &
-                row.id.equals(voucher.id).not()))
-          .getSingleOrNull();
+      final duplicateNumber =
+          await (_db.select(_db.vouchers)..where(
+                (row) =>
+                    row.companyId.equals(voucher.companyId) &
+                    row.type.equals(voucher.type.name) &
+                    row.voucherNumber.equals(voucher.voucherNumber) &
+                    row.isDeleted.equals(false) &
+                    row.status.isNotIn(const ['voided', 'cancelled']) &
+                    row.id.equals(voucher.id).not(),
+              ))
+              .getSingleOrNull();
       if (duplicateNumber != null) {
         throw VoucherValidationException(
           'Duplicate voucher number "${voucher.voucherNumber}" for ${voucher.type.name}.',
@@ -497,13 +594,26 @@ class VoucherPostingEngine {
       }
 
       // Ensure accounts exist for this company
-      await ensureCompanyAccounts(voucher.companyId, fillLedgerDefaults: commands != null);
-      if (voucher.taxInCents > 0 && (voucher.type == VoucherType.sales || voucher.type == VoucherType.purchase)) {
-        final taxAccount = voucher.type == VoucherType.sales ? DefaultAccounts.outputGstId : DefaultAccounts.inputGstId;
-        await seedMissingLedgerAccountsFor(voucher.companyId, requiredOptionalAccounts: {"${voucher.companyId}_$taxAccount"});
+      await ensureCompanyAccounts(
+        voucher.companyId,
+        fillLedgerDefaults: commands != null,
+      );
+      if (voucher.taxInCents > 0 &&
+          (voucher.type == VoucherType.sales ||
+              voucher.type == VoucherType.purchase)) {
+        final taxAccount = voucher.type == VoucherType.sales
+            ? DefaultAccounts.outputGstId
+            : DefaultAccounts.inputGstId;
+        await seedMissingLedgerAccountsFor(
+          voucher.companyId,
+          requiredOptionalAccounts: {"${voucher.companyId}_$taxAccount"},
+        );
       }
       if (voucher.categoryAccountId != null &&
-          DefaultAccounts.isOptionalSystemAccount(voucher.companyId, voucher.categoryAccountId!)) {
+          DefaultAccounts.isOptionalSystemAccount(
+            voucher.companyId,
+            voucher.categoryAccountId!,
+          )) {
         await seedMissingLedgerAccountsFor(
           voucher.companyId,
           requiredOptionalAccounts: {voucher.categoryAccountId!},
@@ -515,11 +625,13 @@ class VoucherPostingEngine {
               voucher.type == VoucherType.income ||
               voucher.type == VoucherType.payment ||
               voucher.type == VoucherType.expense)) {
-        final comp = await (_db.select(_db.companies)
-              ..where((t) => t.id.equals(voucher.companyId)))
-            .getSingleOrNull();
-        if (comp == null || CompanyMode.tryParse(comp.mode) != CompanyMode.expenseTracker) {
-          final fallbackId = (voucher.type == VoucherType.receipt ||
+        final comp = await (_db.select(
+          _db.companies,
+        )..where((t) => t.id.equals(voucher.companyId))).getSingleOrNull();
+        if (comp == null ||
+            CompanyMode.tryParse(comp.mode) != CompanyMode.expenseTracker) {
+          final fallbackId =
+              (voucher.type == VoucherType.receipt ||
                   voucher.type == VoucherType.income)
               ? DefaultAccounts.otherIncomeId
               : DefaultAccounts.indirectExpensesId;
@@ -534,8 +646,12 @@ class VoucherPostingEngine {
       await _validateVoucher(voucher);
 
       // 1. Insert or update the voucher record
-      final itemsJsonString = jsonEncode(voucher.items.map((i) => i.toMap()).toList());
-      await _db.into(_db.vouchers).insertOnConflictUpdate(
+      final itemsJsonString = jsonEncode(
+        voucher.items.map((i) => i.toMap()).toList(),
+      );
+      await _db
+          .into(_db.vouchers)
+          .insertOnConflictUpdate(
             VouchersCompanion.insert(
               id: voucher.id,
               companyId: Value(voucher.companyId),
@@ -569,12 +685,19 @@ class VoucherPostingEngine {
 
       // 2. Double-Entry Posting for Financial Vouchers
       JournalModel? posting;
-      if (voucher.type.isFinancialPosting && voucher.status == VoucherStatus.posted) {
+      if (voucher.type.isFinancialPosting &&
+          voucher.status == VoucherStatus.posted) {
         // Post balanced Journal Header & Lines
-        posting = await _postDoubleEntryJournal(voucher, useLegacyOutbox: commands == null);
+        posting = await _postDoubleEntryJournal(
+          voucher,
+          useLegacyOutbox: commands == null,
+        );
 
         // Maintain party subledger entry for party statement compatibility
-        await _postPartyLedgerEntry(voucher, normalizedPosting: commands == null ? null : posting);
+        await _postPartyLedgerEntry(
+          voucher,
+          normalizedPosting: commands == null ? null : posting,
+        );
 
         // Maintain inventory stock movements
         await _postInventoryStockMovements(voucher);
@@ -586,28 +709,32 @@ class VoucherPostingEngine {
 
       // 3. If this voucher converted a source order or estimate, mark source as converted
       if (voucher.sourceVoucherId != null) {
-        final sourceRow = await (_db.select(_db.vouchers)
-              ..where((t) =>
-                  t.id.equals(voucher.sourceVoucherId!) &
-                  t.companyId.equals(voucher.companyId)))
-            .getSingleOrNull();
-        final isConvertibleSource = sourceRow != null &&
+        final sourceRow =
+            await (_db.select(_db.vouchers)..where(
+                  (t) =>
+                      t.id.equals(voucher.sourceVoucherId!) &
+                      t.companyId.equals(voucher.companyId),
+                ))
+                .getSingleOrNull();
+        final isConvertibleSource =
+            sourceRow != null &&
             (sourceRow.type == VoucherType.salesOrder.name ||
                 sourceRow.type == VoucherType.purchaseOrder.name ||
                 sourceRow.type == VoucherType.estimate.name) &&
             sourceRow.status != VoucherStatus.voided.name &&
             sourceRow.status != VoucherStatus.cancelled.name;
         if (isConvertibleSource) {
-          await (_db.update(_db.vouchers)
-                ..where((t) =>
+          await (_db.update(_db.vouchers)..where(
+                (t) =>
                     t.id.equals(voucher.sourceVoucherId!) &
-                    t.companyId.equals(voucher.companyId)))
+                    t.companyId.equals(voucher.companyId),
+              ))
               .write(
-            const VouchersCompanion(
-              status: Value('converted'),
-              syncStatus: Value(SyncRecordStatus.pending),
-            ),
-          );
+                const VouchersCompanion(
+                  status: Value('converted'),
+                  syncStatus: Value(SyncRecordStatus.pending),
+                ),
+              );
         }
       }
 
@@ -624,11 +751,11 @@ class VoucherPostingEngine {
       // 5. Sync Outbox
       if (commands == null) {
         await enqueueMutation(
-        db: _db,
-        table: 'vouchers',
-        recordId: voucher.id,
-        type: 'INSERT',
-        fullRowMap: voucher.toMap(),
+          db: _db,
+          table: 'vouchers',
+          recordId: voucher.id,
+          type: 'INSERT',
+          fullRowMap: voucher.toMap(),
         );
       }
 
@@ -639,15 +766,17 @@ class VoucherPostingEngine {
   /// Posts a balanced Journal Header and Journal Lines for a Voucher.
   /// Enforces Total Debit == Total Credit.
   Future<JournalModel> _postDoubleEntryJournal(
-    VoucherModel voucher, {required bool useLegacyOutbox}
-  ) async {
+    VoucherModel voucher, {
+    required bool useLegacyOutbox,
+  }) async {
     final companyId = voucher.companyId;
     final totalAmount = voucher.totalAmountInCents;
     if (totalAmount <= 0) {
       throw UnbalancedJournalException(
         totalDebit: 0,
         totalCredit: 0,
-        message: 'Cannot post a transaction with zero or negative total amount.',
+        message:
+            'Cannot post a transaction with zero or negative total amount.',
       );
     }
 
@@ -661,11 +790,15 @@ class VoucherPostingEngine {
     final arAccountId = '${companyId}_${DefaultAccounts.arId}';
     final apAccountId = '${companyId}_${DefaultAccounts.apId}';
     final salesAccountId = '${companyId}_${DefaultAccounts.salesId}';
-    final purchasesAccountId = '${companyId}_${DefaultAccounts.purchasesCogsId}';
+    final purchasesAccountId =
+        '${companyId}_${DefaultAccounts.purchasesCogsId}';
     final outputGstAccountId = '${companyId}_${DefaultAccounts.outputGstId}';
     final inputGstAccountId = '${companyId}_${DefaultAccounts.inputGstId}';
-    final companyRow = await (_db.select(_db.companies)..where((t) => t.id.equals(companyId))).getSingleOrNull();
-    final isExpenseCompany = companyRow != null &&
+    final companyRow = await (_db.select(
+      _db.companies,
+    )..where((t) => t.id.equals(companyId))).getSingleOrNull();
+    final isExpenseCompany =
+        companyRow != null &&
         CompanyMode.tryParse(companyRow.mode) == CompanyMode.expenseTracker;
 
     final cashAccountId = isExpenseCompany
@@ -677,9 +810,12 @@ class VoucherPostingEngine {
     final operatingExpenseAccountId = isExpenseCompany
         ? '${companyId}_${ExpenseTrackerDefaults.otherExpensesId}'
         : '${companyId}_${DefaultAccounts.indirectExpensesId}';
-    final otherIncomeAccountId = '${companyId}_${DefaultAccounts.otherIncomeId}';
+    final otherIncomeAccountId =
+        '${companyId}_${DefaultAccounts.otherIncomeId}';
 
-    final liquidAccountId = (voucher.paymentMode == PaymentMode.bank || voucher.paymentMode == PaymentMode.upi)
+    final liquidAccountId =
+        (voucher.paymentMode == PaymentMode.bank ||
+            voucher.paymentMode == PaymentMode.upi)
         ? bankAccountId
         : cashAccountId;
 
@@ -690,7 +826,8 @@ class VoucherPostingEngine {
         // Sales Cr = taxable amount
         // Output GST Cr = tax
         final taxAmount = voucher.taxInCents;
-        final taxableAmount = !useLegacyOutbox ? totalAmount - taxAmount
+        final taxableAmount = !useLegacyOutbox
+            ? totalAmount - taxAmount
             : voucher.subtotalInCents > 0
             ? voucher.subtotalInCents
             : (totalAmount - taxAmount);
@@ -703,47 +840,53 @@ class VoucherPostingEngine {
             : 'Settlement via ${voucher.paymentMode.displayName} - ${voucher.partyName ?? "Customer"}';
 
         // AR / Liquid Debit Line
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: salesDrAccountId,
-          partyId: Value(voucher.partyId),
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value(salesDrNarration),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: salesDrAccountId,
+            partyId: Value(voucher.partyId),
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value(salesDrNarration),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
         // Sales Revenue Credit Line
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_sales',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: salesAccountId,
-          partyId: Value(voucher.partyId),
-          debitInCents: const Value(0),
-          creditInCents: Value(taxableAmount),
-          narration: Value('Sales Revenue #${voucher.voucherNumber}'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_sales',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: salesAccountId,
+            partyId: Value(voucher.partyId),
+            debitInCents: const Value(0),
+            creditInCents: Value(taxableAmount),
+            narration: Value('Sales Revenue #${voucher.voucherNumber}'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
         // Output GST Credit Line (if tax > 0)
         if (taxAmount > 0) {
-          linesToInsert.add(JournalLinesCompanion.insert(
-            id: '${journalId}_line_tax',
-            companyId: Value(companyId),
-            journalId: journalId,
-            accountId: outputGstAccountId,
-            partyId: Value(voucher.partyId),
-            debitInCents: const Value(0),
-            creditInCents: Value(taxAmount),
-            narration: Value('Output GST on Sales #${voucher.voucherNumber}'),
-            createdAt: Value(voucher.date),
-            updatedAt: Value(now),
-          ));
+          linesToInsert.add(
+            JournalLinesCompanion.insert(
+              id: '${journalId}_line_tax',
+              companyId: Value(companyId),
+              journalId: journalId,
+              accountId: outputGstAccountId,
+              partyId: Value(voucher.partyId),
+              debitInCents: const Value(0),
+              creditInCents: Value(taxAmount),
+              narration: Value('Output GST on Sales #${voucher.voucherNumber}'),
+              createdAt: Value(voucher.date),
+              updatedAt: Value(now),
+            ),
+          );
         }
         break;
 
@@ -753,39 +896,46 @@ class VoucherPostingEngine {
         // Input GST Dr = tax
         // AP Cr (credit) or Cash/Bank Cr (liquid) = total
         final taxAmount = voucher.taxInCents;
-        final taxableAmount = !useLegacyOutbox ? totalAmount - taxAmount
+        final taxableAmount = !useLegacyOutbox
+            ? totalAmount - taxAmount
             : voucher.subtotalInCents > 0
             ? voucher.subtotalInCents
             : (totalAmount - taxAmount);
 
         // Purchases / COGS Debit Line
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_purchases',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: purchasesAccountId,
-          partyId: Value(voucher.partyId),
-          debitInCents: Value(taxableAmount),
-          creditInCents: const Value(0),
-          narration: Value('Purchases #${voucher.voucherNumber}'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_purchases',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: purchasesAccountId,
+            partyId: Value(voucher.partyId),
+            debitInCents: Value(taxableAmount),
+            creditInCents: const Value(0),
+            narration: Value('Purchases #${voucher.voucherNumber}'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
         // Input GST Debit Line (if tax > 0)
         if (taxAmount > 0) {
-          linesToInsert.add(JournalLinesCompanion.insert(
-            id: '${journalId}_line_tax',
-            companyId: Value(companyId),
-            journalId: journalId,
-            accountId: inputGstAccountId,
-            partyId: Value(voucher.partyId),
-            debitInCents: Value(taxAmount),
-            creditInCents: const Value(0),
-            narration: Value('Input GST ITC on Purchases #${voucher.voucherNumber}'),
-            createdAt: Value(voucher.date),
-            updatedAt: Value(now),
-          ));
+          linesToInsert.add(
+            JournalLinesCompanion.insert(
+              id: '${journalId}_line_tax',
+              companyId: Value(companyId),
+              journalId: journalId,
+              accountId: inputGstAccountId,
+              partyId: Value(voucher.partyId),
+              debitInCents: Value(taxAmount),
+              creditInCents: const Value(0),
+              narration: Value(
+                'Input GST ITC on Purchases #${voucher.voucherNumber}',
+              ),
+              createdAt: Value(voucher.date),
+              updatedAt: Value(now),
+            ),
+          );
         }
 
         final purchaseCrAccountId = (voucher.paymentMode == PaymentMode.credit)
@@ -796,18 +946,20 @@ class VoucherPostingEngine {
             : 'Payment disbursed via ${voucher.paymentMode.displayName} - ${voucher.partyName ?? "Supplier"}';
 
         // AP / Liquid Credit Line
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: purchaseCrAccountId,
-          partyId: Value(voucher.partyId),
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value(purchaseCrNarration),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: purchaseCrAccountId,
+            partyId: Value(voucher.partyId),
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value(purchaseCrNarration),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.receipt:
@@ -818,31 +970,39 @@ class VoucherPostingEngine {
         final recCrAccId = voucher.partyId != null
             ? arAccountId
             : (voucher.categoryAccountId ?? otherIncomeAccountId);
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: recDrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value('Payment received via ${voucher.paymentMode.displayName}'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: recDrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value(
+              'Payment received via ${voucher.paymentMode.displayName}',
+            ),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: recCrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value('Settlement of receivable - ${voucher.partyName ?? "Customer"}'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: recCrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value(
+              'Settlement of receivable - ${voucher.partyName ?? "Customer"}',
+            ),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.payment:
@@ -853,65 +1013,78 @@ class VoucherPostingEngine {
             ? apAccountId
             : (voucher.categoryAccountId ?? operatingExpenseAccountId);
         final payCrAccId = voucher.walletAccountId ?? liquidAccountId;
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: payDrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value('Settlement of payable - ${voucher.partyName ?? "Supplier"}'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: payDrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value(
+              'Settlement of payable - ${voucher.partyName ?? "Supplier"}',
+            ),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: payCrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value('Payment disbursed via ${voucher.paymentMode.displayName}'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: payCrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value(
+              'Payment disbursed via ${voucher.paymentMode.displayName}',
+            ),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.expense:
         // EXPENSE Posting Rule:
         // Debit: categoryAccountId (or operatingExpenseAccountId fallback)
         // Credit: walletAccountId (or liquidAccountId fallback)
-        final expDrAccId = voucher.categoryAccountId ?? operatingExpenseAccountId;
+        final expDrAccId =
+            voucher.categoryAccountId ?? operatingExpenseAccountId;
         final expCrAccId = voucher.walletAccountId ?? liquidAccountId;
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: expDrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value(voucher.narration ?? 'Expense'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: expDrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value(voucher.narration ?? 'Expense'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: expCrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value(voucher.narration ?? 'Paid from wallet'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: expCrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value(voucher.narration ?? 'Paid from wallet'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.income:
@@ -921,31 +1094,35 @@ class VoucherPostingEngine {
         final incDrAccId = voucher.walletAccountId ?? liquidAccountId;
         final incCrAccId = voucher.categoryAccountId ?? otherIncomeAccountId;
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: incDrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value(voucher.narration ?? 'Received into wallet'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: incDrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value(voucher.narration ?? 'Received into wallet'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: incCrAccId,
-          partyId: Value(voucher.partyId),
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value(voucher.narration ?? 'Income'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: incCrAccId,
+            partyId: Value(voucher.partyId),
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value(voucher.narration ?? 'Income'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.transfer:
@@ -953,64 +1130,80 @@ class VoucherPostingEngine {
         // Debit: toWalletAccountId (or bank/cash fallback based on paymentMode)
         // Credit: walletAccountId (or cash/bank fallback based on paymentMode)
         final isTransferCashToBank = voucher.paymentMode == PaymentMode.bank;
-        final trfDrAccId = voucher.toWalletAccountId ?? (isTransferCashToBank ? bankAccountId : cashAccountId);
-        final trfCrAccId = voucher.walletAccountId ?? (isTransferCashToBank ? cashAccountId : bankAccountId);
+        final trfDrAccId =
+            voucher.toWalletAccountId ??
+            (isTransferCashToBank ? bankAccountId : cashAccountId);
+        final trfCrAccId =
+            voucher.walletAccountId ??
+            (isTransferCashToBank ? cashAccountId : bankAccountId);
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: trfDrAccId,
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value(voucher.narration ?? 'Fund Transfer Inflow'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: trfDrAccId,
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value(voucher.narration ?? 'Fund Transfer Inflow'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: trfCrAccId,
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value(voucher.narration ?? 'Fund Transfer Outflow'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: trfCrAccId,
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value(voucher.narration ?? 'Fund Transfer Outflow'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.contra:
         // CONTRA Posting Rule (Cash / Bank transfer):
         // Destination Dr, Source Cr
         final isCashDepositToBank = voucher.paymentMode == PaymentMode.bank;
-        final drAcc = voucher.toWalletAccountId ?? (isCashDepositToBank ? bankAccountId : cashAccountId);
-        final crAcc = voucher.walletAccountId ?? (isCashDepositToBank ? cashAccountId : bankAccountId);
+        final drAcc =
+            voucher.toWalletAccountId ??
+            (isCashDepositToBank ? bankAccountId : cashAccountId);
+        final crAcc =
+            voucher.walletAccountId ??
+            (isCashDepositToBank ? cashAccountId : bankAccountId);
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_dr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: drAcc,
-          debitInCents: Value(totalAmount),
-          creditInCents: const Value(0),
-          narration: Value('Fund Transfer (Contra) Inflow'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_dr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: drAcc,
+            debitInCents: Value(totalAmount),
+            creditInCents: const Value(0),
+            narration: Value('Fund Transfer (Contra) Inflow'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
 
-        linesToInsert.add(JournalLinesCompanion.insert(
-          id: '${journalId}_line_cr',
-          companyId: Value(companyId),
-          journalId: journalId,
-          accountId: crAcc,
-          debitInCents: const Value(0),
-          creditInCents: Value(totalAmount),
-          narration: Value('Fund Transfer (Contra) Outflow'),
-          createdAt: Value(voucher.date),
-          updatedAt: Value(now),
-        ));
+        linesToInsert.add(
+          JournalLinesCompanion.insert(
+            id: '${journalId}_line_cr',
+            companyId: Value(companyId),
+            journalId: journalId,
+            accountId: crAcc,
+            debitInCents: const Value(0),
+            creditInCents: Value(totalAmount),
+            narration: Value('Fund Transfer (Contra) Outflow'),
+            createdAt: Value(voucher.date),
+            updatedAt: Value(now),
+          ),
+        );
         break;
 
       case VoucherType.journal:
@@ -1020,45 +1213,53 @@ class VoucherPostingEngine {
           for (int i = 0; i < voucher.items.length; i++) {
             final itm = voucher.items[i];
             final isDr = itm.unitPriceInCents > 0;
-            linesToInsert.add(JournalLinesCompanion.insert(
-              id: '${journalId}_line_$i',
-              companyId: Value(companyId),
-              journalId: journalId,
-              accountId: itm.itemId.isNotEmpty ? itm.itemId : operatingExpenseAccountId,
-              partyId: Value(voucher.partyId),
-              debitInCents: Value(isDr ? itm.totalInCents : 0),
-              creditInCents: Value(!isDr ? itm.totalInCents : 0),
-              narration: Value(itm.itemName),
-              createdAt: Value(voucher.date),
-              updatedAt: Value(now),
-            ));
+            linesToInsert.add(
+              JournalLinesCompanion.insert(
+                id: '${journalId}_line_$i',
+                companyId: Value(companyId),
+                journalId: journalId,
+                accountId: itm.itemId.isNotEmpty
+                    ? itm.itemId
+                    : operatingExpenseAccountId,
+                partyId: Value(voucher.partyId),
+                debitInCents: Value(isDr ? itm.totalInCents : 0),
+                creditInCents: Value(!isDr ? itm.totalInCents : 0),
+                narration: Value(itm.itemName),
+                createdAt: Value(voucher.date),
+                updatedAt: Value(now),
+              ),
+            );
           }
         } else {
           // Default symmetrical 2-leg entry for party
-          linesToInsert.add(JournalLinesCompanion.insert(
-            id: '${journalId}_line_dr',
-            companyId: Value(companyId),
-            journalId: journalId,
-            accountId: arAccountId,
-            partyId: Value(voucher.partyId),
-            debitInCents: Value(totalAmount),
-            creditInCents: const Value(0),
-            narration: Value(voucher.narration ?? 'Journal Debit'),
-            createdAt: Value(voucher.date),
-            updatedAt: Value(now),
-          ));
-          linesToInsert.add(JournalLinesCompanion.insert(
-            id: '${journalId}_line_cr',
-            companyId: Value(companyId),
-            journalId: journalId,
-            accountId: salesAccountId,
-            partyId: Value(voucher.partyId),
-            debitInCents: const Value(0),
-            creditInCents: Value(totalAmount),
-            narration: Value(voucher.narration ?? 'Journal Credit'),
-            createdAt: Value(voucher.date),
-            updatedAt: Value(now),
-          ));
+          linesToInsert.add(
+            JournalLinesCompanion.insert(
+              id: '${journalId}_line_dr',
+              companyId: Value(companyId),
+              journalId: journalId,
+              accountId: arAccountId,
+              partyId: Value(voucher.partyId),
+              debitInCents: Value(totalAmount),
+              creditInCents: const Value(0),
+              narration: Value(voucher.narration ?? 'Journal Debit'),
+              createdAt: Value(voucher.date),
+              updatedAt: Value(now),
+            ),
+          );
+          linesToInsert.add(
+            JournalLinesCompanion.insert(
+              id: '${journalId}_line_cr',
+              companyId: Value(companyId),
+              journalId: journalId,
+              accountId: salesAccountId,
+              partyId: Value(voucher.partyId),
+              debitInCents: const Value(0),
+              creditInCents: Value(totalAmount),
+              narration: Value(voucher.narration ?? 'Journal Credit'),
+              createdAt: Value(voucher.date),
+              updatedAt: Value(now),
+            ),
+          );
         }
         break;
 
@@ -1074,26 +1275,38 @@ class VoucherPostingEngine {
     }
 
     // Verify mathematical Double-Entry equality: Total Debit == Total Credit
-    final sumDebit = linesToInsert.fold<int>(0, (acc, l) => acc + l.debitInCents.value);
-    final sumCredit = linesToInsert.fold<int>(0, (acc, l) => acc + l.creditInCents.value);
+    final sumDebit = linesToInsert.fold<int>(
+      0,
+      (acc, l) => acc + l.debitInCents.value,
+    );
+    final sumCredit = linesToInsert.fold<int>(
+      0,
+      (acc, l) => acc + l.creditInCents.value,
+    );
 
     if (sumDebit != sumCredit || sumDebit <= 0) {
       throw UnbalancedJournalException(
         totalDebit: sumDebit,
         totalCredit: sumCredit,
-        message: 'Unbalanced Journal: Total Debit ($sumDebit cents) != Total Credit ($sumCredit cents). Transaction rejected.',
+        message:
+            'Unbalanced Journal: Total Debit ($sumDebit cents) != Total Credit ($sumCredit cents). Transaction rejected.',
       );
     }
 
     // Insert Journal Header
-    await _db.into(_db.journals).insertOnConflictUpdate(
+    await _db
+        .into(_db.journals)
+        .insertOnConflictUpdate(
           JournalsCompanion.insert(
             id: journalId,
             companyId: Value(companyId),
             journalNumber: journalNumber,
             voucherId: Value(voucher.id),
             date: voucher.date,
-            narration: Value(voucher.narration ?? '${voucher.type.displayName} #${voucher.voucherNumber}'),
+            narration: Value(
+              voucher.narration ??
+                  '${voucher.type.displayName} #${voucher.voucherNumber}',
+            ),
             totalAmountInCents: Value(sumDebit),
             status: const Value('posted'),
             createdAt: Value(voucher.date),
@@ -1108,7 +1321,9 @@ class VoucherPostingEngine {
       journalNumber: journalNumber,
       voucherId: voucher.id,
       date: voucher.date,
-      narration: voucher.narration ?? '${voucher.type.displayName} #${voucher.voucherNumber}',
+      narration:
+          voucher.narration ??
+          '${voucher.type.displayName} #${voucher.voucherNumber}',
       totalAmountInCents: sumDebit,
       status: 'posted',
       createdAt: voucher.date,
@@ -1117,20 +1332,24 @@ class VoucherPostingEngine {
 
     if (useLegacyOutbox) {
       await enqueueMutation(
-      db: _db,
-      table: 'journals',
-      recordId: journalId,
-      type: 'INSERT',
-      fullRowMap: createdJournal.toMap(),
+        db: _db,
+        table: 'journals',
+        recordId: journalId,
+        type: 'INSERT',
+        fullRowMap: createdJournal.toMap(),
       );
     }
 
     // Query any previous lines before replacing them (for edit/repost)
-    final previousLines = await (_db.select(_db.journalLines)..where((t) => t.journalId.equals(journalId))).get();
+    final previousLines = await (_db.select(
+      _db.journalLines,
+    )..where((t) => t.journalId.equals(journalId))).get();
     final previousAccountIds = previousLines.map((l) => l.accountId).toSet();
 
     // Soft-delete previous lines if re-posting/updating
-    await (_db.update(_db.journalLines)..where((t) => t.journalId.equals(journalId))).write(
+    await (_db.update(
+      _db.journalLines,
+    )..where((t) => t.journalId.equals(journalId))).write(
       JournalLinesCompanion(
         isDeleted: const Value(true),
         syncStatus: const Value(SyncRecordStatus.pending),
@@ -1140,14 +1359,19 @@ class VoucherPostingEngine {
 
     // Insert Journal Lines
     for (final line in linesToInsert) {
-      if (!useLegacyOutbox && line.debitInCents.value == 0 && line.creditInCents.value == 0) {
+      if (!useLegacyOutbox &&
+          line.debitInCents.value == 0 &&
+          line.creditInCents.value == 0) {
         continue;
       }
       final lineWithPending = line.copyWith(
         isDeleted: const Value(false),
         syncStatus: const Value(SyncRecordStatus.pending),
-        partyId: useLegacyOutbox || LedgerSyncSerializer.isControl(companyId, line.accountId.value)
-            ? line.partyId : const Value(null),
+        partyId:
+            useLegacyOutbox ||
+                LedgerSyncSerializer.isControl(companyId, line.accountId.value)
+            ? line.partyId
+            : const Value(null),
       );
       await _db.into(_db.journalLines).insertOnConflictUpdate(lineWithPending);
 
@@ -1167,11 +1391,11 @@ class VoucherPostingEngine {
 
       if (useLegacyOutbox) {
         await enqueueMutation(
-        db: _db,
-        table: 'journal_lines',
-        recordId: lineWithPending.id.value,
-        type: 'INSERT',
-        fullRowMap: lineMap,
+          db: _db,
+          table: 'journal_lines',
+          recordId: lineWithPending.id.value,
+          type: 'INSERT',
+          fullRowMap: lineMap,
         );
       }
     }
@@ -1195,19 +1419,26 @@ class VoucherPostingEngine {
       totalAmountInCents: sumDebit,
       status: 'posted',
       lines: linesToInsert
-          .where((line) => useLegacyOutbox || line.debitInCents.value != 0 || line.creditInCents.value != 0)
-          .map((l) => JournalLineModel(
-                id: l.id.value,
-                companyId: l.companyId.value,
-                journalId: l.journalId.value,
-                accountId: l.accountId.value,
-                partyId: l.partyId.value,
-                debitInCents: l.debitInCents.value,
-                creditInCents: l.creditInCents.value,
-                narration: l.narration.value,
-                createdAt: l.createdAt.value,
-                updatedAt: l.updatedAt.value,
-              ))
+          .where(
+            (line) =>
+                useLegacyOutbox ||
+                line.debitInCents.value != 0 ||
+                line.creditInCents.value != 0,
+          )
+          .map(
+            (l) => JournalLineModel(
+              id: l.id.value,
+              companyId: l.companyId.value,
+              journalId: l.journalId.value,
+              accountId: l.accountId.value,
+              partyId: l.partyId.value,
+              debitInCents: l.debitInCents.value,
+              creditInCents: l.creditInCents.value,
+              narration: l.narration.value,
+              createdAt: l.createdAt.value,
+              updatedAt: l.updatedAt.value,
+            ),
+          )
           .toList(),
       createdAt: voucher.date,
       updatedAt: now,
@@ -1223,12 +1454,21 @@ class VoucherPostingEngine {
     String? replacesOpening,
   }) async {
     return await _db.transaction(() async {
-      final commands = await LedgerCommandWriter.forCompany(_db, journal.companyId);
+      final commands = await LedgerCommandWriter.forCompany(
+        _db,
+        journal.companyId,
+      );
       await _assertPeriodOpen(journal.companyId, journal.date);
-      await ensureCompanyAccounts(journal.companyId, fillLedgerDefaults: commands != null);
+      await ensureCompanyAccounts(
+        journal.companyId,
+        fillLedgerDefaults: commands != null,
+      );
       final requiredOptional = journal.lines
           .map((line) => line.accountId)
-          .where((id) => DefaultAccounts.isOptionalSystemAccount(journal.companyId, id))
+          .where(
+            (id) =>
+                DefaultAccounts.isOptionalSystemAccount(journal.companyId, id),
+          )
           .toSet();
       if (requiredOptional.isNotEmpty) {
         await seedMissingLedgerAccountsFor(
@@ -1240,68 +1480,118 @@ class VoucherPostingEngine {
       final totalDebit = journal.totalDebit;
       final totalCredit = journal.totalCredit;
 
-      if (totalDebit != totalCredit || totalDebit <= 0 ||
-          journal.lines.length < 2 || journal.lines.length > 500 ||
-          journal.lines.any((line) =>
-            line.companyId != journal.companyId || line.journalId != journal.id ||
-            !((line.debitInCents > 0 && line.creditInCents == 0) ||
-              (line.creditInCents > 0 && line.debitInCents == 0)))) {
+      if (totalDebit != totalCredit ||
+          totalDebit <= 0 ||
+          journal.lines.length < 2 ||
+          journal.lines.length > 500 ||
+          journal.lines.any(
+            (line) =>
+                line.companyId != journal.companyId ||
+                line.journalId != journal.id ||
+                !((line.debitInCents > 0 && line.creditInCents == 0) ||
+                    (line.creditInCents > 0 && line.debitInCents == 0)),
+          )) {
         throw UnbalancedJournalException(
           totalDebit: totalDebit,
           totalCredit: totalCredit,
-          message: 'Cannot post unbalanced journal entry. Total Debit ($totalDebit) != Total Credit ($totalCredit).',
+          message:
+              'Cannot post unbalanced journal entry. Total Debit ($totalDebit) != Total Credit ($totalCredit).',
         );
       }
 
       final now = DateTime.now();
       final source = opening ? 'opening' : 'manual';
       final accountIds = journal.lines.map((line) => line.accountId).toSet();
-      final accounts = await (_db.select(_db.accounts)..where((row) =>
-          row.companyId.equals(journal.companyId) & row.id.isIn(accountIds) &
-          row.isDeleted.equals(false) & row.isActive.equals(true))).get();
-      if (accounts.length != accountIds.length) throw StateError('A posting account is inactive or outside this workspace.');
-      final partyIds = journal.lines.map((line) => line.partyId).nonNulls.toSet();
+      final accounts =
+          await (_db.select(_db.accounts)..where(
+                (row) =>
+                    row.companyId.equals(journal.companyId) &
+                    row.id.isIn(accountIds) &
+                    row.isDeleted.equals(false) &
+                    row.isActive.equals(true),
+              ))
+              .get();
+      if (accounts.length != accountIds.length)
+        throw StateError(
+          'A posting account is inactive or outside this workspace.',
+        );
+      final partyIds = journal.lines
+          .map((line) => line.partyId)
+          .nonNulls
+          .toSet();
       if (partyIds.isNotEmpty) {
-        final parties = await (_db.select(_db.parties)..where((row) =>
-            row.companyId.equals(journal.companyId) & row.id.isIn(partyIds) &
-            row.isDeleted.equals(false))).get();
-        if (parties.length != partyIds.length) throw StateError('A posting party is outside this workspace.');
+        final parties =
+            await (_db.select(_db.parties)..where(
+                  (row) =>
+                      row.companyId.equals(journal.companyId) &
+                      row.id.isIn(partyIds) &
+                      row.isDeleted.equals(false),
+                ))
+                .get();
+        if (parties.length != partyIds.length)
+          throw StateError('A posting party is outside this workspace.');
       }
-      final existing = await (_db.select(_db.journals)
-          ..where((row) => row.id.equals(journal.id))).getSingleOrNull();
+      final existing = await (_db.select(
+        _db.journals,
+      )..where((row) => row.id.equals(journal.id))).getSingleOrNull();
       JournalTableData? original;
       if (replacesOpening != null) {
-        original = await (_db.select(_db.journals)..where((row) =>
-            row.companyId.equals(journal.companyId) & row.id.equals(replacesOpening)))
-            .getSingleOrNull();
-        if (!opening || original == null || original.isDeleted ||
+        original =
+            await (_db.select(_db.journals)..where(
+                  (row) =>
+                      row.companyId.equals(journal.companyId) &
+                      row.id.equals(replacesOpening),
+                ))
+                .getSingleOrNull();
+        if (!opening ||
+            original == null ||
+            original.isDeleted ||
             !original.journalNumber.startsWith('JNL-OPENING') ||
             journal.date.isBefore(original.date)) {
-          throw const VoucherValidationException('Choose an opening posting on or before the adjustment date.');
+          throw const VoucherValidationException(
+            'Choose an opening posting on or before the adjustment date.',
+          );
         }
       }
-      final priorLines = original == null ? <JournalLineTableData>[] :
-          await (_db.select(_db.journalLines)..where((row) =>
-              row.companyId.equals(journal.companyId) & row.journalId.equals(original!.id) &
-              row.isDeleted.equals(false))).get();
+      final priorLines = original == null
+          ? <JournalLineTableData>[]
+          : await (_db.select(_db.journalLines)..where(
+                  (row) =>
+                      row.companyId.equals(journal.companyId) &
+                      row.journalId.equals(original!.id) &
+                      row.isDeleted.equals(false),
+                ))
+                .get();
       if (commands != null) {
         if (existing != null) {
-          if (existing.companyId == journal.companyId && existing.status == 'posted') {
+          if (existing.companyId == journal.companyId &&
+              existing.status == 'posted') {
             final previous = await commands.localJournal(journal.id);
-            final previousWire = await commands.posting(previous, source: source);
+            final previousWire = await commands.posting(
+              previous,
+              source: source,
+            );
             final newWire = await commands.posting(journal, source: source);
-            if (jsonEncode(previousWire) == jsonEncode(newWire)) return previous;
+            if (jsonEncode(previousWire) == jsonEncode(newWire))
+              return previous;
           }
-          throw const VoucherValidationException('Posted journals cannot be overwritten.');
+          throw const VoucherValidationException(
+            'Posted journals cannot be overwritten.',
+          );
         }
         if (journal.voucherId != null || journal.status != 'posted') {
-          throw const VoucherValidationException('Manual posting requires a new standalone journal.');
+          throw const VoucherValidationException(
+            'Manual posting requires a new standalone journal.',
+          );
         }
         if (original == null) {
           await commands.post(journal, source: source);
         } else {
-          if (original.status != 'posted' || !await commands.hasLocalPosting(original.id)) {
-            throw const VoucherValidationException('Opening posting has no confirmed or pending Ledger command.');
+          if (original.status != 'posted' ||
+              !await commands.hasLocalPosting(original.id)) {
+            throw const VoucherValidationException(
+              'Opening posting has no confirmed or pending Ledger command.',
+            );
           }
           await commands.stage('replace_journal', {
             'reversal': commands.reversal(original.id, journal.date),
@@ -1309,46 +1599,82 @@ class VoucherPostingEngine {
           });
         }
       } else if (existing != null) {
-        if (existing.companyId == journal.companyId && existing.status == 'posted' &&
-            existing.date == journal.date && existing.narration == journal.narration) {
-          final lines = await (_db.select(_db.journalLines)..where((row) =>
-              row.companyId.equals(journal.companyId) & row.journalId.equals(journal.id) &
-              row.isDeleted.equals(false))).get();
+        if (existing.companyId == journal.companyId &&
+            existing.status == 'posted' &&
+            existing.date == journal.date &&
+            existing.narration == journal.narration) {
+          final lines =
+              await (_db.select(_db.journalLines)..where(
+                    (row) =>
+                        row.companyId.equals(journal.companyId) &
+                        row.journalId.equals(journal.id) &
+                        row.isDeleted.equals(false),
+                  ))
+                  .get();
           final byId = {for (final line in lines) line.id: line};
-          if (lines.length == journal.lines.length && journal.lines.every((line) {
-            final saved = byId[line.id];
-            return saved != null && saved.accountId == line.accountId &&
-                saved.partyId == line.partyId && saved.debitInCents == line.debitInCents &&
-                saved.creditInCents == line.creditInCents && saved.narration == line.narration;
-          })) {
+          if (lines.length == journal.lines.length &&
+              journal.lines.every((line) {
+                final saved = byId[line.id];
+                return saved != null &&
+                    saved.accountId == line.accountId &&
+                    saved.partyId == line.partyId &&
+                    saved.debitInCents == line.debitInCents &&
+                    saved.creditInCents == line.creditInCents &&
+                    saved.narration == line.narration;
+              })) {
             return journal.copyWith(totalAmountInCents: totalDebit);
           }
         }
-        throw const VoucherValidationException('Posted journals cannot be overwritten.');
+        throw const VoucherValidationException(
+          'Posted journals cannot be overwritten.',
+        );
       }
       if (original != null) {
-        if (original.status != 'posted' || await _openingWasReversed(journal.companyId, original.id)) {
-          throw const VoucherValidationException('Opening posting has already been adjusted.');
+        if (original.status != 'posted' ||
+            await _openingWasReversed(journal.companyId, original.id)) {
+          throw const VoucherValidationException(
+            'Opening posting has already been adjusted.',
+          );
         }
-        await (_db.update(_db.journals)..where((row) =>
-            row.companyId.equals(journal.companyId) & row.id.equals(original!.id)))
+        await (_db.update(_db.journals)..where(
+              (row) =>
+                  row.companyId.equals(journal.companyId) &
+                  row.id.equals(original!.id),
+            ))
             .write(const JournalsCompanion(status: Value('voided')));
-        await (_db.update(_db.ledgerEntries)..where((row) =>
-            row.companyId.equals(journal.companyId) & row.id.isIn([
-              for (final party in priorLines.map((line) => line.partyId).nonNulls.toSet()) ...[
-                'open_ar_${party}_${original!.id}', 'open_ap_${party}_${original.id}',
-              ],
-            ]))).write(const LedgerEntriesCompanion(isVoided: Value(true)));
+        await (_db.update(_db.ledgerEntries)..where(
+              (row) =>
+                  row.companyId.equals(journal.companyId) &
+                  row.id.isIn([
+                    for (final party
+                        in priorLines
+                            .map((line) => line.partyId)
+                            .nonNulls
+                            .toSet()) ...[
+                      'open_ar_${party}_${original!.id}',
+                      'open_ap_${party}_${original.id}',
+                    ],
+                  ]),
+            ))
+            .write(const LedgerEntriesCompanion(isVoided: Value(true)));
       }
 
       final lineIds = journal.lines.map((line) => line.id).toSet();
-      if (lineIds.length != journal.lines.length || await (_db.select(_db.journalLines)
-          ..where((line) => line.id.isIn(lineIds))..limit(1)).getSingleOrNull() != null) {
-        throw const VoucherValidationException('Journal line ID is already in use.');
+      if (lineIds.length != journal.lines.length ||
+          await (_db.select(_db.journalLines)
+                    ..where((line) => line.id.isIn(lineIds))
+                    ..limit(1))
+                  .getSingleOrNull() !=
+              null) {
+        throw const VoucherValidationException(
+          'Journal line ID is already in use.',
+        );
       }
 
       // Insert Journal Header
-      await _db.into(_db.journals).insertOnConflictUpdate(
+      await _db
+          .into(_db.journals)
+          .insertOnConflictUpdate(
             JournalsCompanion.insert(
               id: journal.id,
               companyId: Value(journal.companyId),
@@ -1367,7 +1693,9 @@ class VoucherPostingEngine {
           );
 
       for (final line in journal.lines) {
-        await _db.into(_db.journalLines).insertOnConflictUpdate(
+        await _db
+            .into(_db.journalLines)
+            .insertOnConflictUpdate(
               JournalLinesCompanion.insert(
                 id: line.id,
                 companyId: Value(journal.companyId),
@@ -1381,7 +1709,6 @@ class VoucherPostingEngine {
                 updatedAt: Value(now),
               ),
             );
-
       }
       if (opening || commands != null) {
         await _projectStandaloneJournal(journal, opening: opening);
@@ -1420,33 +1747,55 @@ class VoucherPostingEngine {
   Future<bool> _openingWasReversed(String company, String journal) async {
     final scope = await LedgerCommandWriter.forCompany(_db, company);
     if (scope == null) return false;
-    return hasLedgerJournalReversal(_db, scope.workspace, scope.id('journal', journal));
+    return hasLedgerJournalReversal(
+      _db,
+      scope.workspace,
+      scope.id('journal', journal),
+    );
   }
 
-  Future<void> _projectStandaloneJournal(JournalModel journal, {required bool opening}) async {
+  Future<void> _projectStandaloneJournal(
+    JournalModel journal, {
+    required bool opening,
+  }) async {
     final deltas = <String, int>{};
     for (final line in journal.lines) {
       final party = line.partyId;
-      if (party == null || !LedgerSyncSerializer.isControl(journal.companyId, line.accountId)) continue;
-      deltas[party] = (deltas[party] ?? 0) + line.debitInCents - line.creditInCents;
+      if (party == null ||
+          !LedgerSyncSerializer.isControl(journal.companyId, line.accountId))
+        continue;
+      deltas[party] =
+          (deltas[party] ?? 0) + line.debitInCents - line.creditInCents;
     }
     for (final MapEntry(key: party, value: amount) in deltas.entries) {
       if (amount == 0) continue;
       final id = opening
           ? 'open_${amount > 0 ? 'ar' : 'ap'}_${party}_${journal.id}'
           : 'journal_entry_${journal.id}_$party';
-      final existing = await (_db.select(_db.ledgerEntries)..where((row) => row.id.equals(id)))
-          .getSingleOrNull();
+      final existing = await (_db.select(
+        _db.ledgerEntries,
+      )..where((row) => row.id.equals(id))).getSingleOrNull();
       if (existing != null && existing.companyId != journal.companyId) {
         throw StateError('Ledger projection belongs to another workspace.');
       }
-      await _db.into(_db.ledgerEntries).insertOnConflictUpdate(LedgerEntriesCompanion.insert(
-        id: id, companyId: Value(journal.companyId), partyId: party,
-        amountInCents: amount.abs(), type: amount > 0 ? EntryType.gave : EntryType.got,
-        date: journal.date, note: Value(journal.narration),
-        entryKind: opening ? const Value(LedgerEntryKind.credit) : const Value.absent(),
-        createdAt: Value(journal.createdAt), updatedAt: Value(journal.updatedAt),
-      ));
+      await _db
+          .into(_db.ledgerEntries)
+          .insertOnConflictUpdate(
+            LedgerEntriesCompanion.insert(
+              id: id,
+              companyId: Value(journal.companyId),
+              partyId: party,
+              amountInCents: amount.abs(),
+              type: amount > 0 ? EntryType.gave : EntryType.got,
+              date: journal.date,
+              note: Value(journal.narration),
+              entryKind: opening
+                  ? const Value(LedgerEntryKind.credit)
+                  : const Value.absent(),
+              createdAt: Value(journal.createdAt),
+              updatedAt: Value(journal.updatedAt),
+            ),
+          );
     }
   }
 
@@ -1464,21 +1813,36 @@ class VoucherPostingEngine {
   }) async {
     final effective = date ?? DateTime.now();
     final id = 'jnl_opening_${companyId}_${effective.year}';
-    final effectiveDate = DateTime(effective.year, effective.month, effective.day);
+    final effectiveDate = DateTime(
+      effective.year,
+      effective.month,
+      effective.day,
+    );
     final lines = <JournalLineModel>[];
     void add(String suffix, String account, int delta, {String? party}) {
       if (delta == 0) return;
-      lines.add(JournalLineModel(
-        id: '${id}_$suffix', companyId: companyId, journalId: id,
-        accountId: '${companyId}_$account', partyId: party,
-        debitInCents: delta > 0 ? delta : 0,
-        creditInCents: delta < 0 ? -delta : 0,
-        createdAt: effectiveDate, updatedAt: effectiveDate,
-      ));
+      lines.add(
+        JournalLineModel(
+          id: '${id}_$suffix',
+          companyId: companyId,
+          journalId: id,
+          accountId: '${companyId}_$account',
+          partyId: party,
+          debitInCents: delta > 0 ? delta : 0,
+          creditInCents: delta < 0 ? -delta : 0,
+          createdAt: effectiveDate,
+          updatedAt: effectiveDate,
+        ),
+      );
     }
 
-    if ([cashInCents, bankInCents, inventoryInCents, ...receivablesByParty.values,
-        ...payablesByParty.values].any((amount) => amount < 0)) {
+    if ([
+      cashInCents,
+      bankInCents,
+      inventoryInCents,
+      ...receivablesByParty.values,
+      ...payablesByParty.values,
+    ].any((amount) => amount < 0)) {
       throw ArgumentError('Opening amounts must be nonnegative.');
     }
     add('cash', DefaultAccounts.cashId, cashInCents);
@@ -1486,24 +1850,43 @@ class VoucherPostingEngine {
     add('inventory', DefaultAccounts.inventoryId, inventoryInCents);
     final receivables = receivablesByParty.keys.toList()..sort();
     for (final (index, party) in receivables.indexed) {
-      add('ar_$index', DefaultAccounts.arId, receivablesByParty[party]!, party: party);
+      add(
+        'ar_$index',
+        DefaultAccounts.arId,
+        receivablesByParty[party]!,
+        party: party,
+      );
     }
     final payables = payablesByParty.keys.toList()..sort();
     for (final (index, party) in payables.indexed) {
-      add('ap_$index', DefaultAccounts.apId, -payablesByParty[party]!, party: party);
+      add(
+        'ap_$index',
+        DefaultAccounts.apId,
+        -payablesByParty[party]!,
+        party: party,
+      );
     }
-    final capital = explicitCapitalInCents ??
-        lines.fold<int>(0, (total, line) => total + line.debitInCents - line.creditInCents);
+    final capital =
+        explicitCapitalInCents ??
+        lines.fold<int>(
+          0,
+          (total, line) => total + line.debitInCents - line.creditInCents,
+        );
     add('capital', DefaultAccounts.capitalId, -capital);
     return postJournalEntry(
       journal: JournalModel(
-        id: id, companyId: companyId, journalNumber: 'JNL-OPENING-${effective.year}',
-        date: effectiveDate, narration: 'Opening Balances Posting',
-        createdAt: effectiveDate, updatedAt: effectiveDate, lines: lines,
+        id: id,
+        companyId: companyId,
+        journalNumber: 'JNL-OPENING-${effective.year}',
+        date: effectiveDate,
+        narration: 'Opening Balances Posting',
+        createdAt: effectiveDate,
+        updatedAt: effectiveDate,
+        lines: lines,
       ),
-      userId: userId, opening: true,
+      userId: userId,
+      opening: true,
     );
-
   }
 
   /// Voids a voucher and all its associated double-entry ledger entries.
@@ -1513,75 +1896,115 @@ class VoucherPostingEngine {
     required String userId,
   }) async {
     await _db.transaction(() async {
-      final existing = await (_db.select(_db.vouchers)
-            ..where((row) => row.id.equals(voucherId) &
-                row.companyId.equals(companyId)))
-          .getSingleOrNull();
-      if (existing == null || existing.isDeleted || existing.status == 'voided') return;
+      final existing =
+          await (_db.select(_db.vouchers)..where(
+                (row) =>
+                    row.id.equals(voucherId) & row.companyId.equals(companyId),
+              ))
+              .getSingleOrNull();
+      if (existing == null || existing.isDeleted || existing.status == 'voided')
+        return;
       await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
       final commands = await LedgerCommandWriter.forCompany(_db, companyId);
-      final hostedJournal = commands == null ? null :
-          await (_db.select(_db.journals)..where((row) =>
-              row.companyId.equals(companyId) & row.voucherId.equals(voucherId) &
-              row.remoteUpdatedAt.isNotNull())).getSingleOrNull();
+      final hostedJournal = commands == null
+          ? null
+          : await (_db.select(_db.journals)..where(
+                  (row) =>
+                      row.companyId.equals(companyId) &
+                      row.voucherId.equals(voucherId) &
+                      row.remoteUpdatedAt.isNotNull(),
+                ))
+                .getSingleOrNull();
       final journalId = hostedJournal?.id ?? 'jnl_$voucherId';
       if (commands != null) {
-        final journal = await (_db.select(_db.journals)..where((row) =>
-          row.id.equals(journalId) & row.companyId.equals(companyId))).getSingleOrNull();
+        final journal =
+            await (_db.select(_db.journals)..where(
+                  (row) =>
+                      row.id.equals(journalId) &
+                      row.companyId.equals(companyId),
+                ))
+                .getSingleOrNull();
         if (existing.status == 'draft' && existing.revision > 0) {
-          await commands.writeEntity('vouchers', voucherId, existing.revision, {'deleted_at': true});
-        } else if (journal != null && existing.status == 'posted' &&
+          await commands.writeEntity('vouchers', voucherId, existing.revision, {
+            'deleted_at': true,
+          });
+        } else if (journal != null &&
+            existing.status == 'posted' &&
             await commands.hasLocalPosting(journalId)) {
-          await commands.stage('reverse_journal', commands.reversal(
-            journalId, now.isBefore(journal.date) ? journal.date : now,
-          ));
+          await commands.stage(
+            'reverse_journal',
+            commands.reversal(
+              journalId,
+              now.isBefore(journal.date) ? journal.date : now,
+            ),
+          );
         } else {
-          await commands.blocked('Voucher has no supported hosted void transition.', voucherId);
+          await commands.blocked(
+            'Voucher has no supported hosted void transition.',
+            voucherId,
+          );
         }
       }
 
       // 1. Mark voucher voided, updated, and pending sync
-      await (_db.update(_db.vouchers)..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId))).write(
-        VouchersCompanion(
-          status: const Value('voided'),
-          revision: commands == null ? const Value.absent() : Value(existing.revision + 1),
-          modifiedBy: Value(userId),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.vouchers)..where(
+            (t) => t.id.equals(voucherId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            VouchersCompanion(
+              status: const Value('voided'),
+              revision: commands == null
+                  ? const Value.absent()
+                  : Value(existing.revision + 1),
+              modifiedBy: Value(userId),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 2. Void Journal Header and Lines
-      await (_db.update(_db.journals)..where((t) => t.id.equals(journalId) & t.companyId.equals(companyId))).write(
-        JournalsCompanion(
-          status: const Value('voided'),
-          modifiedBy: Value(userId),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.journals)..where(
+            (t) => t.id.equals(journalId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            JournalsCompanion(
+              status: const Value('voided'),
+              modifiedBy: Value(userId),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
-      await (_db.update(_db.journalLines)..where((t) => t.journalId.equals(journalId) & t.companyId.equals(companyId))).write(
-        JournalLinesCompanion(
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.journalLines)..where(
+            (t) =>
+                t.journalId.equals(journalId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            JournalLinesCompanion(
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 3. Void Party Ledger Entry
       final entryId = 'vch_entry_$voucherId';
-      await (_db.update(_db.ledgerEntries)..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId))).write(
-        LedgerEntriesCompanion(
-          isVoided: const Value(true),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(
+            _db.ledgerEntries,
+          )..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId)))
+          .write(
+            LedgerEntriesCompanion(
+              isVoided: const Value(true),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
-      final voidedEntry = await (_db.select(_db.ledgerEntries)
-            ..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId)))
-          .getSingleOrNull();
+      final voidedEntry =
+          await (_db.select(_db.ledgerEntries)..where(
+                (t) => t.id.equals(entryId) & t.companyId.equals(companyId),
+              ))
+              .getSingleOrNull();
       if (voidedEntry != null && commands == null) {
         await enqueueMutation(
           db: _db,
@@ -1598,23 +2021,28 @@ class VoucherPostingEngine {
       }
 
       // 4. Void Stock Ledger Entry & reverse inventory quantities
-      final stockRows = await (_db.select(_db.stockLedger)
-            ..where((t) =>
-                t.voucherId.equals(voucherId) &
-                t.companyId.equals(companyId) &
-                t.isDeleted.equals(false)))
-          .get();
+      final stockRows =
+          await (_db.select(_db.stockLedger)..where(
+                (t) =>
+                    t.voucherId.equals(voucherId) &
+                    t.companyId.equals(companyId) &
+                    t.isDeleted.equals(false),
+              ))
+              .get();
       for (final s in stockRows) {
-        final itemRow = await (_db.select(_db.inventoryItems)
-              ..where((t) => t.id.equals(s.itemId) & t.companyId.equals(companyId)))
-            .getSingleOrNull();
+        final itemRow =
+            await (_db.select(_db.inventoryItems)..where(
+                  (t) => t.id.equals(s.itemId) & t.companyId.equals(companyId),
+                ))
+                .getSingleOrNull();
         if (itemRow != null) {
           final delta = s.transactionType == StockTransactionType.inward.name
               ? -s.quantity
               : s.quantity;
           final nextStock = itemRow.currentStockQuantity + delta;
-          await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemRow.id)))
-              .write(
+          await (_db.update(
+            _db.inventoryItems,
+          )..where((t) => t.id.equals(itemRow.id))).write(
             InventoryItemsCompanion(
               currentStockQuantity: Value(nextStock),
               modifiedBy: Value(userId),
@@ -1626,39 +2054,46 @@ class VoucherPostingEngine {
           );
         }
       }
-      await (_db.update(_db.stockLedger)..where((t) => t.voucherId.equals(voucherId) & t.companyId.equals(companyId))).write(
-        StockLedgerCompanion(
-          isDeleted: const Value(true),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.stockLedger)..where(
+            (t) =>
+                t.voucherId.equals(voucherId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            StockLedgerCompanion(
+              isDeleted: const Value(true),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 4b. Clear voucher allocations tied to this voucher
-      await (_db.update(_db.voucherAllocations)
-            ..where((t) =>
+      await (_db.update(_db.voucherAllocations)..where(
+            (t) =>
                 t.companyId.equals(companyId) &
                 (t.paymentVoucherId.equals(voucherId) |
-                    t.targetVoucherId.equals(voucherId))))
+                    t.targetVoucherId.equals(voucherId)),
+          ))
           .write(
-        VoucherAllocationsCompanion(
-          isDeleted: const Value(true),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+            VoucherAllocationsCompanion(
+              isDeleted: const Value(true),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 5. Enqueue outbox mutations with FULL payloads for each affected entity
-      final voucherRow = await (_db.select(_db.vouchers)..where((t) => t.id.equals(voucherId))).getSingleOrNull();
+      final voucherRow = await (_db.select(
+        _db.vouchers,
+      )..where((t) => t.id.equals(voucherId))).getSingleOrNull();
       if (voucherRow != null) {
         final voucherModel = _voucherFromRow(voucherRow);
         if (commands == null) {
           await enqueueMutation(
-          db: _db,
-          table: 'vouchers',
-          recordId: voucherId,
-          type: 'UPDATE',
-          fullRowMap: voucherModel.toMap(),
+            db: _db,
+            table: 'vouchers',
+            recordId: voucherId,
+            type: 'UPDATE',
+            fullRowMap: voucherModel.toMap(),
           );
         }
 
@@ -1667,7 +2102,9 @@ class VoucherPostingEngine {
         }
       }
 
-      final journalRow = await (_db.select(_db.journals)..where((t) => t.id.equals(journalId))).getSingleOrNull();
+      final journalRow = await (_db.select(
+        _db.journals,
+      )..where((t) => t.id.equals(journalId))).getSingleOrNull();
       if (journalRow != null && commands == null) {
         final journalModel = _journalFromRow(journalRow);
         await enqueueMutation(
@@ -1679,7 +2116,9 @@ class VoucherPostingEngine {
         );
       }
 
-      final lines = await (_db.select(_db.journalLines)..where((t) => t.journalId.equals(journalId))).get();
+      final lines = await (_db.select(
+        _db.journalLines,
+      )..where((t) => t.journalId.equals(journalId))).get();
       for (final line in lines) {
         if (commands != null) break;
         await enqueueMutation(
@@ -1716,7 +2155,9 @@ class VoucherPostingEngine {
         entityType: 'voucher',
         entityId: voucherId,
         action: AuditAction.voided,
-        newState: voucherRow != null ? _voucherFromRow(voucherRow).toMap() : {'id': voucherId, 'status': 'voided'},
+        newState: voucherRow != null
+            ? _voucherFromRow(voucherRow).toMap()
+            : {'id': voucherId, 'status': 'voided'},
       );
     });
   }
@@ -1729,71 +2170,99 @@ class VoucherPostingEngine {
   }) async {
     await _db.transaction(() async {
       if (await LedgerCommandWriter.forCompany(_db, companyId) != null) {
-        throw const VoucherValidationException('A reversed Ledger voucher cannot be restored.');
+        throw const VoucherValidationException(
+          'A reversed Ledger voucher cannot be restored.',
+        );
       }
-      final existing = await (_db.select(_db.vouchers)
-            ..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId)))
-          .getSingleOrNull();
-      if (existing == null || existing.isDeleted || existing.status != 'voided') {
-        throw const VoucherValidationException('Only voided vouchers can be restored.');
+      final existing =
+          await (_db.select(_db.vouchers)..where(
+                (t) => t.id.equals(voucherId) & t.companyId.equals(companyId),
+              ))
+              .getSingleOrNull();
+      if (existing == null ||
+          existing.isDeleted ||
+          existing.status != 'voided') {
+        throw const VoucherValidationException(
+          'Only voided vouchers can be restored.',
+        );
       }
       await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
 
       // 1. Mark voucher posted, updated, and pending sync
-      await (_db.update(_db.vouchers)..where((t) => t.id.equals(voucherId) & t.companyId.equals(companyId))).write(
-        VouchersCompanion(
-          status: const Value('posted'),
-          modifiedBy: Value(userId),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.vouchers)..where(
+            (t) => t.id.equals(voucherId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            VouchersCompanion(
+              status: const Value('posted'),
+              modifiedBy: Value(userId),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 2. Restore Journal Header and Lines
       final journalId = 'jnl_$voucherId';
-      await (_db.update(_db.journals)..where((t) => t.id.equals(journalId) & t.companyId.equals(companyId))).write(
-        JournalsCompanion(
-          status: const Value('posted'),
-          modifiedBy: Value(userId),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.journals)..where(
+            (t) => t.id.equals(journalId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            JournalsCompanion(
+              status: const Value('posted'),
+              modifiedBy: Value(userId),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
-      await (_db.update(_db.journalLines)..where((t) => t.journalId.equals(journalId) & t.companyId.equals(companyId))).write(
-        JournalLinesCompanion(
-          isDeleted: const Value(false),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.journalLines)..where(
+            (t) =>
+                t.journalId.equals(journalId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            JournalLinesCompanion(
+              isDeleted: const Value(false),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 3. Restore Party Ledger Entry
       final entryId = 'vch_entry_$voucherId';
-      await (_db.update(_db.ledgerEntries)..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId))).write(
-        LedgerEntriesCompanion(
-          isVoided: const Value(false),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(
+            _db.ledgerEntries,
+          )..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId)))
+          .write(
+            LedgerEntriesCompanion(
+              isVoided: const Value(false),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 4. Restore Stock Ledger Entry & inventory quantities
-      final voidedStockRows = await (_db.select(_db.stockLedger)
-            ..where((t) =>
-                t.voucherId.equals(voucherId) &
-                t.companyId.equals(companyId) &
-                t.isDeleted.equals(true)))
-          .get();
+      final voidedStockRows =
+          await (_db.select(_db.stockLedger)..where(
+                (t) =>
+                    t.voucherId.equals(voucherId) &
+                    t.companyId.equals(companyId) &
+                    t.isDeleted.equals(true),
+              ))
+              .get();
       for (final s in voidedStockRows) {
-        final itemRow = await (_db.select(_db.inventoryItems)
-              ..where((t) => t.id.equals(s.itemId) & t.companyId.equals(companyId)))
-            .getSingleOrNull();
+        final itemRow =
+            await (_db.select(_db.inventoryItems)..where(
+                  (t) => t.id.equals(s.itemId) & t.companyId.equals(companyId),
+                ))
+                .getSingleOrNull();
         if (itemRow != null) {
-          final delta = s.transactionType == 'inward' ? s.quantity : -s.quantity;
-          await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(itemRow.id)))
-              .write(
+          final delta = s.transactionType == 'inward'
+              ? s.quantity
+              : -s.quantity;
+          await (_db.update(
+            _db.inventoryItems,
+          )..where((t) => t.id.equals(itemRow.id))).write(
             InventoryItemsCompanion(
               currentStockQuantity: Value(itemRow.currentStockQuantity + delta),
               modifiedBy: Value(userId),
@@ -1803,16 +2272,22 @@ class VoucherPostingEngine {
           );
         }
       }
-      await (_db.update(_db.stockLedger)..where((t) => t.voucherId.equals(voucherId) & t.companyId.equals(companyId))).write(
-        StockLedgerCompanion(
-          isDeleted: const Value(false),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
+      await (_db.update(_db.stockLedger)..where(
+            (t) =>
+                t.voucherId.equals(voucherId) & t.companyId.equals(companyId),
+          ))
+          .write(
+            StockLedgerCompanion(
+              isDeleted: const Value(false),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
 
       // 5. Enqueue outbox mutations with FULL payloads
-      final voucherRow = await (_db.select(_db.vouchers)..where((t) => t.id.equals(voucherId))).getSingleOrNull();
+      final voucherRow = await (_db.select(
+        _db.vouchers,
+      )..where((t) => t.id.equals(voucherId))).getSingleOrNull();
       if (voucherRow != null) {
         final voucherModel = _voucherFromRow(voucherRow);
         await enqueueMutation(
@@ -1828,7 +2303,9 @@ class VoucherPostingEngine {
         }
       }
 
-      final journalRow = await (_db.select(_db.journals)..where((t) => t.id.equals(journalId))).getSingleOrNull();
+      final journalRow = await (_db.select(
+        _db.journals,
+      )..where((t) => t.id.equals(journalId))).getSingleOrNull();
       if (journalRow != null) {
         final journalModel = _journalFromRow(journalRow);
         await enqueueMutation(
@@ -1841,14 +2318,20 @@ class VoucherPostingEngine {
       }
 
       // Recalculate all affected account balances from journal lines
-      final restoredLines = await (_db.select(_db.journalLines)
-            ..where((t) => t.journalId.equals(journalId) & t.companyId.equals(companyId)))
-          .get();
+      final restoredLines =
+          await (_db.select(_db.journalLines)..where(
+                (t) =>
+                    t.journalId.equals(journalId) &
+                    t.companyId.equals(companyId),
+              ))
+              .get();
       final affectedAccounts = <String>{
         ...restoredLines.map((l) => l.accountId),
         if (voucherRow?.walletAccountId != null) voucherRow!.walletAccountId!,
-        if (voucherRow?.categoryAccountId != null) voucherRow!.categoryAccountId!,
-        if (voucherRow?.toWalletAccountId != null) voucherRow!.toWalletAccountId!,
+        if (voucherRow?.categoryAccountId != null)
+          voucherRow!.categoryAccountId!,
+        if (voucherRow?.toWalletAccountId != null)
+          voucherRow!.toWalletAccountId!,
       };
       for (final accId in affectedAccounts) {
         await recalculateAccountBalance(accId, companyId);
@@ -1860,7 +2343,9 @@ class VoucherPostingEngine {
         entityType: 'voucher',
         entityId: voucherId,
         action: AuditAction.update,
-        newState: voucherRow != null ? _voucherFromRow(voucherRow).toMap() : {'id': voucherId, 'status': 'posted'},
+        newState: voucherRow != null
+            ? _voucherFromRow(voucherRow).toMap()
+            : {'id': voucherId, 'status': 'posted'},
       );
     });
   }
@@ -1923,15 +2408,18 @@ class VoucherPostingEngine {
     required VoucherModel voucher,
     required String userId,
   }) async {
-    final existing = await (_db.select(_db.vouchers)
-          ..where((row) =>
-              row.id.equals(voucher.id) &
-              row.companyId.equals(voucher.companyId)))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.vouchers)..where(
+              (row) =>
+                  row.id.equals(voucher.id) &
+                  row.companyId.equals(voucher.companyId),
+            ))
+            .getSingleOrNull();
     if (existing != null &&
         existing.status == 'posted' &&
         VoucherType.values.any(
-            (type) => type.name == existing.type && type.isFinancialPosting)) {
+          (type) => type.name == existing.type && type.isFinancialPosting,
+        )) {
       return await replaceVoucher(
         originalVoucherId: existing.id,
         replacement: voucher,
@@ -1947,10 +2435,12 @@ class VoucherPostingEngine {
     required String companyId,
     required String userId,
   }) async {
-    final existing = await (_db.select(_db.vouchers)
-          ..where((row) =>
-              row.id.equals(voucherId) & row.companyId.equals(companyId)))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.vouchers)..where(
+              (row) =>
+                  row.id.equals(voucherId) & row.companyId.equals(companyId),
+            ))
+            .getSingleOrNull();
     if (existing == null ||
         existing.isDeleted ||
         existing.status == 'voided' ||
@@ -1969,29 +2459,26 @@ class VoucherPostingEngine {
       final now = DateTime.now();
       final commands = await LedgerCommandWriter.forCompany(_db, companyId);
       if (commands != null && existing.revision > 0) {
-        await commands.writeEntity(
-          'vouchers',
-          voucherId,
-          existing.revision,
-          {'deleted_at': true},
-        );
+        await commands.writeEntity('vouchers', voucherId, existing.revision, {
+          'deleted_at': true,
+        });
       }
-      await (_db.update(_db.vouchers)
-            ..where((t) =>
-                t.id.equals(voucherId) & t.companyId.equals(companyId)))
+      await (_db.update(_db.vouchers)..where(
+            (t) => t.id.equals(voucherId) & t.companyId.equals(companyId),
+          ))
           .write(
-        VouchersCompanion(
-          status: const Value('cancelled'),
-          revision: commands == null
-              ? const Value.absent()
-              : Value(existing.revision + 1),
-          syncStatus: const Value(SyncRecordStatus.pending),
-          updatedAt: Value(now),
-        ),
-      );
-      final updated = await (_db.select(_db.vouchers)
-            ..where((t) => t.id.equals(voucherId)))
-          .getSingleOrNull();
+            VouchersCompanion(
+              status: const Value('cancelled'),
+              revision: commands == null
+                  ? const Value.absent()
+                  : Value(existing.revision + 1),
+              syncStatus: const Value(SyncRecordStatus.pending),
+              updatedAt: Value(now),
+            ),
+          );
+      final updated = await (_db.select(
+        _db.vouchers,
+      )..where((t) => t.id.equals(voucherId))).getSingleOrNull();
       if (updated != null && commands == null) {
         await enqueueMutation(
           db: _db,
@@ -2022,11 +2509,13 @@ class VoucherPostingEngine {
     required String userId,
   }) async {
     return await _db.transaction(() async {
-      final existing = await (_db.select(_db.vouchers)
-            ..where((row) =>
-                row.id.equals(originalVoucherId) &
-                row.companyId.equals(replacement.companyId)))
-          .getSingleOrNull();
+      final existing =
+          await (_db.select(_db.vouchers)..where(
+                (row) =>
+                    row.id.equals(originalVoucherId) &
+                    row.companyId.equals(replacement.companyId),
+              ))
+              .getSingleOrNull();
       if (existing == null || existing.isDeleted) {
         throw const VoucherValidationException('Original voucher not found.');
       }
@@ -2060,10 +2549,7 @@ class VoucherPostingEngine {
         entityId: originalVoucherId,
         action: AuditAction.update,
         oldState: _voucherFromRow(existing).toMap(),
-        newState: {
-          ...posted.toMap(),
-          'replacedVoucherId': originalVoucherId,
-        },
+        newState: {...posted.toMap(), 'replacedVoucherId': originalVoucherId},
       );
       return posted;
     });
@@ -2077,18 +2563,22 @@ class VoucherPostingEngine {
   }) async {
     final normalized = referenceNumber.trim().toLowerCase();
     if (normalized.isEmpty) return const [];
-    final rows = await (_db.select(_db.vouchers)
-          ..where((t) =>
-              t.companyId.equals(companyId) &
-              t.isDeleted.equals(false) &
-              t.referenceNumber.isNotNull()))
-        .get();
+    final rows =
+        await (_db.select(_db.vouchers)..where(
+              (t) =>
+                  t.companyId.equals(companyId) &
+                  t.isDeleted.equals(false) &
+                  t.referenceNumber.isNotNull(),
+            ))
+            .get();
     return rows
-        .where((r) =>
-            r.id != excludeVoucherId &&
-            r.status != 'voided' &&
-            r.status != 'cancelled' &&
-            (r.referenceNumber ?? '').trim().toLowerCase() == normalized)
+        .where(
+          (r) =>
+              r.id != excludeVoucherId &&
+              r.status != 'voided' &&
+              r.status != 'cancelled' &&
+              (r.referenceNumber ?? '').trim().toLowerCase() == normalized,
+        )
         .map(_voucherFromRow)
         .toList();
   }
@@ -2104,26 +2594,29 @@ class VoucherPostingEngine {
     }
 
     // Clear previous allocations from this payment voucher (e.g. draft -> posted)
-    await (_db.update(_db.voucherAllocations)
-          ..where((t) =>
+    await (_db.update(_db.voucherAllocations)..where(
+          (t) =>
               t.companyId.equals(voucher.companyId) &
-              t.paymentVoucherId.equals(voucher.id)))
+              t.paymentVoucherId.equals(voucher.id),
+        ))
         .write(
-      VoucherAllocationsCompanion(
-        isDeleted: const Value(true),
-        syncStatus: const Value(SyncRecordStatus.pending),
-        updatedAt: Value(now),
-      ),
-    );
+          VoucherAllocationsCompanion(
+            isDeleted: const Value(true),
+            syncStatus: const Value(SyncRecordStatus.pending),
+            updatedAt: Value(now),
+          ),
+        );
 
     List<VoucherAllocationModel> allocations = voucher.allocations;
     if (allocations.isEmpty && voucher.sourceVoucherId != null) {
-      final target = await (_db.select(_db.vouchers)
-            ..where((t) =>
-                t.id.equals(voucher.sourceVoucherId!) &
-                t.companyId.equals(voucher.companyId) &
-                t.isDeleted.equals(false)))
-          .getSingleOrNull();
+      final target =
+          await (_db.select(_db.vouchers)..where(
+                (t) =>
+                    t.id.equals(voucher.sourceVoucherId!) &
+                    t.companyId.equals(voucher.companyId) &
+                    t.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
       if (target != null && target.status == 'posted') {
         final alreadyAllocated = await _allocatedAmountForTarget(
           companyId: voucher.companyId,
@@ -2134,8 +2627,8 @@ class VoucherPostingEngine {
         final allocatable = remaining <= 0
             ? 0
             : (voucher.totalAmountInCents < remaining
-                ? voucher.totalAmountInCents
-                : remaining);
+                  ? voucher.totalAmountInCents
+                  : remaining);
         if (allocatable > 0) {
           allocations = [
             VoucherAllocationModel(
@@ -2156,8 +2649,9 @@ class VoucherPostingEngine {
     if (allocations.isEmpty) return;
 
     var totalAllocated = 0;
-    final expectedTargetType =
-        voucher.type == VoucherType.receipt ? VoucherType.sales : VoucherType.purchase;
+    final expectedTargetType = voucher.type == VoucherType.receipt
+        ? VoucherType.sales
+        : VoucherType.purchase;
 
     for (final alloc in allocations) {
       if (alloc.amountInCents <= 0) {
@@ -2172,12 +2666,14 @@ class VoucherPostingEngine {
         );
       }
 
-      final target = await (_db.select(_db.vouchers)
-            ..where((t) =>
-                t.id.equals(alloc.targetVoucherId) &
-                t.companyId.equals(voucher.companyId) &
-                t.isDeleted.equals(false)))
-          .getSingleOrNull();
+      final target =
+          await (_db.select(_db.vouchers)..where(
+                (t) =>
+                    t.id.equals(alloc.targetVoucherId) &
+                    t.companyId.equals(voucher.companyId) &
+                    t.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
       if (target == null || target.status != 'posted') {
         throw VoucherValidationException(
           'Target document ${alloc.targetVoucherId} is not posted or does not exist.',
@@ -2211,13 +2707,17 @@ class VoucherPostingEngine {
       final allocId = alloc.id.isNotEmpty
           ? alloc.id
           : '${voucher.id}_${target.id}';
-      await _db.into(_db.voucherAllocations).insertOnConflictUpdate(
+      await _db
+          .into(_db.voucherAllocations)
+          .insertOnConflictUpdate(
             VoucherAllocationsCompanion.insert(
               id: allocId,
               companyId: Value(voucher.companyId),
               paymentVoucherId: voucher.id,
               targetVoucherId: target.id,
-              partyId: Value(alloc.partyId ?? voucher.partyId ?? target.partyId),
+              partyId: Value(
+                alloc.partyId ?? voucher.partyId ?? target.partyId,
+              ),
               amountInCents: Value(alloc.amountInCents),
               createdAt: Value(alloc.createdAt),
               updatedAt: Value(now),
@@ -2233,12 +2733,14 @@ class VoucherPostingEngine {
     required String targetVoucherId,
     String? excludePaymentVoucherId,
   }) async {
-    final rows = await (_db.select(_db.voucherAllocations)
-          ..where((t) =>
-              t.companyId.equals(companyId) &
-              t.targetVoucherId.equals(targetVoucherId) &
-              t.isDeleted.equals(false)))
-        .get();
+    final rows =
+        await (_db.select(_db.voucherAllocations)..where(
+              (t) =>
+                  t.companyId.equals(companyId) &
+                  t.targetVoucherId.equals(targetVoucherId) &
+                  t.isDeleted.equals(false),
+            ))
+            .get();
     var sum = 0;
     for (final row in rows) {
       if (excludePaymentVoucherId != null &&
@@ -2257,17 +2759,21 @@ class VoucherPostingEngine {
     String? partyId,
   }) async {
     final voucherQuery = _db.select(_db.vouchers)
-      ..where((t) =>
-          t.companyId.equals(companyId) &
-          t.isDeleted.equals(false) &
-          t.status.equals('posted'));
+      ..where(
+        (t) =>
+            t.companyId.equals(companyId) &
+            t.isDeleted.equals(false) &
+            t.status.equals('posted'),
+      );
     if (partyId != null) {
       voucherQuery.where((t) => t.partyId.equals(partyId));
     }
     final vouchers = await voucherQuery.get();
-    final allocRows = await (_db.select(_db.voucherAllocations)
-          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
-        .get();
+    final allocRows =
+        await (_db.select(_db.voucherAllocations)..where(
+              (t) => t.companyId.equals(companyId) & t.isDeleted.equals(false),
+            ))
+            .get();
 
     final allocatedToTarget = <String, int>{};
     final allocatedFromPayment = <String, int>{};
@@ -2280,10 +2786,13 @@ class VoucherPostingEngine {
 
     final result = <String, VoucherSettlementSummary>{};
     for (final v in vouchers) {
-      if (v.type == VoucherType.sales.name || v.type == VoucherType.purchase.name) {
+      if (v.type == VoucherType.sales.name ||
+          v.type == VoucherType.purchase.name) {
         final allocated = allocatedToTarget[v.id] ?? 0;
-        final outstanding =
-            (v.totalAmountInCents - allocated).clamp(0, v.totalAmountInCents);
+        final outstanding = (v.totalAmountInCents - allocated).clamp(
+          0,
+          v.totalAmountInCents,
+        );
         result[v.id] = VoucherSettlementSummary(
           voucherId: v.id,
           totalInCents: v.totalAmountInCents,
@@ -2294,8 +2803,10 @@ class VoucherPostingEngine {
       } else if (v.type == VoucherType.receipt.name ||
           v.type == VoucherType.payment.name) {
         final allocated = allocatedFromPayment[v.id] ?? 0;
-        final unallocated =
-            (v.totalAmountInCents - allocated).clamp(0, v.totalAmountInCents);
+        final unallocated = (v.totalAmountInCents - allocated).clamp(
+          0,
+          v.totalAmountInCents,
+        );
         result[v.id] = VoucherSettlementSummary(
           voucherId: v.id,
           totalInCents: v.totalAmountInCents,
@@ -2317,41 +2828,52 @@ class VoucherPostingEngine {
     DateTime? end,
     String? search,
   }) async {
-    final account = await (_db.select(_db.accounts)
-          ..where((t) =>
-              t.id.equals(accountId) &
-              t.companyId.equals(companyId) &
-              t.isDeleted.equals(false)))
-        .getSingle();
+    final account =
+        await (_db.select(_db.accounts)..where(
+              (t) =>
+                  t.id.equals(accountId) &
+                  t.companyId.equals(companyId) &
+                  t.isDeleted.equals(false),
+            ))
+            .getSingle();
 
-    final isDebitNormal = account.type == AccountType.asset.name ||
+    final isDebitNormal =
+        account.type == AccountType.asset.name ||
         account.type == AccountType.expense.name;
 
-    final journals = await (_db.select(_db.journals)
-          ..where((t) =>
-              t.companyId.equals(companyId) &
-              t.isDeleted.equals(false) &
-              t.status.equals('posted'))
-          ..orderBy([
-            (t) => OrderingTerm.asc(t.date),
-            (t) => OrderingTerm.asc(t.createdAt),
-          ]))
-        .get();
+    final journals =
+        await (_db.select(_db.journals)
+              ..where(
+                (t) =>
+                    t.companyId.equals(companyId) &
+                    t.isDeleted.equals(false) &
+                    t.status.equals('posted'),
+              )
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.date),
+                (t) => OrderingTerm.asc(t.createdAt),
+              ]))
+            .get();
     final journalById = {for (final j in journals) j.id: j};
 
-    final lines = await (_db.select(_db.journalLines)
-          ..where((t) =>
-              t.companyId.equals(companyId) &
-              t.accountId.equals(accountId) &
-              t.isDeleted.equals(false)))
-        .get();
+    final lines =
+        await (_db.select(_db.journalLines)..where(
+              (t) =>
+                  t.companyId.equals(companyId) &
+                  t.accountId.equals(accountId) &
+                  t.isDeleted.equals(false),
+            ))
+            .get();
 
-    final voucherRows = await (_db.select(_db.vouchers)
-          ..where((t) => t.companyId.equals(companyId) & t.isDeleted.equals(false)))
-        .get();
+    final voucherRows =
+        await (_db.select(_db.vouchers)..where(
+              (t) => t.companyId.equals(companyId) & t.isDeleted.equals(false),
+            ))
+            .get();
     final voucherById = {for (final v in voucherRows) v.id: v};
 
-    final postedLines = <({JournalTableData journal, JournalLineTableData line})>[];
+    final postedLines =
+        <({JournalTableData journal, JournalLineTableData line})>[];
     for (final line in lines) {
       final journal = journalById[line.journalId];
       if (journal == null) continue;
@@ -2365,8 +2887,9 @@ class VoucherPostingEngine {
       return a.line.id.compareTo(b.line.id);
     });
 
-    int signedDelta(JournalLineTableData l) =>
-        isDebitNormal ? (l.debitInCents - l.creditInCents) : (l.creditInCents - l.debitInCents);
+    int signedDelta(JournalLineTableData l) => isDebitNormal
+        ? (l.debitInCents - l.creditInCents)
+        : (l.creditInCents - l.debitInCents);
 
     var openingInCents = 0;
     var runningInCents = 0;
@@ -2402,7 +2925,8 @@ class VoucherPostingEngine {
         partyName: voucher?.partyName,
         referenceNumber: voucher?.referenceNumber,
         date: d,
-        narration: item.line.narration ?? item.journal.narration ?? voucher?.narration,
+        narration:
+            item.line.narration ?? item.journal.narration ?? voucher?.narration,
         debitInCents: item.line.debitInCents,
         creditInCents: item.line.creditInCents,
         runningBalanceInCents: runningInCents,
@@ -2437,8 +2961,9 @@ class VoucherPostingEngine {
   }
 
   Future<void> _postPartyLedgerEntry(
-    VoucherModel voucher, {JournalModel? normalizedPosting}
-  ) async {
+    VoucherModel voucher, {
+    JournalModel? normalizedPosting,
+  }) async {
     // Expense, income, and transfer do not touch party subledger entries
     if (voucher.type == VoucherType.expense ||
         voucher.type == VoucherType.income ||
@@ -2448,14 +2973,22 @@ class VoucherPostingEngine {
 
     if (voucher.partyId == null || voucher.totalAmountInCents == 0) return;
     final controlDelta = normalizedPosting?.lines
-        .where((line) => line.partyId == voucher.partyId &&
-            LedgerSyncSerializer.isControl(voucher.companyId, line.accountId))
-        .fold<int>(0, (sum, line) => sum + line.debitInCents - line.creditInCents);
+        .where(
+          (line) =>
+              line.partyId == voucher.partyId &&
+              LedgerSyncSerializer.isControl(voucher.companyId, line.accountId),
+        )
+        .fold<int>(
+          0,
+          (sum, line) => sum + line.debitInCents - line.creditInCents,
+        );
     if (controlDelta == 0) return;
 
     final entryId = 'vch_entry_${voucher.id}';
     EntryType entryType;
-    String note = voucher.narration ?? '${voucher.type.displayName} #${voucher.voucherNumber}';
+    String note =
+        voucher.narration ??
+        '${voucher.type.displayName} #${voucher.voucherNumber}';
 
     switch (voucher.type) {
       case VoucherType.sales:
@@ -2485,7 +3018,9 @@ class VoucherPostingEngine {
       entryType = controlDelta > 0 ? EntryType.gave : EntryType.got;
     }
 
-    await _db.into(_db.ledgerEntries).insertOnConflictUpdate(
+    await _db
+        .into(_db.ledgerEntries)
+        .insertOnConflictUpdate(
           LedgerEntriesCompanion.insert(
             id: entryId,
             companyId: Value(voucher.companyId),
@@ -2497,26 +3032,29 @@ class VoucherPostingEngine {
             receiptPhotoUrl: Value(voucher.receiptPhotoUrl),
             isVoided: const Value(false),
             createdAt: Value(voucher.createdAt),
-              updatedAt: Value(voucher.updatedAt),
+            updatedAt: Value(voucher.updatedAt),
           ),
         );
 
-    final row = await (_db.select(_db.ledgerEntries)
-          ..where((entry) => entry.id.equals(entryId) &
-              entry.companyId.equals(voucher.companyId)))
-        .getSingle();
+    final row =
+        await (_db.select(_db.ledgerEntries)..where(
+              (entry) =>
+                  entry.id.equals(entryId) &
+                  entry.companyId.equals(voucher.companyId),
+            ))
+            .getSingle();
     if (normalizedPosting == null) {
       await enqueueMutation(
-      db: _db,
-      table: 'ledger_entries',
-      recordId: entryId,
-      type: 'UPSERT',
-      fullRowMap: {
-        ...row.toJson(),
-        'date': encodeTime(row.date),
-        'createdAt': encodeTime(row.createdAt),
-        'updatedAt': encodeTime(row.updatedAt),
-      },
+        db: _db,
+        table: 'ledger_entries',
+        recordId: entryId,
+        type: 'UPSERT',
+        fullRowMap: {
+          ...row.toJson(),
+          'date': encodeTime(row.date),
+          'createdAt': encodeTime(row.createdAt),
+          'updatedAt': encodeTime(row.updatedAt),
+        },
       );
     }
 
@@ -2546,15 +3084,21 @@ class VoucherPostingEngine {
         continue;
       }
 
-      final currentItem = await (_db.select(_db.inventoryItems)
-            ..where((t) => t.id.equals(item.itemId) & t.companyId.equals(voucher.companyId)))
-          .getSingleOrNull();
+      final currentItem =
+          await (_db.select(_db.inventoryItems)..where(
+                (t) =>
+                    t.id.equals(item.itemId) &
+                    t.companyId.equals(voucher.companyId),
+              ))
+              .getSingleOrNull();
 
       if (currentItem != null) {
         final newStockQty = currentItem.currentStockQuantity + stockDelta;
 
         // Update item running stock
-        await (_db.update(_db.inventoryItems)..where((t) => t.id.equals(item.itemId))).write(
+        await (_db.update(
+          _db.inventoryItems,
+        )..where((t) => t.id.equals(item.itemId))).write(
           InventoryItemsCompanion(
             currentStockQuantity: Value(newStockQty),
             updatedAt: Value(DateTime.now()),
@@ -2562,7 +3106,9 @@ class VoucherPostingEngine {
         );
 
         // Record stock ledger movement
-        await _db.into(_db.stockLedger).insertOnConflictUpdate(
+        await _db
+            .into(_db.stockLedger)
+            .insertOnConflictUpdate(
               StockLedgerCompanion.insert(
                 id: stockEntryId,
                 companyId: Value(voucher.companyId),
@@ -2574,7 +3120,9 @@ class VoucherPostingEngine {
                 totalCostInCents: Value(item.totalInCents),
                 runningStockQuantity: Value(newStockQty),
                 date: voucher.date,
-                note: Value('${voucher.type.displayName} #${voucher.voucherNumber}'),
+                note: Value(
+                  '${voucher.type.displayName} #${voucher.voucherNumber}',
+                ),
                 createdAt: Value(DateTime.now()),
               ),
             );
@@ -2582,7 +3130,10 @@ class VoucherPostingEngine {
     }
   }
 
-  Future<void> _recalculatePartyBalance(String partyId, String companyId) async {
+  Future<void> _recalculatePartyBalance(
+    String partyId,
+    String companyId,
+  ) async {
     final partyQuery = _db.select(_db.parties)
       ..where((t) => t.id.equals(partyId) & t.companyId.equals(companyId));
     final party = await partyQuery.getSingleOrNull();
@@ -2592,7 +3143,8 @@ class VoucherPostingEngine {
       ..where((t) => t.partyId.equals(partyId) & t.companyId.equals(companyId));
     final entries = await entriesQuery.get();
 
-    final newBalance = (await readLedgerPartyBalances(_db, companyId))[partyId] ?? 0;
+    final newBalance =
+        (await readLedgerPartyBalances(_db, companyId))[partyId] ?? 0;
     DateTime latestDate = party.lastUpdated;
 
     for (final entry in entries) {
@@ -2601,12 +3153,14 @@ class VoucherPostingEngine {
       }
     }
 
-    await (_db.update(_db.parties)..where((t) => t.id.equals(partyId) & t.companyId.equals(companyId))).write(
-      PartiesCompanion(
-        netBalanceInCents: Value(newBalance),
-        lastUpdated: Value(latestDate),
-      ),
-    );
+    await (_db.update(_db.parties)
+          ..where((t) => t.id.equals(partyId) & t.companyId.equals(companyId)))
+        .write(
+          PartiesCompanion(
+            netBalanceInCents: Value(newBalance),
+            lastUpdated: Value(latestDate),
+          ),
+        );
   }
 
   /// Recalculates and updates the running balance for an account from posted journal lines.

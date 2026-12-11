@@ -30,7 +30,9 @@ import 'add_entry_bottom_sheet.dart';
 import 'widgets/animated_party_ledger_list.dart';
 import '../../core/widgets/adaptive_button.dart';
 import 'ledger_workspace_views.dart';
+import 'transaction_type_sheet.dart';
 import 'voucher_composer_screen.dart';
+import 'widgets/ledger_transaction_detail_sheet.dart';
 import 'widgets/party_context_menu.dart';
 import 'widgets/party_ledger_hero_header.dart';
 import 'widgets/party_transaction_voucher_sheet.dart';
@@ -446,7 +448,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                           decoration: BoxDecoration(
                                             color: Theme.of(context)
                                                 .colorScheme
-                                                .adjustment
+                                                .expense
                                                 .withValues(alpha: 0.12),
                                             borderRadius: BorderRadius.circular(
                                               6,
@@ -459,7 +461,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                               fontWeight: FontWeight.w800,
                                               color: Theme.of(
                                                 context,
-                                              ).colorScheme.adjustment,
+                                              ).colorScheme.expense,
                                               letterSpacing: 0.5,
                                             ),
                                           ),
@@ -473,7 +475,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                           decoration: BoxDecoration(
                                             color: Theme.of(context)
                                                 .colorScheme
-                                                .transfer
+                                                .income
                                                 .withValues(alpha: 0.12),
                                             borderRadius: BorderRadius.circular(
                                               6,
@@ -486,7 +488,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                               fontWeight: FontWeight.w800,
                                               color: Theme.of(
                                                 context,
-                                              ).colorScheme.transfer,
+                                              ).colorScheme.income,
                                               letterSpacing: 0.5,
                                             ),
                                           ),
@@ -552,52 +554,38 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                           ),
                         ),
                       ),
-                      // Floating Bottom 4-Action Bar (To Receive / To Pay / Received / Paid)
+                      // Floating Single Add Transaction Button
                       Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
                         child: SafeArea(
                           minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final pair in [
-                                [
-                                  ('To Receive', VoucherType.sales),
-                                  ('To Pay', VoucherType.purchase),
-                                ],
-                                [
-                                  ('Received', VoucherType.receipt),
-                                  ('Paid', VoucherType.payment),
-                                ],
-                              ]) ...[
-                                Row(
-                                  children: [
-                                    for (var i = 0; i < pair.length; i++) ...[
-                                      if (i > 0) const SizedBox(width: 8),
-                                      Expanded(
-                                        child: AdaptiveButton(
-                                          onPressed: () =>
-                                              Navigator.of(context).push(
-                                                createAdaptivePageRoute(
-                                                  builder: (_) =>
-                                                      VoucherComposerScreen(
-                                                        initialType: pair[i].$2,
-                                                        initialPartyId:
-                                                            party.id,
-                                                      ),
-                                                ),
-                                              ),
-                                          child: Text(pair[i].$1),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                          child: AdaptiveButton(
+                            onPressed: () async {
+                              final type = await showTransactionTypeSheet(
+                                context,
+                                includeOther: false,
+                              );
+                              if (type == null || !context.mounted) return;
+                              await Navigator.of(context).push(
+                                createAdaptivePageRoute(
+                                  builder: (_) => VoucherComposerScreen(
+                                    initialType: type,
+                                    initialPartyId: party.id,
+                                  ),
                                 ),
-                                const SizedBox(height: 6),
+                              );
+                            },
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.add_rounded, size: 20),
+                                SizedBox(width: 8),
+                                Text('Add transaction'),
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -738,66 +726,135 @@ class _PartyObligationsStripState
                       ? 'To Receive'
                       : 'To Pay';
 
-                  return Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
+                  return Material(
+                    color: colorScheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
                         color: colorScheme.outlineVariant.withValues(
-                          alpha: 0.4,
+                          alpha: 0.65,
                         ),
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => showLedgerTransactionDetailSheet(
+                        context: context,
+                        ref: ref,
+                        voucher: v,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text(
-                                '${v.voucherNumber} · $actionLabel',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                            // 1. Header: Reference + Type & Status Badge
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${v.voucherNumber} · $actionLabel',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    statusLabel,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: statusColor,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            // 2. Primary Hero: Remaining Balance & Due Date
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Remaining',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      Text(
+                                        money(remaining),
+                                        style: textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: isOverdue
+                                              ? colorScheme.error
+                                              : colorScheme.onSurface,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (v.dueDate != null)
+                                  Text(
+                                    isOverdue
+                                        ? 'Overdue · ${DateFormatter.formatShortDate(v.dueDate!)}'
+                                        : 'Due ${DateFormatter.formatShortDate(v.dueDate!)}',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: isOverdue
+                                          ? colorScheme.error
+                                          : colorScheme.onSurfaceVariant,
+                                      fontWeight: isOverdue
+                                          ? FontWeight.w600
+                                          : null,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Divider(
+                              height: 1,
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: 0.5,
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: statusColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                statusLabel,
-                                style: textTheme.labelSmall?.copyWith(
-                                  color: statusColor,
-                                  fontWeight: FontWeight.w700,
+                            const SizedBox(height: 8),
+                            // 3. Secondary Breakdown: Original vs Settled
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _ObligationMetric(
+                                    label: 'Original',
+                                    value: money(orig),
+                                  ),
                                 ),
-                              ),
+                                Expanded(
+                                  child: _ObligationMetric(
+                                    label: 'Settled',
+                                    value: money(settled),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Orig: ${money(orig)} · Settled: ${money(settled)} · Rem: ${money(remaining)}',
-                          style: textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        if (v.dueDate != null)
-                          Text(
-                            'Due: ${DateFormatter.formatShortDate(v.dueDate!)}',
-                            style: textTheme.labelSmall?.copyWith(
-                              color: isOverdue
-                                  ? colorScheme.error
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -805,6 +862,37 @@ class _PartyObligationsStripState
             ),
         ],
       ),
+    );
+  }
+}
+
+class _ObligationMetric extends StatelessWidget {
+  const _ObligationMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        Text(
+          value,
+          style: textTheme.bodySmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }

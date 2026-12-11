@@ -19,10 +19,16 @@ Future<Map<String, String>> readDefaultWalletPreferences(
   AppDatabase db,
   String workspace,
 ) async {
-  final rows = await (db.select(db.userPreferences)
-        ..where((row) => row.profileId.equals(workspace) &
-            row.key.isIn([defaultExpenseWalletKey, defaultExpenseWalletSyncKey])))
-      .get();
+  final rows =
+      await (db.select(db.userPreferences)..where(
+            (row) =>
+                row.profileId.equals(workspace) &
+                row.key.isIn([
+                  defaultExpenseWalletKey,
+                  defaultExpenseWalletSyncKey,
+                ]),
+          ))
+          .get();
   return {for (final row in rows) row.key: row.value};
 }
 
@@ -34,22 +40,34 @@ Future<void> writeDefaultWalletPreference(
 }) async {
   final preferences = db.userPreferences;
   if (walletId == null) {
-    await (db.delete(preferences)..where((row) =>
-        row.profileId.equals(workspace) & row.key.equals(defaultExpenseWalletKey))).go();
+    await (db.delete(preferences)..where(
+          (row) =>
+              row.profileId.equals(workspace) &
+              row.key.equals(defaultExpenseWalletKey),
+        ))
+        .go();
   } else {
-    await db.into(preferences).insertOnConflictUpdate(
-      UserPreferencesCompanion.insert(
-        key: defaultExpenseWalletKey, profileId: Value(workspace),
-        value: walletId, updatedAt: Value(DateTime.now()),
-      ),
-    );
+    await db
+        .into(preferences)
+        .insertOnConflictUpdate(
+          UserPreferencesCompanion.insert(
+            key: defaultExpenseWalletKey,
+            profileId: Value(workspace),
+            value: walletId,
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
   }
-  await db.into(preferences).insertOnConflictUpdate(
-    UserPreferencesCompanion.insert(
-      key: defaultExpenseWalletSyncKey, profileId: Value(workspace),
-      value: pending ? 'pending' : 'synced', updatedAt: Value(DateTime.now()),
-    ),
-  );
+  await db
+      .into(preferences)
+      .insertOnConflictUpdate(
+        UserPreferencesCompanion.insert(
+          key: defaultExpenseWalletSyncKey,
+          profileId: Value(workspace),
+          value: pending ? 'pending' : 'synced',
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
 }
 
 /// Projection methods run inside the supplied Drift database transaction.
@@ -206,13 +224,16 @@ final class WorkspaceSyncEngine {
 
   Future<int> pendingCount(String workspace) async {
     await _initialize();
-    final row = await db.customSelect(
-      '''SELECT COUNT(*) AS total FROM workspace_command_outbox
+    final row = await db
+        .customSelect(
+          '''SELECT COUNT(*) AS total FROM workspace_command_outbox
          WHERE workspace_id = ? AND reconciled = 0 AND discarded = 0''',
-      variables: [Variable(workspace)],
-    ).getSingle();
+          variables: [Variable(workspace)],
+        )
+        .getSingle();
     final preferences = await readDefaultWalletPreferences(db, workspace);
-    return row.read<int>('total') + (_hasPendingDefaultWallet(preferences) ? 1 : 0);
+    return row.read<int>('total') +
+        (_hasPendingDefaultWallet(preferences) ? 1 : 0);
   }
 
   Future<void> queueDefaultWallet(String workspace) => db.transaction(() async {
@@ -220,9 +241,13 @@ final class WorkspaceSyncEngine {
     if (!_hasPendingDefaultWallet(preferences)) return;
     final walletId = preferences[defaultExpenseWalletKey];
     if (walletId != null) {
-      final unconverted = await (db.select(db.syncOutbox)..where((row) =>
-          row.targetTable.equals('exp_wallets') & row.recordId.equals(walletId)))
-          .getSingleOrNull();
+      final unconverted =
+          await (db.select(db.syncOutbox)..where(
+                (row) =>
+                    row.targetTable.equals('exp_wallets') &
+                    row.recordId.equals(walletId),
+              ))
+              .getSingleOrNull();
       if (unconverted != null) return;
     }
     await enqueue(
@@ -230,31 +255,37 @@ final class WorkspaceSyncEngine {
       operationId: const Uuid().v4(),
       kind: 'set_default_wallet',
       data: {'wallet_id': walletId},
-      applyLocal: () => writeDefaultWalletPreference(
-        db, workspace, walletId, pending: false,
-      ),
+      applyLocal: () =>
+          writeDefaultWalletPreference(db, workspace, walletId, pending: false),
     );
   });
 
   Future<bool> isReconciled(String workspace) async {
     if (await checkpoint(workspace) == null) return false;
-    final pending = await db.customSelect(
-      'SELECT 1 FROM workspace_command_outbox '
-      'WHERE workspace_id = ? AND reconciled = 0 LIMIT 1',
-      variables: [Variable(workspace)],
-    ).getSingleOrNull();
+    final pending = await db
+        .customSelect(
+          'SELECT 1 FROM workspace_command_outbox '
+          'WHERE workspace_id = ? AND reconciled = 0 LIMIT 1',
+          variables: [Variable(workspace)],
+        )
+        .getSingleOrNull();
     return pending == null;
   }
 
   Future<void> finishGuestTransfer(String workspace, String guest) =>
       db.transaction(() async {
         if (!await isReconciled(workspace)) {
-          throw StateError('Guest workspace commands have not been reconciled.');
+          throw StateError(
+            'Guest workspace commands have not been reconciled.',
+          );
         }
         await (db.delete(db.userPreferences)..where(
-          (row) => row.key.equals(pendingGuestWorkspaceTransferKey) &
-              row.profileId.equals(workspace) & row.value.equals(guest),
-        )).go();
+              (row) =>
+                  row.key.equals(pendingGuestWorkspaceTransferKey) &
+                  row.profileId.equals(workspace) &
+                  row.value.equals(guest),
+            ))
+            .go();
       });
 
   Future<void> _createStorage() => db.transaction(() async {
@@ -387,17 +418,22 @@ final class WorkspaceSyncEngine {
     bool unacceptedOnly = false,
   }) async {
     await _initialize();
-    final operation = await db.customSelect(
-      '''SELECT operation_id FROM workspace_command_outbox
+    final operation = await db
+        .customSelect(
+          '''SELECT operation_id FROM workspace_command_outbox
          WHERE workspace_id = ? AND kind = 'create_workspace'
            AND reconciled = 0 AND discarded = 0
            AND (? = 0 OR accepted_sequence IS NULL) LIMIT 1''',
-      variables: [Variable(workspace), Variable(unacceptedOnly ? 1 : 0)],
-    ).getSingleOrNull();
+          variables: [Variable(workspace), Variable(unacceptedOnly ? 1 : 0)],
+        )
+        .getSingleOrNull();
     return operation != null;
   }
 
-  Future<bool> hasPendingCategoryWrite(String workspace, String category) async {
+  Future<bool> hasPendingCategoryWrite(
+    String workspace,
+    String category,
+  ) async {
     await _initialize();
     return await _pendingCategoryWrite(db, workspace, category) != null;
   }
@@ -409,8 +445,9 @@ final class WorkspaceSyncEngine {
     String? walletId,
   }) async {
     await _initialize();
-    final row = await db.customSelect(
-      r'''
+    final row = await db
+        .customSelect(
+          r'''
       SELECT MAX(COALESCE(json_extract(payload, '$.expected_revision'), 0) + 1)
         AS queued_revision
       FROM workspace_command_outbox
@@ -421,12 +458,13 @@ final class WorkspaceSyncEngine {
               AND json_extract(payload, '$.table') = 'expense_wallets'
               AND json_extract(payload, '$.id') = ?))
       ''',
-      variables: [
-        Variable(workspace),
-        Variable<String>(walletId),
-        Variable<String>(walletId),
-      ],
-    ).getSingle();
+          variables: [
+            Variable(workspace),
+            Variable<String>(walletId),
+            Variable<String>(walletId),
+          ],
+        )
+        .getSingle();
     final queuedRevision = row.readNullable<int>('queued_revision');
     return queuedRevision != null && queuedRevision > localRevision
         ? queuedRevision
@@ -435,12 +473,14 @@ final class WorkspaceSyncEngine {
 
   Future<bool> retryConflictedCategoryVisibilityChange(String workspace) async {
     return db.transaction(() async {
-      final pending = await db.customSelect(
-        '''SELECT * FROM workspace_command_outbox
+      final pending = await db
+          .customSelect(
+            '''SELECT * FROM workspace_command_outbox
            WHERE workspace_id = ? AND accepted_sequence IS NULL AND discarded = 0
            ORDER BY ordinal LIMIT 1''',
-        variables: [Variable(workspace)],
-      ).getSingleOrNull();
+            variables: [Variable(workspace)],
+          )
+          .getSingleOrNull();
       if (pending == null ||
           pending.readNullable<String>('rejection_code') != '40001' ||
           pending.read<String>('kind') != 'write_entity') {
@@ -453,20 +493,29 @@ final class WorkspaceSyncEngine {
         return false;
       }
       if (data['expected_revision'] != 0 &&
-          fields.keys.any((key) => key != 'archived_at' && key != 'deleted_at')) {
+          fields.keys.any(
+            (key) => key != 'archived_at' && key != 'deleted_at',
+          )) {
         return false;
       }
-      final category = await (db.select(db.expenseCategories)
-            ..where((row) => row.profileId.equals(workspace) &
-                row.id.equals(data['id'] as String)))
-          .getSingleOrNull();
-      if (category == null || category.revision <= (data['expected_revision'] as int)) {
+      final category =
+          await (db.select(db.expenseCategories)..where(
+                (row) =>
+                    row.profileId.equals(workspace) &
+                    row.id.equals(data['id'] as String),
+              ))
+              .getSingleOrNull();
+      if (category == null ||
+          category.revision <= (data['expected_revision'] as int)) {
         return false;
       }
-      final newerEdit = await (db.select(db.syncOutbox)
-            ..where((row) => row.targetTable.equals('exp_categories') &
-                row.recordId.equals(category.id)))
-          .getSingleOrNull();
+      final newerEdit =
+          await (db.select(db.syncOutbox)..where(
+                (row) =>
+                    row.targetTable.equals('exp_categories') &
+                    row.recordId.equals(category.id),
+              ))
+              .getSingleOrNull();
       if (newerEdit != null) {
         await db.customStatement(
           '''UPDATE workspace_command_outbox SET discarded = 1
@@ -476,31 +525,39 @@ final class WorkspaceSyncEngine {
         return true;
       }
       final deleted = fields['deleted_at'] == true;
-      final archivedAt = DateTime.tryParse(fields['archived_at']?.toString() ?? '');
+      final archivedAt = DateTime.tryParse(
+        fields['archived_at']?.toString() ?? '',
+      );
       if (fields['archived_at'] != null && archivedAt == null) return false;
-      await (db.update(db.expenseCategories)
-            ..where((row) => row.profileId.equals(workspace) &
-                row.id.equals(category.id)))
-          .write(ExpenseCategoriesCompanion(
-            isDeleted: deleted ? const Value(true) : const Value.absent(),
-            archivedAt: Value(archivedAt),
-            syncStatus: const Value(SyncRecordStatus.pending),
-          ));
+      await (db.update(db.expenseCategories)..where(
+            (row) =>
+                row.profileId.equals(workspace) & row.id.equals(category.id),
+          ))
+          .write(
+            ExpenseCategoriesCompanion(
+              isDeleted: deleted ? const Value(true) : const Value.absent(),
+              archivedAt: Value(archivedAt),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
       await db.customStatement(
         '''UPDATE workspace_command_outbox
            SET operation_id = ?, payload = ?, rejection_code = NULL
            WHERE workspace_id = ? AND operation_id = ?''',
         [
           const Uuid().v4(),
-          jsonEncode(_canonicalJson({
-            'table': 'expense_categories',
-            'id': category.id,
-            'expected_revision': category.revision,
-            'fields': {
-              if (deleted) 'deleted_at': true,
-              if (fields.containsKey('archived_at')) 'archived_at': fields['archived_at'],
-            },
-          })),
+          jsonEncode(
+            _canonicalJson({
+              'table': 'expense_categories',
+              'id': category.id,
+              'expected_revision': category.revision,
+              'fields': {
+                if (deleted) 'deleted_at': true,
+                if (fields.containsKey('archived_at'))
+                  'archived_at': fields['archived_at'],
+              },
+            }),
+          ),
           workspace,
           pending.read<String>('operation_id'),
         ],
@@ -556,15 +613,20 @@ final class WorkspaceSyncEngine {
         return WorkspaceSyncOutcome.deleted;
       }
       final blocked = await _push(workspace, ensureScope);
-      final guestTransfer = await (db.select(db.userPreferences)..where(
-        (row) => row.key.equals(pendingGuestWorkspaceTransferKey) &
-            row.profileId.equals(workspace),
-      )).getSingleOrNull();
+      final guestTransfer =
+          await (db.select(db.userPreferences)..where(
+                (row) =>
+                    row.key.equals(pendingGuestWorkspaceTransferKey) &
+                    row.profileId.equals(workspace),
+              ))
+              .getSingleOrNull();
       ensureScope();
-      if (blocked && guestTransfer != null) return WorkspaceSyncOutcome.conflicted;
+      if (blocked && guestTransfer != null)
+        return WorkspaceSyncOutcome.conflicted;
       // A rejected creation means the workspace does not exist on the server
       // yet. Pulling it would mistake its absence for loss of access.
-      if (blocked && await hasPendingCreation(workspace, unacceptedOnly: true)) {
+      if (blocked &&
+          await hasPendingCreation(workspace, unacceptedOnly: true)) {
         ensureScope();
         return WorkspaceSyncOutcome.conflicted;
       }
@@ -584,6 +646,72 @@ final class WorkspaceSyncEngine {
     }
   }
 
+  Future<bool> _canRetryCorrectedVoucherPosting(
+    String workspace,
+    SyncJson payload,
+  ) async {
+    final voucherId = payload['voucher_id'];
+    if (voucherId is! String) return false;
+
+    final voucher = await (db.select(
+      db.vouchers,
+    )..where((row) => row.id.equals(voucherId))).getSingleOrNull();
+    if (voucher == null || voucher.isDeleted || voucher.status != 'posted') {
+      return false;
+    }
+    final company =
+        await (db.select(db.companies)..where(
+              (row) =>
+                  row.id.equals(voucher.companyId) &
+                  (row.profileId.equals(workspace) | row.id.equals(workspace)),
+            ))
+            .getSingleOrNull();
+    if (company == null) return false;
+
+    final partyId = voucher.partyId;
+    if (partyId == null ||
+        !const {
+          'sales',
+          'receipt',
+          'purchase',
+          'payment',
+        }.contains(voucher.type)) {
+      return false;
+    }
+    final party =
+        await (db.select(db.parties)..where(
+              (row) =>
+                  row.id.equals(partyId) &
+                  row.companyId.equals(voucher.companyId) &
+                  row.isDeleted.equals(false),
+            ))
+            .getSingleOrNull();
+    if (party == null) return false;
+
+    final sourceId = voucher.sourceVoucherId;
+    if (sourceId == null) return true;
+    final source =
+        await (db.select(db.vouchers)..where(
+              (row) =>
+                  row.id.equals(sourceId) &
+                  row.companyId.equals(voucher.companyId),
+            ))
+            .getSingleOrNull();
+    if (source == null || source.isDeleted || source.partyId != partyId) {
+      return false;
+    }
+    if (voucher.type == 'receipt' || voucher.type == 'payment') {
+      final expectedSourceType = voucher.type == 'receipt'
+          ? 'sales'
+          : 'purchase';
+      return source.status == 'posted' && source.type == expectedSourceType;
+    }
+    return source.status == 'issued' &&
+        ((voucher.type == 'sales' &&
+                const {'sales_order', 'estimate'}.contains(source.type)) ||
+            (voucher.type == 'purchase' && source.type == 'purchase_order'));
+  }
+
   Future<bool> _push(String workspace, void Function() ensureScope) async {
     final pending = await db
         .customSelect(
@@ -595,6 +723,7 @@ final class WorkspaceSyncEngine {
           variables: [Variable(workspace)],
         )
         .get();
+    var hasBlockedCommand = false;
     for (final row in pending) {
       ensureScope();
       final rejection = row.readNullable<String>('rejection_code');
@@ -602,14 +731,32 @@ final class WorkspaceSyncEngine {
       final payload = _object(jsonDecode(row.read<String>('payload')));
       // These values are accepted after the currency and wallet migrations.
       final fields = payload['fields'];
-      final retryAfterMigration = rejection == '23514' &&
-          ((kind == 'create_workspace' &&
-              const {'AED', 'CAD', 'AUD', 'SGD'}.contains(payload['currency_code'])) ||
-          (kind == 'write_entity' &&
-              payload['table'] == 'expense_wallets' &&
-              fields is Map &&
-              const {'debit_card', 'liability_card'}.contains(fields['wallet_type'])));
-      if (rejection != null && !retryAfterMigration) return true;
+      final retryCorrectedPosting =
+          rejection == '23514' &&
+          kind == 'post_journal' &&
+          await _canRetryCorrectedVoucherPosting(workspace, payload);
+      final retryAfterMigration =
+          rejection == '23514' &&
+          (retryCorrectedPosting ||
+              (kind == 'create_workspace' &&
+                  const {
+                    'AED',
+                    'CAD',
+                    'AUD',
+                    'SGD',
+                  }.contains(payload['currency_code'])) ||
+              (kind == 'write_entity' &&
+                  payload['table'] == 'expense_wallets' &&
+                  fields is Map &&
+                  const {
+                    'debit_card',
+                    'liability_card',
+                  }.contains(fields['wallet_type'])));
+      if (rejection != null && !retryAfterMigration) {
+        hasBlockedCommand = true;
+        if (kind == 'post_journal') continue;
+        return true;
+      }
       final id = row.read<String>('operation_id');
       try {
         final posting = switch (kind) {
@@ -618,12 +765,18 @@ final class WorkspaceSyncEngine {
           _ => null,
         };
         final receipt = posting?['receipt_object_key'];
-        final ledgerReceipt = receipt is String ||
-            (payload['table'] == 'ledger_vouchers' && fields is Map && fields['receipt_object_key'] is String);
+        final ledgerReceipt =
+            receipt is String ||
+            (payload['table'] == 'ledger_vouchers' &&
+                fields is Map &&
+                fields['receipt_object_key'] is String);
         try {
-          if (kind == 'write_entity') await prepareWrite?.call(workspace, payload);
+          if (kind == 'write_entity')
+            await prepareWrite?.call(workspace, payload);
           if (receipt is String) {
-            await prepareWrite?.call(workspace, {'fields': {'receipt_object_key': receipt}});
+            await prepareWrite?.call(workspace, {
+              'fields': {'receipt_object_key': receipt},
+            });
           }
         } catch (_) {
           ensureScope();
@@ -632,12 +785,7 @@ final class WorkspaceSyncEngine {
           rethrow;
         }
         ensureScope();
-        final response = await gateway.submit(
-          workspace,
-          id,
-          kind,
-          payload,
-        );
+        final response = await gateway.submit(workspace, id, kind, payload);
         ensureScope();
         final sequence = _sequence(response['sequence']);
         if (sequence == BigInt.zero) {
@@ -695,10 +843,12 @@ final class WorkspaceSyncEngine {
           );
           ensureScope();
         });
+        hasBlockedCommand = true;
+        if (kind == 'post_journal') continue;
         return true;
       }
     }
-    return false;
+    return hasBlockedCommand;
   }
 
   Future<WorkspaceSyncOutcome> _pull(
@@ -929,8 +1079,14 @@ final class WorkspaceSyncEngine {
                 .getSingleOrNull() !=
             null;
     if (confirmed.isNotEmpty && !deletedLedger) {
-      if (replica case final SequencedWorkspaceReplica projection when refreshProjection) {
-        await projection.applyAt(workspace, const [], sequence, reconcile: true);
+      if (replica case final SequencedWorkspaceReplica projection
+          when refreshProjection) {
+        await projection.applyAt(
+          workspace,
+          const [],
+          sequence,
+          reconcile: true,
+        );
       }
       await replica.confirmOperations(workspace, confirmed);
       for (final id in confirmed) {
@@ -955,8 +1111,8 @@ Future<QueryRow?> _pendingCategoryWrite(
   String workspace,
   String category, {
   bool unacceptedOnly = false,
-}) =>
-    db.customSelect(
+}) => db
+    .customSelect(
       r'''SELECT operation_id FROM workspace_command_outbox
          WHERE workspace_id = ? AND kind = 'write_entity'
            AND json_extract(payload, '$.table') = 'expense_categories'
@@ -964,21 +1120,32 @@ Future<QueryRow?> _pendingCategoryWrite(
            AND reconciled = 0 AND discarded = 0
            AND (? = 0 OR accepted_sequence IS NULL)
          ORDER BY ordinal LIMIT 1''',
-      variables: [Variable(workspace), Variable(category), Variable(unacceptedOnly ? 1 : 0)],
-    ).getSingleOrNull();
+      variables: [
+        Variable(workspace),
+        Variable(category),
+        Variable(unacceptedOnly ? 1 : 0),
+      ],
+    )
+    .getSingleOrNull();
 
 Future<bool> hasUnacceptedCategoryWrite(
   AppDatabase db,
   String workspace,
   String category,
 ) async {
-  final storage = await db.customSelect(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_command_outbox'",
-  ).getSingleOrNull();
+  final storage = await db
+      .customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_command_outbox'",
+      )
+      .getSingleOrNull();
   if (storage == null) return false;
   return await _pendingCategoryWrite(
-    db, workspace, category, unacceptedOnly: true,
-  ) != null;
+        db,
+        workspace,
+        category,
+        unacceptedOnly: true,
+      ) !=
+      null;
 }
 
 bool _isAuthenticationError(String? code) =>
@@ -1017,15 +1184,19 @@ Future<void> applyDefaultWalletPreference(
   String workspace,
   String? walletId,
 ) async {
-  if (_hasPendingDefaultWallet(await readDefaultWalletPreferences(db, workspace))) {
+  if (_hasPendingDefaultWallet(
+    await readDefaultWalletPreferences(db, workspace),
+  )) {
     return;
   }
-  final unaccepted = await db.customSelect(
-    '''SELECT 1 FROM workspace_command_outbox
+  final unaccepted = await db
+      .customSelect(
+        '''SELECT 1 FROM workspace_command_outbox
        WHERE workspace_id = ? AND kind = 'set_default_wallet'
          AND accepted_sequence IS NULL AND discarded = 0 LIMIT 1''',
-    variables: [Variable(workspace)],
-  ).getSingleOrNull();
+        variables: [Variable(workspace)],
+      )
+      .getSingleOrNull();
   if (unaccepted != null) return;
   await writeDefaultWalletPreference(db, workspace, walletId, pending: false);
 }

@@ -1,15 +1,15 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show HitTestResult, RenderEditable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_date_field.dart';
+import '../../core/widgets/adaptive_search_field.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
 import '../../data/accounting/voucher_posting_engine.dart';
 import '../../data/models/party_model.dart';
@@ -21,6 +21,8 @@ import '../providers/ledger_providers.dart';
 import '../providers/rbac_providers.dart';
 import '../providers/voucher_providers.dart';
 import 'draft_vouchers_screen.dart';
+import 'manual_journal_screen.dart';
+import 'transaction_type_sheet.dart';
 import 'widgets/account_form_dialog.dart';
 import 'widgets/entry_attachment_picker_sheet.dart';
 
@@ -60,6 +62,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
 
   final _numberController = TextEditingController();
   final _amountController = TextEditingController();
+  final _amountFocusNode = FocusNode();
   final _taxController = TextEditingController();
   final _discountController = TextEditingController();
   final _refController = TextEditingController();
@@ -116,6 +119,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
   void dispose() {
     _numberController.dispose();
     _amountController.dispose();
+    _amountFocusNode.dispose();
     _taxController.dispose();
     _discountController.dispose();
     _refController.dispose();
@@ -135,6 +139,56 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
         _numberController.text = next;
       }
     } catch (_) {}
+  }
+
+  Future<void> _changeType(VoucherType type) async {
+    if (_type == type) return;
+    final hasTypeData =
+        _partyId != null ||
+        _walletAccountId != null ||
+        _toWalletAccountId != null ||
+        _categoryAccountId != null ||
+        _allocControllers.values.any((c) => c.text.trim().isNotEmpty);
+    if (hasTypeData) {
+      final confirmed = await showAdaptiveConfirmDialog(
+        context: context,
+        title: 'Change transaction type?',
+        message:
+            'Some entered party, account, or allocation details may not apply. Clear incompatible details and continue?',
+        confirmLabel: 'Change type',
+        cancelLabel: 'Keep editing',
+      );
+      if (!confirmed || !mounted) return;
+    }
+    if (type == VoucherType.journal) {
+      await Navigator.of(context).pushReplacement(
+        createAdaptivePageRoute(builder: (_) => const ManualJournalScreen()),
+      );
+      return;
+    }
+    setState(() {
+      _type = type;
+      _partyId = null;
+      _walletAccountId = null;
+      _toWalletAccountId = null;
+      _categoryAccountId = null;
+      _dueDate = (type == VoucherType.sales || type == VoucherType.purchase)
+          ? _date.add(const Duration(days: 30))
+          : null;
+      _paymentMode = (type == VoucherType.sales || type == VoucherType.purchase)
+          ? PaymentMode.credit
+          : PaymentMode.cash;
+      for (final c in _allocControllers.values) {
+        c.dispose();
+      }
+      _allocControllers.clear();
+    });
+    _loadNextNumber();
+  }
+
+  Future<void> _pickTransactionType() async {
+    final type = await showTransactionTypeSheet(context);
+    if (type != null && mounted) await _changeType(type);
   }
 
   int _parseCents(String raw) {
@@ -167,8 +221,13 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
   List<AccountModel> _cashBankAccounts(List<AccountModel> all) =>
       all.where((account) => account.isActive && account.isCashOrBank).toList();
 
+  PartyType? get _newEntityType => switch (_type) {
+    VoucherType.sales || VoucherType.receipt => PartyType.customer,
+    VoucherType.purchase || VoucherType.payment => PartyType.supplier,
+    _ => null,
+  };
+
   Future<void> _showEntityPickerSheet(List<Party> parties) async {
-    final isIos = AdaptiveThemeHelper.isIos(context);
     final allowNoEntity =
         _type == VoucherType.receipt || _type == VoucherType.payment;
     final noEntityLabel = _type == VoucherType.receipt
@@ -190,9 +249,8 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                 ? parties
                 : parties
                       .where(
-                        (p) => p.name.toLowerCase().contains(
-                          query.toLowerCase(),
-                        ),
+                        (p) =>
+                            p.name.toLowerCase().contains(query.toLowerCase()),
                       )
                       .toList();
 
@@ -225,7 +283,8 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                               isScrollControlled: true,
                               useSafeArea: true,
                               backgroundColor: Colors.transparent,
-                              builder: (_) => const AddPartyDialog(),
+                              builder: (_) =>
+                                  AddPartyDialog(initialType: _newEntityType),
                             );
                             if (id != null && mounted) {
                               setState(() => _partyId = id);
@@ -238,17 +297,10 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    if (isIos)
-                      CupertinoSearchTextField(
-                        placeholder: 'Search entities',
-                        onChanged: (v) => setSheetState(() => query = v.trim()),
-                      )
-                    else
-                      SearchBar(
-                        hintText: 'Search entities',
-                        leading: const Icon(Icons.search),
-                        onChanged: (v) => setSheetState(() => query = v.trim()),
-                      ),
+                    AdaptiveSearchField(
+                      hint: 'Search entities',
+                      onChanged: (v) => setSheetState(() => query = v.trim()),
+                    ),
                     const SizedBox(height: 8),
                     if (allowNoEntity && query.isEmpty)
                       ListTile(
@@ -343,27 +395,203 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
       initialType: initialType,
       initialSubTypeId: initialSubTypeId,
       lockType: lockType,
-      onSave: (
-        account, {
-        int openingBalanceInCents = 0,
-        DateTime? openingDate,
-        bool? openingIsDebit,
-      }) async {
-        await ledger.addAccount(account);
-        if (openingBalanceInCents > 0) {
-          await ledger.postAccountOpeningBalance(
-            accountId: account.id,
-            amountInCents: openingBalanceInCents,
-            date: openingDate ?? DateTime.now(),
-            isDebit: openingIsDebit,
-          );
-        }
-      },
+      onSave:
+          (
+            account, {
+            int openingBalanceInCents = 0,
+            DateTime? openingDate,
+            bool? openingIsDebit,
+          }) async {
+            await ledger.addAccount(account);
+            if (openingBalanceInCents > 0) {
+              await ledger.postAccountOpeningBalance(
+                accountId: account.id,
+                amountInCents: openingBalanceInCents,
+                date: openingDate ?? DateTime.now(),
+                isDebit: openingIsDebit,
+              );
+            }
+          },
     );
     if (created != null && mounted) {
       ref.invalidate(accountsListProvider);
     }
     return created;
+  }
+
+  Future<void> _showAccountPickerSheet({
+    required String title,
+    required List<AccountModel> items,
+    required List<AccountModel> allAccounts,
+    required String? selectedId,
+    required AccountType createInitialType,
+    String? createInitialSubTypeId,
+    bool lockCreateType = false,
+    required ValueChanged<String> onSelected,
+  }) async {
+    var query = '';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final colorScheme = Theme.of(sheetContext).colorScheme;
+            final textTheme = Theme.of(sheetContext).textTheme;
+            final lowerQuery = query.toLowerCase();
+            final filtered = query.isEmpty
+                ? items
+                : items
+                      .where(
+                        (a) =>
+                            a.name.toLowerCase().contains(lowerQuery) ||
+                            a.code.toLowerCase().contains(lowerQuery),
+                      )
+                      .toList();
+
+            return DraggableModalSheet(
+              initialChildSize: 0.6,
+              minChildSize: 0.35,
+              maxChildSize: 0.92,
+              snapSizes: const [0.6, 0.92],
+              builder: (context, scrollController) {
+                return ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Add Account'),
+                          onPressed: () async {
+                            final created = await _createAccountInline(
+                              accounts: allAccounts,
+                              initialType: createInitialType,
+                              initialSubTypeId: createInitialSubTypeId,
+                              lockType: lockCreateType,
+                            );
+                            if (created != null && mounted) {
+                              onSelected(created.id);
+                              if (sheetContext.mounted) {
+                                Navigator.of(sheetContext).pop();
+                              }
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    AdaptiveSearchField(
+                      hint: 'Search accounts',
+                      onChanged: (v) => setSheetState(() => query = v.trim()),
+                    ),
+                    const SizedBox(height: 8),
+                    if (filtered.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text(
+                            'No matching accounts.',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      for (final account in filtered)
+                        ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          selected: account.id == selectedId,
+                          selectedTileColor: colorScheme.secondaryContainer
+                              .withValues(alpha: 0.5),
+                          title: Text(
+                            account.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '${account.code} · ${account.type.displayName}',
+                          ),
+                          trailing: account.id == selectedId
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: colorScheme.primary,
+                                )
+                              : null,
+                          onTap: () {
+                            onSelected(account.id);
+                            Navigator.of(sheetContext).pop();
+                          },
+                        ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _accountSelectorField({
+    required BuildContext context,
+    required String label,
+    required String? selectedId,
+    required List<AccountModel> items,
+    required List<AccountModel> allAccounts,
+    required String sheetTitle,
+    required AccountType createInitialType,
+    String? createInitialSubTypeId,
+    bool lockCreateType = false,
+    required ValueChanged<String> onSelected,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final selected = items.where((a) => a.id == selectedId).firstOrNull;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _showAccountPickerSheet(
+        title: sheetTitle,
+        items: items,
+        allAccounts: allAccounts,
+        selectedId: selected?.id,
+        createInitialType: createInitialType,
+        createInitialSubTypeId: createInitialSubTypeId,
+        lockCreateType: lockCreateType,
+        onSelected: onSelected,
+      ),
+      child: InputDecorator(
+        decoration: _fieldDecoration(
+          context,
+          labelText: label,
+        ).copyWith(suffixIcon: const Icon(Icons.arrow_drop_down)),
+        child: Text(
+          selected?.name ?? 'Select account',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: selected == null
+              ? textTheme.bodyLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                )
+              : textTheme.bodyLarge,
+        ),
+      ),
+    );
   }
 
   void _autoAllocate(
@@ -436,9 +664,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
       }
     }
 
-    final partyName = _partyId == null
-        ? null
-        : parties.where((p) => p.id == _partyId).firstOrNull?.name;
+    final partyName = parties.where((party) => party.id == _partyId).firstOrNull?.name;
     final now = DateTime.now();
     final existing = widget.existing;
     final isReplacingPosted =
@@ -480,9 +706,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
         !isOutstandingType ||
         (existing != null && existing.paymentMode != PaymentMode.credit);
     final effectivePaymentMode = movesFunds
-        ? (_paymentMode == PaymentMode.credit
-              ? PaymentMode.cash
-              : _paymentMode)
+        ? (_paymentMode == PaymentMode.credit ? PaymentMode.cash : _paymentMode)
         : PaymentMode.credit;
     final effectiveWalletId = movesFunds ? _walletAccountId : null;
 
@@ -561,6 +785,19 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
           _saving = false;
         });
       }
+    }
+  }
+
+  void _dismissKeyboardIfNotTextInput(PointerDownEvent event) {
+    final primaryFocus = FocusManager.instance.primaryFocus;
+    if (primaryFocus == null) return;
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
+    final tappedEditable = result.path.any(
+      (entry) => entry.target is RenderEditable,
+    );
+    if (!tappedEditable) {
+      primaryFocus.unfocus();
     }
   }
 
@@ -736,597 +973,496 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
           ),
         ),
       ),
-      body: Material(
-        type: MaterialType.transparency,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            if (existing == null && _type != VoucherType.contra) ...[
-              _ModeSelectorGrid(
-                selectedType: _type,
-                onSelect: (type) {
-                  if (_type == type) return;
-                  setState(() {
-                    _type = type;
-                    final isOut =
-                        type == VoucherType.sales ||
-                        type == VoucherType.purchase;
-                    _dueDate = isOut
-                        ? (_dueDate ?? _date.add(const Duration(days: 30)))
-                        : null;
-                    _paymentMode = isOut
-                        ? PaymentMode.credit
-                        : (_paymentMode == PaymentMode.credit
-                              ? PaymentMode.cash
-                              : _paymentMode);
-                    for (final c in _allocControllers.values) {
-                      c.dispose();
-                    }
-                    _allocControllers.clear();
-                  });
-                  _loadNextNumber();
-                },
-              ),
-              const SizedBox(height: 12),
-            ],
-            // Hero Amount Input
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+      body: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _dismissKeyboardIfNotTextInput,
+        child: Material(
+          type: MaterialType.transparency,
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              // Hero Amount Input
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total Amount',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    TextField(
+                      controller: _amountController,
+                      focusNode: _amountFocusNode,
+                      autofocus: existing == null,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      decoration: InputDecoration(
+                        prefixText:
+                            '${CurrencyFormatter.getSymbol(company.currencyCode)} ',
+                        prefixStyle: textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        hintText: '0.00',
+                        hintStyle: textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.4,
+                          ),
+                        ),
+                        border: InputBorder.none,
+                        filled: false,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ],
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Total Amount',
-                    style: textTheme.labelMedium?.copyWith(
+              if (existing == null) ...[
+                const SizedBox(height: 12),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _pickTransactionType,
+                  child: InputDecorator(
+                    decoration:
+                        _fieldDecoration(
+                          context,
+                          labelText: 'Transaction type',
+                        ).copyWith(
+                          suffixIcon: const Icon(Icons.expand_more_rounded),
+                        ),
+                    child: Text(switch (_type) {
+                      VoucherType.receipt => 'Received',
+                      VoucherType.payment => 'Paid',
+                      VoucherType.sales => 'To Receive',
+                      VoucherType.purchase => 'To Pay',
+                      VoucherType.contra => 'Transfer',
+                      _ => 'Journal',
+                    }),
+                  ),
+                ),
+              ],
+              if (existing != null &&
+                  (existing.taxInCents != 0 || existing.discountInCents != 0))
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    "Recorded tax: ${money(existing.taxInCents)} \u00b7 Discount: ${money(existing.discountInCents)}",
+                    style: textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: _amountController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    decoration: InputDecoration(
-                      prefixText:
-                          '${CurrencyFormatter.getSymbol(company.currencyCode)} ',
-                      prefixStyle: textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      hintText: '0.00',
-                      hintStyle: textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.4,
-                        ),
-                      ),
-                      border: InputBorder.none,
-                      filled: false,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                    ),
-                    onChanged: (_) => setState(() {}),
+                ),
+              if (isReplacingPosted)
+                Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                ],
+                  child: const Text(
+                    'Posted vouchers are immutable. Saving will void the original voucher and post an audited replacement.',
+                  ),
+                ),
+              const SizedBox(height: 12),
+              AdaptiveDateField(
+                label: "Transaction date",
+                selectedDate: _date,
+                firstDate: DateTime(1900),
+                lastDate: DateTime(DateTime.now().year + 10),
+                margin: EdgeInsets.zero,
+                onDateSelected: (date) {
+                  if (!mounted) return;
+                  setState(() {
+                    _date = date;
+                    if (_dueDate?.isBefore(date) == true) _dueDate = date;
+                  });
+                },
               ),
-            ),
-            if (existing != null &&
-                (existing.taxInCents != 0 || existing.discountInCents != 0))
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  "Recorded tax: ${money(existing.taxInCents)} \u00b7 Discount: ${money(existing.discountInCents)}",
-                  style: textTheme.bodySmall?.copyWith(
+              if (_type == VoucherType.sales ||
+                  _type == VoucherType.purchase) ...[
+                const SizedBox(height: 12),
+                AdaptiveDateField(
+                  label: "Due date",
+                  selectedDate: _dueDate ?? _date.add(const Duration(days: 30)),
+                  firstDate: _date,
+                  lastDate: DateTime(DateTime.now().year + 11),
+                  margin: EdgeInsets.zero,
+                  onDateSelected: (date) {
+                    if (mounted) setState(() => _dueDate = date);
+                  },
+                ),
+              ],
+              if (existing != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  "Reference ${existing.voucherNumber}",
+                  style: textTheme.labelMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ),
-            if (isReplacingPosted)
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text(
-                  'Posted vouchers are immutable. Saving will void the original voucher and post an audited replacement.',
-                ),
-              ),
-            const SizedBox(height: 12),
-            AdaptiveDateField(
-              label: "Transaction date",
-              selectedDate: _date,
-              firstDate: DateTime(1900),
-              lastDate: DateTime(DateTime.now().year + 10),
-              margin: EdgeInsets.zero,
-              onDateSelected: (date) {
-                if (!mounted) return;
-                setState(() {
-                  _date = date;
-                  if (_dueDate?.isBefore(date) == true) _dueDate = date;
-                });
-              },
-            ),
-            if (_type == VoucherType.sales || _type == VoucherType.purchase) ...[
-              const SizedBox(height: 12),
-              AdaptiveDateField(
-                label: "Due date",
-                selectedDate: _dueDate ?? _date.add(const Duration(days: 30)),
-                firstDate: _date,
-                lastDate: DateTime(DateTime.now().year + 11),
-                margin: EdgeInsets.zero,
-                onDateSelected: (date) {
-                  if (mounted) setState(() => _dueDate = date);
-                },
-              ),
-            ],
-            if (existing != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                "Reference ${existing.voucherNumber}",
-                style: textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (_type != VoucherType.contra) ...[
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final selectedParty = parties
-                            .where((p) => p.id == _partyId)
-                            .firstOrNull;
-                        final displayLabel = selectedParty != null
-                            ? selectedParty.name
-                            : ((_type == VoucherType.receipt ||
-                                      _type == VoucherType.payment)
-                                  ? (_type == VoucherType.receipt
-                                        ? 'No entity (direct income)'
-                                        : 'No entity (direct expense)')
-                                  : 'Select entity');
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => _showEntityPickerSheet(parties),
-                          child: InputDecorator(
-                            decoration: _fieldDecoration(
+              ],
+              if (_type != VoucherType.contra) ...[
+                const SizedBox(height: 12),
+                Builder(
+                  builder: (context) {
+                    final selectedParty = parties
+                        .where((p) => p.id == _partyId)
+                        .firstOrNull;
+                    final displayLabel = selectedParty != null
+                        ? selectedParty.name
+                        : ((_type == VoucherType.receipt ||
+                                  _type == VoucherType.payment)
+                              ? (_type == VoucherType.receipt
+                                    ? 'No entity (direct income)'
+                                    : 'No entity (direct expense)')
+                              : 'Select entity');
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _showEntityPickerSheet(parties),
+                      child: InputDecorator(
+                        decoration:
+                            _fieldDecoration(
                               context,
                               labelText: 'Entity',
                             ).copyWith(
                               suffixIcon: const Icon(Icons.arrow_drop_down),
                             ),
-                            child: Text(
-                              displayLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: selectedParty == null &&
-                                      (_type == VoucherType.sales ||
-                                          _type == VoucherType.purchase)
-                                  ? textTheme.bodyLarge?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    )
-                                  : textTheme.bodyLarge,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  if (_partyId == null) ...[
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                        child: Text(
+                          displayLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              selectedParty == null &&
+                                  (_type == VoucherType.sales ||
+                                      _type == VoucherType.purchase)
+                              ? textTheme.bodyLarge?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                )
+                              : textTheme.bodyLarge,
                         ),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Add Entity'),
-                        onPressed: () async {
-                          final id = await showModalBottomSheet<String>(
-                            context: context,
-                            isScrollControlled: true,
-                            useSafeArea: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (_) => const AddPartyDialog(),
-                          );
-                          if (mounted && id != null) {
-                            setState(() => _partyId = id);
-                          }
-                        },
                       ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-            if (_type != VoucherType.contra && _partyId == null) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String?>(
-                      initialValue: _categoryAccountId,
-                      isExpanded: true,
-                      decoration: _fieldDecoration(
-                        context,
-                        labelText: _type == VoucherType.receipt
-                            ? 'Income Account'
-                            : (_type == VoucherType.payment
-                                  ? 'Expense Account'
-                                  : 'Account'),
-                      ),
-                      items: [
-                        for (final a in accounts.where(
-                          (a) =>
-                              a.isActive &&
-                              (a.id == _categoryAccountId ||
-                                  !DefaultAccounts.isOptionalSystemAccount(
-                                    company.id,
-                                    a.id,
-                                  )),
-                        ))
-                          DropdownMenuItem<String?>(
-                            value: a.id,
-                            child: Text(
-                              a.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) => setState(() => _categoryAccountId = v),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    tooltip: 'New account',
-                    icon: const Icon(Icons.add),
-                    onPressed: () async {
-                      final created = await _createAccountInline(
-                        accounts: accounts,
-                        initialType: _type == VoucherType.receipt
-                            ? AccountType.income
-                            : AccountType.expense,
-                        lockType: true,
-                      );
-                      if (created != null && mounted) {
-                        setState(() => _categoryAccountId = created.id);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ],
-            if (_type == VoucherType.contra && cashBanks.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String?>(
-                      initialValue:
-                          cashBanks.any((a) => a.id == _walletAccountId)
-                          ? _walletAccountId
-                          : null,
-                      isExpanded: true,
-                      decoration: _fieldDecoration(
-                        context,
-                        labelText: 'From Cash / Bank Account',
-                      ),
-                      items: [
-                        for (final a in cashBanks)
-                          DropdownMenuItem<String?>(
-                            value: a.id,
-                            child: Text(
-                              a.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) => setState(() => _walletAccountId = v),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    tooltip: 'New Cash / Bank account',
-                    icon: const Icon(Icons.add),
-                    onPressed: () async {
-                      final created = await _createAccountInline(
-                        accounts: accounts,
-                        initialType: AccountType.asset,
-                        initialSubTypeId: 'bank',
-                        lockType: true,
-                      );
-                      if (created != null && mounted) {
-                        setState(() => _walletAccountId = created.id);
-                      }
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                initialValue: cashBanks.any((a) => a.id == _toWalletAccountId)
-                    ? _toWalletAccountId
-                    : null,
-                isExpanded: true,
-                decoration: _fieldDecoration(
-                  context,
-                  labelText: 'To Cash / Bank Account',
+                    );
+                  },
                 ),
-                items: [
-                  for (final a in cashBanks)
-                    DropdownMenuItem<String?>(
-                      value: a.id,
-                      child: Text(
-                        a.name,
-                        overflow: TextOverflow.ellipsis,
+              ],
+              if (_type != VoucherType.contra && _partyId == null) ...[
+                const SizedBox(height: 12),
+                _accountSelectorField(
+                  context: context,
+                  label: _type == VoucherType.receipt
+                      ? 'Income Account'
+                      : (_type == VoucherType.payment
+                            ? 'Expense Account'
+                            : 'Account'),
+                  sheetTitle: _type == VoucherType.receipt
+                      ? 'Select income account'
+                      : (_type == VoucherType.payment
+                            ? 'Select expense account'
+                            : 'Select account'),
+                  selectedId: _categoryAccountId,
+                  items: accounts
+                      .where(
+                        (a) =>
+                            a.isActive &&
+                            (a.id == _categoryAccountId ||
+                                !DefaultAccounts.isOptionalSystemAccount(
+                                  company.id,
+                                  a.id,
+                                )),
+                      )
+                      .toList(),
+                  allAccounts: accounts,
+                  createInitialType: _type == VoucherType.receipt
+                      ? AccountType.income
+                      : AccountType.expense,
+                  lockCreateType: true,
+                  onSelected: (id) => setState(() => _categoryAccountId = id),
+                ),
+              ],
+              if (_type == VoucherType.contra && cashBanks.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _accountSelectorField(
+                  context: context,
+                  label: 'From Cash / Bank Account',
+                  sheetTitle: 'Select source account',
+                  selectedId: _walletAccountId,
+                  items: cashBanks,
+                  allAccounts: accounts,
+                  createInitialType: AccountType.asset,
+                  createInitialSubTypeId: 'bank',
+                  lockCreateType: true,
+                  onSelected: (id) => setState(() => _walletAccountId = id),
+                ),
+                const SizedBox(height: 12),
+                _accountSelectorField(
+                  context: context,
+                  label: 'To Cash / Bank Account',
+                  sheetTitle: 'Select destination account',
+                  selectedId: _toWalletAccountId,
+                  items: cashBanks,
+                  allAccounts: accounts,
+                  createInitialType: AccountType.asset,
+                  createInitialSubTypeId: 'bank',
+                  lockCreateType: true,
+                  onSelected: (id) => setState(() => _toWalletAccountId = id),
+                ),
+              ] else if (movesFunds && _type != VoucherType.contra) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (cashBanks.isNotEmpty) ...[
+                      Expanded(
+                        child: _accountSelectorField(
+                          context: context,
+                          label: 'Cash / Bank Account',
+                          sheetTitle: 'Select Cash / Bank account',
+                          selectedId: _walletAccountId,
+                          items: cashBanks,
+                          allAccounts: accounts,
+                          createInitialType: AccountType.asset,
+                          createInitialSubTypeId: 'bank',
+                          lockCreateType: true,
+                          onSelected: (id) =>
+                              setState(() => _walletAccountId = id),
+                        ),
                       ),
-                    ),
-                ],
-                onChanged: (v) => setState(() => _toWalletAccountId = v),
-              ),
-            ] else if (movesFunds && _type != VoucherType.contra) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (cashBanks.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
-                      child: DropdownButtonFormField<String?>(
-                        initialValue:
-                            cashBanks.any((a) => a.id == _walletAccountId)
-                            ? _walletAccountId
-                            : null,
+                      child: DropdownButtonFormField<PaymentMode>(
+                        initialValue: _paymentMode == PaymentMode.credit
+                            ? PaymentMode.cash
+                            : _paymentMode,
                         isExpanded: true,
                         decoration: _fieldDecoration(
                           context,
-                          labelText: 'Cash / Bank Account',
+                          labelText: 'Payment method',
                         ),
                         items: [
-                          for (final a in cashBanks)
-                            DropdownMenuItem<String?>(
-                              value: a.id,
+                          for (final m in PaymentMode.values.where(
+                            (m) => m != PaymentMode.credit,
+                          ))
+                            DropdownMenuItem(
+                              value: m,
                               child: Text(
-                                a.name,
+                                m.displayName,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                         ],
-                        onChanged: (v) => setState(() => _walletAccountId = v),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _paymentMode = v);
+                        },
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    IconButton.filledTonal(
-                      tooltip: 'New Cash / Bank account',
-                      icon: const Icon(Icons.add, size: 18),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () async {
-                        final created = await _createAccountInline(
-                          accounts: accounts,
-                          initialType: AccountType.asset,
-                          initialSubTypeId: 'bank',
-                          lockType: true,
-                        );
-                        if (created != null && mounted) {
-                          setState(() => _walletAccountId = created.id);
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 8),
                   ],
-                  Expanded(
-                    child: DropdownButtonFormField<PaymentMode>(
-                      initialValue: _paymentMode == PaymentMode.credit
-                          ? PaymentMode.cash
-                          : _paymentMode,
-                      isExpanded: true,
-                      decoration: _fieldDecoration(
-                        context,
-                        labelText: 'Payment method',
-                      ),
-                      items: [
-                        for (final m in PaymentMode.values.where(
-                          (m) => m != PaymentMode.credit,
-                        ))
-                          DropdownMenuItem(
-                            value: m,
-                            child: Text(
-                              m.displayName,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _paymentMode = v);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _refController,
-              decoration: _fieldDecoration(
-                context,
-                labelText: 'Reference (optional)',
-              ),
-              onChanged: _checkDuplicateRef,
-            ),
-            if (_duplicateRefs.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.only(top: 8),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.amber.shade700),
                 ),
-                child: Text(
-                  'Duplicate reference warning: already used on ${_duplicateRefs.map((d) => d.voucherNumber).join(', ')}.',
-                  style: TextStyle(
-                    color: Colors.amber.shade900,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteController,
-              maxLines: 2,
-              decoration: _fieldDecoration(context, labelText: 'Notes'),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () => showEntryAttachmentPicker(
-                  context: context,
-                  currentReceiptUrl: _receiptUrl,
-                  onReceiptChanged: (url) => setState(() => _receiptUrl = url),
-                ),
-                icon: Icon(
-                  _receiptUrl == null
-                      ? Icons.attach_file
-                      : Icons.check_circle_outline,
-                  color: _receiptUrl == null ? null : colorScheme.primary,
-                ),
-                label: Text(
-                  _receiptUrl == null
-                      ? 'Attach receipt'
-                      : 'Change attachment',
-                ),
-              ),
-            ),
-            if (openDocs.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Row(
+              ],
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                title: const Text('Optional details'),
+                initiallyExpanded:
+                    _refController.text.isNotEmpty ||
+                    _noteController.text.isNotEmpty ||
+                    _receiptUrl != null,
                 children: [
-                  Text(
-                    _type == VoucherType.receipt
-                        ? 'Allocate to open invoices'
-                        : 'Allocate to open bills',
-                    style: textTheme.titleSmall,
+                  TextField(
+                    controller: _refController,
+                    decoration: _fieldDecoration(
+                      context,
+                      labelText: 'Reference (optional)',
+                    ),
+                    onChanged: _checkDuplicateRef,
                   ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => _autoAllocate(openDocs, summaries),
-                    child: const Text('Auto-allocate'),
+                  if (_duplicateRefs.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.amber.shade700),
+                      ),
+                      child: Text(
+                        'Duplicate reference warning: already used on ${_duplicateRefs.map((d) => d.voucherNumber).join(', ')}.',
+                        style: TextStyle(
+                          color: Colors.amber.shade900,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _noteController,
+                    maxLines: 2,
+                    decoration: _fieldDecoration(context, labelText: 'Notes'),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => showEntryAttachmentPicker(
+                        context: context,
+                        currentReceiptUrl: _receiptUrl,
+                        onReceiptChanged: (url) =>
+                            setState(() => _receiptUrl = url),
+                      ),
+                      icon: Icon(
+                        _receiptUrl == null
+                            ? Icons.attach_file
+                            : Icons.check_circle_outline,
+                        color: _receiptUrl == null ? null : colorScheme.primary,
+                      ),
+                      label: Text(
+                        _receiptUrl == null
+                            ? 'Attach receipt'
+                            : 'Change attachment',
+                      ),
+                    ),
                   ),
                 ],
               ),
-              for (final doc in openDocs)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${doc.voucherNumber} · ${DateFormatter.formatShortDate(doc.dueDate ?? doc.date)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+              if (openDocs.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Text(
+                      _type == VoucherType.receipt
+                          ? 'Allocate to open invoices'
+                          : 'Allocate to open bills',
+                      style: textTheme.titleSmall,
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => _autoAllocate(openDocs, summaries),
+                      child: const Text('Auto-allocate'),
+                    ),
+                  ],
+                ),
+                for (final doc in openDocs)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${doc.voucherNumber} · ${DateFormatter.formatShortDate(doc.dueDate ?? doc.date)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            Text(
-                              'Open: ${money(summaries[doc.id]?.outstandingInCents ?? doc.totalAmountInCents)}',
-                              style: textTheme.bodySmall,
-                            ),
-                          ],
+                              Text(
+                                'Open: ${money(summaries[doc.id]?.outstandingInCents ?? doc.totalAmountInCents)}',
+                                style: textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      SizedBox(
-                        width: 110,
-                        child: TextField(
-                          controller: _allocControllers.putIfAbsent(
-                            doc.id,
-                            () => TextEditingController(),
+                        SizedBox(
+                          width: 110,
+                          child: TextField(
+                            controller: _allocControllers.putIfAbsent(
+                              doc.id,
+                              () => TextEditingController(),
+                            ),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: _fieldDecoration(
+                              context,
+                              labelText: 'Apply',
+                            ),
+                            onChanged: (_) => setState(() {}),
                           ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: _fieldDecoration(
-                            context,
-                            labelText: 'Apply',
-                          ),
-                          onChanged: (_) => setState(() {}),
                         ),
+                      ],
+                    ),
+                  ),
+                if (unallocatedAdvance > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Unallocated advance / overpayment: ${money(unallocatedAdvance)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
+                    ),
+                  ),
+              ],
+              if (!isReplacingPosted) ...[
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Save as draft'),
+                  value: _saveAsDraft,
+                  onChanged: (v) => setState(() => _saveAsDraft = v),
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const DraftVouchersScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.drafts_outlined, size: 18),
+                    label: const Text('Select From Draft'),
                   ),
                 ),
-              if (unallocatedAdvance > 0)
+              ],
+              if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Unallocated advance / overpayment: ${money(unallocatedAdvance)}',
-                    style: textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    _error!,
+                    style: TextStyle(color: colorScheme.error),
                   ),
                 ),
             ],
-            if (!isReplacingPosted) ...[
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Save as draft'),
-                value: _saveAsDraft,
-                onChanged: (v) => setState(() => _saveAsDraft = v),
-              ),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () => Navigator.of(context).push(
-                    createAdaptivePageRoute(
-                      builder: (_) => const DraftVouchersScreen(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.drafts_outlined, size: 18),
-                  label: const Text('Select From Draft'),
-                ),
-              ),
-            ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: colorScheme.error),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -1349,91 +1485,4 @@ InputDecoration _fieldDecoration(
     ),
     isDense: true,
   );
-}
-
-class _ModeSelectorGrid extends StatelessWidget {
-  const _ModeSelectorGrid({
-    required this.selectedType,
-    required this.onSelect,
-  });
-
-  final VoucherType selectedType;
-  final ValueChanged<VoucherType> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget buildPill(String label, VoucherType type) {
-      final colorScheme = Theme.of(context).colorScheme;
-      final isSelected = selectedType == type;
-      return Expanded(
-        child: SizedBox(
-          height: 44,
-          child: Material(
-            color: isSelected
-                ? colorScheme.secondaryContainer
-                : colorScheme.surfaceContainerLow,
-            shape: StadiumBorder(
-              side: isSelected
-                  ? BorderSide.none
-                  : BorderSide(
-                      color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                    ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onSelect(type),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (isSelected) ...[
-                    Icon(
-                      Icons.check_rounded,
-                      size: 18,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? colorScheme.onSecondaryContainer
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        Row(
-          children: [
-            buildPill('To Receive', VoucherType.sales),
-            const SizedBox(width: 8),
-            buildPill('To Pay', VoucherType.purchase),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            buildPill('Received', VoucherType.receipt),
-            const SizedBox(width: 8),
-            buildPill('Paid', VoucherType.payment),
-          ],
-        ),
-      ],
-    );
-  }
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,10 +9,10 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../../core/widgets/draggable_modal_sheet.dart';
-import '../../../data/models/journal_model.dart';
 import '../../../data/models/rbac_model.dart';
 import '../../../data/models/voucher_model.dart';
 import '../../providers/company_providers.dart';
+import '../../providers/ledger_providers.dart';
 import '../../providers/rbac_providers.dart';
 import '../../providers/voucher_providers.dart';
 import '../voucher_composer_screen.dart';
@@ -81,6 +81,18 @@ Future<void> showLedgerTransactionDetailSheet({
         final summaries =
             sheetRef.watch(voucherSettlementSummariesProvider).asData?.value ??
             const {};
+        final journals =
+            sheetRef.watch(journalEntriesProvider).asData?.value ??
+            const <JournalModel>[];
+        final accounts =
+            sheetRef.watch(chartOfAccountsProvider).asData?.value ??
+            const <AccountModel>[];
+        final journalForDetails = j ??
+            (v == null
+                ? null
+                : journals
+                    .where((candidate) => candidate.voucherId == v.id)
+                    .firstOrNull);
         final allVouchers =
             sheetRef.watch(vouchersListProvider(null)).asData?.value ??
             const <VoucherModel>[];
@@ -263,6 +275,81 @@ Future<void> showLedgerTransactionDetailSheet({
                   ],
                 ),
               ),
+              if (journalForDetails case final postedJournal?
+                  when postedJournal.lines.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isIos
+                        ? (isDark
+                              ? CupertinoColors.systemGrey6
+                              : CupertinoColors.white)
+                        : colorScheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(
+                        alpha: isDark ? 0.3 : 0.5,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Journal lines',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final line in postedJournal.lines)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  accounts
+                                          .where((account) =>
+                                              account.id == line.accountId)
+                                          .firstOrNull
+                                          ?.name ??
+                                      line.accountName ??
+                                      line.accountId,
+                                  style: textTheme.bodyMedium,
+                                ),
+                              ),
+                              SizedBox(
+                                width: 108,
+                                child: Text(
+                                  line.debitInCents > 0
+                                      ? '${money(line.debitInCents)} Dr'
+                                      : '${money(line.creditInCents)} Cr',
+                                  textAlign: TextAlign.end,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const Divider(height: 16),
+                      _InfoRow(
+                        label: 'Total debits',
+                        value: money(postedJournal.totalDebit),
+                      ),
+                      _InfoRow(
+                        label: 'Total credits',
+                        value: money(postedJournal.totalCredit),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (isObligation) ...[
                 const SizedBox(height: 12),
                 Container(

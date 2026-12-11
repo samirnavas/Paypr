@@ -28,6 +28,7 @@ class LedgerTransactionRow extends StatelessWidget {
     required this.currencyCode,
     required this.isIncoming,
     required this.isObligation,
+    this.voucherType,
     this.isTransfer = false,
     this.isVoided = false,
     this.isDraft = false,
@@ -43,6 +44,7 @@ class LedgerTransactionRow extends StatelessWidget {
   final String currencyCode;
   final bool isIncoming;
   final bool isObligation;
+  final VoucherType? voucherType;
   final bool isTransfer;
   final bool isVoided;
   final bool isDraft;
@@ -66,12 +68,20 @@ class LedgerTransactionRow extends StatelessWidget {
     final Color badgeFg;
     Border? badgeBorder;
 
-    if (isTransfer) {
+    if (voucherType == VoucherType.journal) {
+      icon = Icons.menu_book_outlined;
+      badgeBg = colorScheme.tertiaryContainer.withValues(alpha: 0.7);
+      badgeFg = colorScheme.onTertiaryContainer;
+    } else if (isTransfer ||
+        voucherType == VoucherType.contra ||
+        voucherType == VoucherType.transfer) {
       icon = Icons.swap_horiz_rounded;
       badgeBg = colorScheme.tertiaryContainer.withValues(alpha: 0.7);
       badgeFg = colorScheme.onTertiaryContainer;
     } else if (isObligation) {
-      icon = Icons.schedule_rounded;
+      icon = voucherType == VoucherType.purchase
+          ? Icons.request_quote_rounded
+          : Icons.receipt_long_rounded;
       badgeBg = isIncoming
           ? colorScheme.secondaryContainer.withValues(alpha: 0.7)
           : colorScheme.surfaceContainerHighest;
@@ -94,7 +104,7 @@ class LedgerTransactionRow extends StatelessWidget {
     final subtitleParts = <String>[
       DateFormatter.formatShortDate(date),
       actionLabel,
-      if (isObligation) 'Obligation',
+      if (statusBadge != null && statusBadge!.isNotEmpty) statusBadge!,
       if (isDraft) 'Draft',
       if (isVoided) 'Voided',
     ];

@@ -14,7 +14,6 @@ import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/company_model.dart';
 import '../providers/company_providers.dart';
-import '../providers/ledger_creation_provider.dart';
 import '../providers/ledger_providers.dart';
 
 /// Multi-step company creation flow (adaptive Cupertino / Material 3).
@@ -65,7 +64,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
   final TextEditingController _ledgerBankOpeningCtrl = TextEditingController();
   final List<({TextEditingController name, TextEditingController opening})>
   _extraLedgerWallets = [];
-  final Set<String> _selectedSuggestedKeys = {};
   String? _createdLedgerCompanyId;
   Company? _createdLedgerCompany;
 
@@ -86,7 +84,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
     super.dispose();
   }
 
-  int get _totalSteps => _selectedMode == CompanyMode.expenseTracker ? 3 : 5;
+  int get _totalSteps => 3;
 
   void _onModeChanged(CompanyMode newMode) {
     HapticFeedback.selectionClick();
@@ -124,11 +122,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
   }
 
   Future<void> _submitCompany() async {
-    if (_selectedMode == CompanyMode.ledger &&
-        !ref.read(ledgerCreationEnabledProvider)) {
-      _showToast('Ledger creation is disabled.');
-      return;
-    }
     setState(() => _isSubmitting = true);
     HapticFeedback.mediumImpact();
 
@@ -229,7 +222,9 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
     final cashId = '${companyId}_${DefaultAccounts.cashId}';
     final cashName = _ledgerCashNameCtrl.text.trim();
     final cashAccount = accounts.where((a) => a.id == cashId).firstOrNull;
-    if (cashAccount != null && cashName.isNotEmpty && cashName != cashAccount.name) {
+    if (cashAccount != null &&
+        cashName.isNotEmpty &&
+        cashName != cashAccount.name) {
       await ledger.updateAccount(
         cashAccount.copyWith(name: cashName, updatedAt: now),
       );
@@ -247,7 +242,9 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
     final bankId = '${companyId}_${DefaultAccounts.bankId}';
     final bankName = _ledgerBankNameCtrl.text.trim();
     final bankAccount = accounts.where((a) => a.id == bankId).firstOrNull;
-    if (bankAccount != null && bankName.isNotEmpty && bankName != bankAccount.name) {
+    if (bankAccount != null &&
+        bankName.isNotEmpty &&
+        bankName != bankAccount.name) {
       await ledger.updateAccount(
         bankAccount.copyWith(name: bankName, updatedAt: now),
       );
@@ -302,37 +299,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           idempotencyKey: 'initial_setup',
         );
       }
-    }
-
-    // 3. Add selected optional suggested Income / Expense accounts (idempotent)
-    for (final item in DefaultAccounts.suggestedSetupAccounts) {
-      if (!_selectedSuggestedKeys.contains(item.key)) continue;
-      final newId = const Uuid().v5(
-        Namespace.url.value,
-        'ledgerpulse:$companyId:setup_suggested:${item.key}',
-      );
-      if (currentAccounts.any((a) => a.id == newId)) continue;
-      final codeTaken = currentAccounts.any(
-        (a) => a.code.toLowerCase() == item.code.toLowerCase(),
-      );
-      final code = codeTaken
-          ? DefaultAccounts.suggestNextCode(item.type, currentAccounts)
-          : item.code;
-      final model = AccountModel(
-        id: newId,
-        companyId: companyId,
-        code: code,
-        name: item.name,
-        type: item.type,
-        kind: 'standard',
-        description: item.description,
-        isSystem: false,
-        isActive: true,
-        createdAt: now,
-        updatedAt: now,
-      );
-      await ledger.addAccount(model);
-      currentAccounts = [...currentAccounts, model];
     }
   }
 
@@ -461,10 +427,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         return 'Workspace Mode';
       case 2:
         return 'Cash & Bank';
-      case 3:
-        return 'Suggested Accounts';
-      case 4:
-        return 'Review & Create';
       default:
         return '';
     }
@@ -490,10 +452,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         return _buildStepCompanyMode(isIos, isDark);
       case 2:
         return _buildStepLedgerCashBank(isIos, isDark);
-      case 3:
-        return _buildStepLedgerSuggestedAccounts(isIos, isDark);
-      case 4:
-        return _buildStepLedgerReview(isIos, isDark);
       default:
         return const SizedBox.shrink();
     }
@@ -603,9 +561,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
           isDark: isDark,
           mode: CompanyMode.ledger,
           title: 'Business Ledger',
-          badge: ref.watch(ledgerCreationEnabledProvider)
-              ? null
-              : 'Unavailable',
           subtitle:
               'Customer and supplier transactions, balances, and statements.',
           icon: isIos
@@ -645,11 +600,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         : Theme.of(context).colorScheme.primary;
 
     return GestureDetector(
-      onTap:
-          mode == CompanyMode.ledger &&
-              !ref.watch(ledgerCreationEnabledProvider)
-          ? null
-          : () => _onModeChanged(mode),
+      onTap: () => _onModeChanged(mode),
       child: LiquidGlassCard(
         borderRadius: 16,
         borderColor: isSelected
@@ -1006,7 +957,7 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Cash & Bank Accounts',
+          'Cash & Bank Accounts and Opening Balances',
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 6),
@@ -1069,179 +1020,6 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
                   label: const Text('Add another Cash or Bank account'),
                 ),
         ),
-      ],
-    );
-  }
-
-  Widget _buildStepLedgerSuggestedAccounts(bool isIos, bool isDark) {
-    final secondaryColor = isIos
-        ? CupertinoColors.secondaryLabel
-        : Theme.of(context).colorScheme.onSurfaceVariant;
-    final incomeSuggestions = DefaultAccounts.suggestedSetupAccounts
-        .where((s) => s.type == AccountType.income)
-        .toList();
-    final expenseSuggestions = DefaultAccounts.suggestedSetupAccounts
-        .where((s) => s.type == AccountType.expense)
-        .toList();
-
-    Widget buildGroup(String title, List<SuggestedLedgerAccount> items) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-          ),
-          const SizedBox(height: 8),
-          for (final item in items) ...[
-            CheckboxListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _selectedSuggestedKeys.contains(item.key),
-              title: Text(item.name),
-              subtitle: Text(item.description),
-              onChanged: (checked) {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  if (checked == true) {
-                    _selectedSuggestedKeys.add(item.key);
-                  } else {
-                    _selectedSuggestedKeys.remove(item.key);
-                  }
-                });
-              },
-            ),
-          ],
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Optional Income & Expense Accounts',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Only essential control accounts are created automatically. Pick any extra accounts you want ready on day one—you can always add more later.',
-          style: TextStyle(fontSize: 14, color: secondaryColor),
-        ),
-        const SizedBox(height: 20),
-        buildGroup('Suggested Income Accounts', incomeSuggestions),
-        const SizedBox(height: 16),
-        buildGroup('Suggested Expense Accounts', expenseSuggestions),
-      ],
-    );
-  }
-
-  Widget _buildStepLedgerReview(bool isIos, bool isDark) {
-    final colorScheme = Theme.of(context).colorScheme;
-    String money(int cents) =>
-        CurrencyFormatter.format(cents, currencyCode: _currencyCode);
-    final selectedSuggested = DefaultAccounts.suggestedSetupAccounts
-        .where((s) => _selectedSuggestedKeys.contains(s.key))
-        .toList();
-
-    final cashCents = _parseCents(_ledgerCashOpeningCtrl.text);
-    final bankCents = _parseCents(_ledgerBankOpeningCtrl.text);
-    final extraTotal = _extraLedgerWallets.fold<int>(
-      0,
-      (sum, w) => sum + _parseCents(w.opening.text),
-    );
-    final totalOpening = cashCents + bankCents + extraTotal;
-
-    Widget sectionCard(String title, List<Widget> children) {
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isIos
-              ? CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
-                  context,
-                )
-              : colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isIos
-                ? CupertinoColors.separator.resolveFrom(context)
-                : colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-            ),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Review Ledger Setup',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Confirm your business details, accounts, and opening balances before creating the workspace.',
-          style: TextStyle(
-            fontSize: 14,
-            color: isIos
-                ? CupertinoColors.secondaryLabel
-                : colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 20),
-        sectionCard('Business Details', [
-          Text('Name: ${_nameCtrl.text.trim()}'),
-          Text('Currency: $_currencyCode'),
-        ]),
-        sectionCard('Cash & Bank Accounts', [
-          Text(
-            '${_ledgerCashNameCtrl.text.trim().isEmpty ? "Cash in Hand" : _ledgerCashNameCtrl.text.trim()} — ${money(cashCents)}',
-          ),
-          Text(
-            '${_ledgerBankNameCtrl.text.trim().isEmpty ? "Bank Account" : _ledgerBankNameCtrl.text.trim()} — ${money(bankCents)}',
-          ),
-          for (final extra in _extraLedgerWallets)
-            if (extra.name.text.trim().isNotEmpty)
-              Text(
-                '${extra.name.text.trim()} — ${money(_parseCents(extra.opening.text))}',
-              ),
-          if (totalOpening > 0) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Opening Balance Equity offset: ${money(totalOpening)}',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isIos ? CupertinoTheme.of(context).primaryColor : colorScheme.primary,
-              ),
-            ),
-          ],
-        ]),
-        sectionCard('Essential Control Accounts (System-Managed)', const [
-          Text(
-            'Accounts Receivable, Accounts Payable, Owner\'s Capital, Opening Balance Equity, Retained Earnings, Sales, Purchases / COGS',
-            style: TextStyle(fontSize: 13),
-          ),
-        ]),
-        sectionCard('Optional Accounts Selected', [
-          if (selectedSuggested.isEmpty)
-            const Text('None selected — you can add accounts anytime.')
-          else
-            for (final s in selectedSuggested)
-              Text('${s.name} (${s.type.displayName})'),
-        ]),
       ],
     );
   }

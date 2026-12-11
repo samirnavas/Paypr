@@ -6,6 +6,7 @@ import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/adaptive_confirm_dialog.dart';
+import '../../../core/widgets/draggable_modal_sheet.dart';
 import '../../../data/models/account_model.dart';
 
 Future<AccountModel?> showAccountFormDialog({
@@ -26,9 +27,13 @@ Future<AccountModel?> showAccountFormDialog({
   onSave,
   Future<void> Function(String accountId)? onDelete,
 }) {
-  return showDialog<AccountModel?>(
+  return showAdaptiveDraggableModal<AccountModel?>(
     context: context,
-    builder: (_) => _AccountFormDialog(
+    initialChildSize: 0.78,
+    minChildSize: 0.45,
+    maxChildSize: 0.95,
+    builder: (_, scrollController) => _AccountFormDialog(
+      scrollController: scrollController,
       companyId: companyId,
       currencyCode: currencyCode,
       accounts: accounts,
@@ -44,6 +49,7 @@ Future<AccountModel?> showAccountFormDialog({
 
 class _AccountFormDialog extends StatefulWidget {
   const _AccountFormDialog({
+    required this.scrollController,
     required this.companyId,
     required this.currencyCode,
     required this.accounts,
@@ -54,6 +60,8 @@ class _AccountFormDialog extends StatefulWidget {
     required this.onSave,
     this.onDelete,
   });
+
+  final ScrollController scrollController;
 
   final String companyId;
   final String currencyCode;
@@ -97,9 +105,17 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
     _type = existing?.type ?? widget.initialType ?? AccountType.asset;
     final subTypes = DefaultAccounts.subTypesFor(_type);
     if (existing != null) {
-      _subType = existing.kind == 'wallet'
-          ? subTypes.first
-          : subTypes.last;
+      if (existing.kind == 'wallet') {
+        final wt = existing.walletType?.toLowerCase();
+        _subType = subTypes.firstWhere(
+          (s) => s.id == wt,
+          orElse: () => existing.code.trim() == '1000'
+              ? subTypes.first
+              : (subTypes.length > 1 ? subTypes[1] : subTypes.first),
+        );
+      } else {
+        _subType = subTypes.last;
+      }
     } else if (widget.initialSubTypeId != null) {
       _subType = subTypes.firstWhere(
         (s) => s.id == widget.initialSubTypeId,
@@ -221,6 +237,11 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
         name: name,
         type: _type,
         kind: widget.existing?.kind ?? _subType.kind,
+        walletType: _type == AccountType.asset && _subType.kind == 'wallet'
+            ? (widget.existing?.walletType == 'restricted'
+                  ? 'restricted'
+                  : _subType.id)
+            : widget.existing?.walletType,
         parentAccountId: _parentId,
         isSystem: widget.existing?.isSystem ?? false,
         isActive: _isActive,
@@ -290,30 +311,51 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
         existing?.id ==
         '${widget.companyId}_${DefaultAccounts.openingBalanceEquityId}';
 
-    return AlertDialog(
-      title: Row(
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
         children: [
-          Expanded(
-            child: Text(existing == null ? 'New account' : 'Edit account'),
-          ),
-          if (isSystem)
-            Chip(
-              avatar: Icon(
-                isIos ? CupertinoIcons.lock : Icons.lock_outline,
-                size: 14,
-              ),
-              label: const Text('System'),
-              visualDensity: VisualDensity.compact,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    existing == null ? 'New account' : 'Edit account',
+                    style: textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (isSystem)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Chip(
+                      avatar: Icon(
+                        isIos ? CupertinoIcons.lock : Icons.lock_outline,
+                        size: 14,
+                      ),
+                      label: const Text('System'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).pop(null),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
-        ],
-      ),
-      content: SingleChildScrollView(
-        child: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView(
+              controller: widget.scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              children: [
               DropdownButtonFormField<AccountType>(
                 initialValue: _type,
                 decoration: const InputDecoration(
@@ -503,25 +545,41 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                 Text(_error!, style: TextStyle(color: colorScheme.error)),
               ],
             ],
+            ),
           ),
-        ),
+          const Divider(height: 1),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              child: Row(
+                children: [
+                  if (existing != null && !isSystem && widget.onDelete != null)
+                    TextButton(
+                      onPressed: _busy ? null : _handleDelete,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.error,
+                      ),
+                      child: const Text('Delete'),
+                    ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).pop(null),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: Text(_busy ? 'Saving...' : 'Save account'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        if (existing != null && !isSystem && widget.onDelete != null)
-          TextButton(
-            onPressed: _busy ? null : _handleDelete,
-            style: TextButton.styleFrom(foregroundColor: colorScheme.error),
-            child: const Text('Delete'),
-          ),
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(null),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _submit,
-          child: Text(_busy ? 'Saving...' : 'Save account'),
-        ),
-      ],
     );
   }
 }

@@ -29,6 +29,8 @@ enum AccountType {
       this == AccountType.asset || this == AccountType.expense;
 }
 
+enum MonetaryAccountGroup { cash, bank, digitalWallet }
+
 class AccountModel {
   final String id;
   final String companyId;
@@ -66,11 +68,45 @@ class AccountModel {
     required this.updatedAt,
   });
 
-  bool get isCashOrBank =>
-      type == AccountType.asset &&
-      (kind == "wallet" ||
-          code.startsWith("10") ||
-          RegExp(r"\b(cash|bank|wallet|upi)\b").hasMatch(name.toLowerCase()));
+  bool get isCashOrBank => isMonetaryAsset;
+
+  /// True for liquid monetary asset accounts (Cash, Bank, Digital Wallets),
+  /// classified strictly by accounting subtype/code/kind rather than name.
+  bool get isMonetaryAsset {
+    if (type != AccountType.asset) return false;
+    if (id == '${companyId}_${DefaultAccounts.arId}' ||
+        id == '${companyId}_${DefaultAccounts.inventoryId}' ||
+        DefaultAccounts.isOptionalSystemAccount(companyId, id)) {
+      return false;
+    }
+    if (kind == 'wallet') return true;
+    final parsedCode = int.tryParse(code.trim());
+    return parsedCode != null && parsedCode >= 1000 && parsedCode <= 1099;
+  }
+
+  /// True if this monetary account is marked as restricted funds.
+  bool get isRestrictedFunds =>
+      walletType?.toLowerCase() == 'restricted';
+
+  /// Classifies a monetary asset account into Cash, Bank, or Digital Wallets
+  /// strictly using its accounting subtype (`walletType`, `id`, `code`).
+  MonetaryAccountGroup get monetaryGroup {
+    final wt = walletType?.toLowerCase();
+    if (wt == 'cash' ||
+        id == '${companyId}_${DefaultAccounts.cashId}' ||
+        (wt == null && code.trim() == '1000')) {
+      return MonetaryAccountGroup.cash;
+    }
+    if (wt == 'digital_wallet' ||
+        wt == 'upi' ||
+        wt == 'wallet' ||
+        wt == 'digitalwallet' ||
+        wt == 'mobile_wallet' ||
+        wt == 'e_wallet') {
+      return MonetaryAccountGroup.digitalWallet;
+    }
+    return MonetaryAccountGroup.bank;
+  }
 
   AccountModel copyWith({
     String? id,
@@ -241,9 +277,16 @@ class DefaultAccounts {
         ),
         AccountSubTypeOption(
           id: 'bank',
-          label: 'Bank / UPI / Wallet',
+          label: 'Bank Account',
           kind: 'wallet',
           codeStart: 1010,
+          codeEnd: 1099,
+        ),
+        AccountSubTypeOption(
+          id: 'digital_wallet',
+          label: 'Digital Wallet / UPI',
+          kind: 'wallet',
+          codeStart: 1050,
           codeEnd: 1099,
         ),
         AccountSubTypeOption(

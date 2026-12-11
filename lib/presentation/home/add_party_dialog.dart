@@ -9,11 +9,13 @@ import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
 import '../../data/models/party_model.dart';
 import '../providers/ledger_providers.dart';
+import '../providers/rbac_providers.dart';
 
 class AddPartyDialog extends ConsumerStatefulWidget {
   final Party? partyToEdit;
+  final PartyType? initialType;
 
-  const AddPartyDialog({super.key, this.partyToEdit});
+  const AddPartyDialog({super.key, this.partyToEdit, this.initialType});
 
   @override
   ConsumerState<AddPartyDialog> createState() => _AddPartyDialogState();
@@ -27,6 +29,8 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
   late final DraggableScrollableController _sheetController;
   String? _error;
   bool _isSubmitting = false;
+  late PartyType _defaultType;
+  late PartyType _selectedType;
 
   bool get _isClean {
     if (widget.partyToEdit != null) {
@@ -35,16 +39,25 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
           .replaceFirst('+91', '')
           .trim();
       return _nameController.text.trim() == widget.partyToEdit!.name.trim() &&
-          _phoneController.text.trim() == rawPhone;
+          _phoneController.text.trim() == rawPhone &&
+          _selectedType == widget.partyToEdit!.type;
     }
     return _nameController.text.trim().isEmpty &&
-        _phoneController.text.trim().isEmpty;
+        _phoneController.text.trim().isEmpty &&
+        _selectedType == _defaultType;
   }
 
   @override
   void initState() {
     super.initState();
     _sheetController = DraggableScrollableController();
+    _defaultType =
+        widget.partyToEdit?.type ??
+        widget.initialType ??
+        (ref.read(activeUserRoleProvider).name == 'purchaseStaff'
+            ? PartyType.supplier
+            : PartyType.customer);
+    _selectedType = _defaultType;
     if (widget.partyToEdit != null) {
       _nameController.text = widget.partyToEdit!.name;
       _phoneController.text = widget.partyToEdit!.phoneNumber
@@ -205,6 +218,7 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
         final updatedParty = widget.partyToEdit!.copyWith(
           name: name,
           phoneNumber: storedPhone,
+          type: _selectedType,
           lastUpdated: DateTime.now(),
         );
         await ref
@@ -213,7 +227,11 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
       } else {
         entityId = await ref
             .read(ledgerActionControllerProvider)
-            .addParty(name: name, phoneNumber: storedPhone);
+            .addParty(
+              name: name,
+              phoneNumber: storedPhone,
+              type: _selectedType,
+            );
       }
 
       if (mounted) {
@@ -320,6 +338,29 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                         ),
                       ),
                       const SizedBox(height: 16),
+
+                      DropdownButtonFormField<PartyType>(
+                        initialValue: _selectedType,
+                        decoration: fieldDecoration.copyWith(
+                          labelText: 'Entity type',
+                        ),
+                        items: PartyType.values
+                            .map(
+                              (type) => DropdownMenuItem(
+                                value: type,
+                                child: Text(type.displayName),
+                              ),
+                            )
+                            .toList(growable: false),
+                        onChanged: _isSubmitting
+                            ? null
+                            : (type) {
+                                if (type == null) return;
+                                setState(() => _selectedType = type);
+                                _expandSheet();
+                              },
+                      ),
+                      const SizedBox(height: 14),
 
                       // Name with inline Import from Contacts button
                       TextField(

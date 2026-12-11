@@ -81,7 +81,7 @@ class AdaptiveIconSurfaceButton extends StatelessWidget {
               ),
       );
     } else {
-      final btnSize = size ?? 48.0;
+      final btnSize = size ?? 44.0;
       button = Material(
         color: Colors.transparent,
         child: InkWell(
@@ -106,7 +106,7 @@ class AdaptiveIconSurfaceButton extends StatelessWidget {
                 color: filled
                     ? effectiveActiveColor
                     : Theme.of(context).colorScheme.outlineVariant.withValues(
-                        alpha: isDark ? 0.35 : 0.5,
+                        alpha: 0.6,
                       ),
                 width: 1,
               ),

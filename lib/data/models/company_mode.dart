@@ -38,9 +38,7 @@ enum CompanyMode {
   };
 
   /// All recognized string representations for Ledger profiles.
-  static const Set<String> legacyLedgerAliases = {
-    'ledger',
-  };
+  static const Set<String> legacyLedgerAliases = {'ledger'};
 
   /// Returns the canonical string representation for persistence and wire serialization.
   String get canonicalValue {
@@ -106,14 +104,7 @@ enum AppModule {
   static const Set<AppModule> allModules = {
     AppModule.parties,
     AppModule.vouchers,
-    AppModule.inventory,
     AppModule.gst,
-    AppModule.payroll,
-    AppModule.manufacturing,
-    AppModule.ecommerceSync,
-    AppModule.chequePrinting,
-    AppModule.advancedReports,
-    AppModule.sqlStudio,
     AppModule.dataImport,
     AppModule.budgets,
     AppModule.recurring,
@@ -152,7 +143,9 @@ enum AppModule {
       final result = <AppModule>{};
       for (final item in input) {
         final parsed = tryParse(item?.toString());
-        if (parsed != null) {
+        // Keep parsing legacy names, but do not reactivate retired ERP modules
+        // from old profile settings. Enum members remain for wire compatibility.
+        if (parsed != null && allModules.contains(parsed)) {
           result.add(parsed);
         }
       }

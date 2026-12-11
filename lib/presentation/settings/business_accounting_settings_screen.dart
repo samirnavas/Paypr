@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/currency_formatter.dart';
@@ -403,9 +403,6 @@ class _BusinessAccountingSettingsScreenState
                     VoucherType.payment,
                     VoucherType.contra,
                     VoucherType.journal,
-                    VoucherType.salesOrder,
-                    VoucherType.estimate,
-                    VoucherType.purchaseOrder,
                   ]
                       .map((t) => DropdownMenuItem(
                             value: t,

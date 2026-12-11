@@ -1,18 +1,15 @@
-import 'package:drift/drift.dart' show TableUpdateQuery;
+﻿import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/modules/module_catalog.dart';
 import '../../core/services/expense_receipt_store.dart';
 import '../../data/local/workspace_erasure.dart';
 import '../../data/models/company_model.dart';
-import '../../domain/exceptions/ledger_exceptions.dart';
 import '../../domain/models/workspace_profile_header.dart';
 import 'auth_providers.dart';
 import 'ledger_providers.dart';
-import 'ledger_creation_provider.dart';
 import 'profile_provider.dart';
 import 'profile_session_controller.dart';
 import 'profile_session_state.dart';
-import 'subscription_providers.dart';
 import 'expense_providers.dart' show dashboardSetupPreferenceKey;
 import 'workspace_appearance.dart';
 
@@ -159,17 +156,6 @@ class CompanyController extends Notifier<void> {
     Company newCompany, {
     Map<String, int>? initialWalletBalancesInCents,
   }) async {
-    if (newCompany.mode == CompanyMode.ledger &&
-        !ref.read(ledgerCreationEnabledProvider)) {
-      throw StateError('Ledger creation is disabled.');
-    }
-    // Enforce SubscriptionTier.maxCompanies on creation
-    final currentTier = ref.read(currentSubscriptionTierProvider);
-    final existingCompanies = ref.read(userCompaniesProvider);
-    if (existingCompanies.length >= currentTier.maxCompanies) {
-      throw CompanyLimitExceededException(currentTier);
-    }
-
     final uid = ref.read(activeUserIdProvider);
     final uuidRegex = RegExp(
       r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',

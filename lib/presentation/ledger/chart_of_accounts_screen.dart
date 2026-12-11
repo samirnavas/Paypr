@@ -7,12 +7,14 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_search_field.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/voucher_providers.dart';
 import 'account_ledger_screen.dart';
 import 'ledger_home_view.dart';
 import 'widgets/account_form_dialog.dart';
+import 'widgets/account_detail_sheet.dart';
 
 final _chart = FutureProvider.autoDispose((ref) async {
   ref.watch(ledgerFinancialUpdatesProvider);
@@ -34,6 +36,7 @@ final _chart = FutureProvider.autoDispose((ref) async {
             !DefaultAccounts.isOptionalSystemAccount(companyId, account.id) ||
             historical.contains(account.id),
       )
+      .where((account) => account.id != '${companyId}_${DefaultAccounts.openingBalanceEquityId}')
       .toList();
   return (accounts: visible, openings: openings);
 });
@@ -74,6 +77,7 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
     final body = ref
         .watch(_chart)
         .when(
+          skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => Center(
             child: TextButton(
@@ -171,46 +175,61 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
             }).toList();
             void search(String value) =>
                 setState(() => _query = value.trim().toLowerCase());
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (editable)
-                      FilledButton.icon(
-                        onPressed: () => edit(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add account'),
+            return CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverFloatingHeader(
+                  child: Material(
+                    color:
+                        Scaffold.maybeOf(context)?.widget.backgroundColor ??
+                        Theme.of(context).scaffoldBackgroundColor,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AdaptiveSearchField(
+                            hint: 'Search accounts',
+                            onChanged: search,
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (editable)
+                                FilledButton.icon(
+                                  onPressed: () => edit(),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Add account'),
+                                ),
+                              FilterChip(
+                                selected: _showCodes,
+                                label: const Text('Show account codes'),
+                                onSelected: (v) =>
+                                    setState(() => _showCodes = v),
+                              ),
+                              if (archivedCount > 0)
+                                FilterChip(
+                                  selected: _showArchived,
+                                  label: Text('Show archived ($archivedCount)'),
+                                  onSelected: (v) =>
+                                      setState(() => _showArchived = v),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
-                    FilterChip(
-                      selected: _showCodes,
-                      label: const Text('Show account codes'),
-                      onSelected: (v) => setState(() => _showCodes = v),
                     ),
-                    if (archivedCount > 0)
-                      FilterChip(
-                        selected: _showArchived,
-                        label: Text('Show archived ($archivedCount)'),
-                        onSelected: (v) => setState(() => _showArchived = v),
-                      ),
-                  ],
+                  ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: isIos
-                      ? CupertinoSearchTextField(
-                          placeholder: "Search accounts",
-                          onChanged: search,
-                        )
-                      : SearchBar(
-                          hintText: "Search accounts",
-                          leading: const Icon(Icons.search),
-                          onChanged: search,
-                        ),
-                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
                 if (_query.isNotEmpty && matches.isEmpty)
                   const ListTile(title: Text("No matching accounts")),
                 for (final type in AccountType.values)
@@ -384,14 +403,28 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                                       ),
                                   ],
                                 ),
-                                onTap: () => Navigator.of(context).push(
-                                  createAdaptivePageRoute(
-                                    builder: (_) => AccountLedgerScreen(
-                                      accountId: account.id,
-                                      accountName: account.name,
-                                    ),
-                                  ),
-                                ),
+                                onTap: () async {
+                                  if (account.type == AccountType.asset) {
+                                    final changed = await showAccountDetailSheet(
+                                      context: context,
+                                      account: account,
+                                      editable: editable,
+                                    );
+                                    if (changed == true && context.mounted) {
+                                      ref.invalidate(_chart);
+                                      ref.invalidate(accountsListProvider);
+                                    }
+                                  } else {
+                                    await Navigator.of(context).push(
+                                      createAdaptivePageRoute(
+                                        builder: (_) => AccountLedgerScreen(
+                                          accountId: account.id,
+                                          accountName: account.name,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
                               ),
                           ],
                         );
@@ -425,6 +458,9 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                           )
                         : null,
                   ),
+                    ]),
+                  ),
+                ),
               ],
             );
           },

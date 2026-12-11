@@ -498,9 +498,9 @@ Date,Description,Reference,Debit,Credit,Balance
     });
   });
 
-  group('6. Production Feature Flag', () {
-    test('Ledger creation production feature flag is disabled by default', () {
-      expect(defaultLedgerCreationEnabled, isFalse);
+  group('6. Ledger availability', () {
+    test('Ledger creation is permanently available', () {
+      expect(defaultLedgerCreationEnabled, isTrue);
     });
   });
 }
