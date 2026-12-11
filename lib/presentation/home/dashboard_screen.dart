@@ -8,7 +8,9 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_bottom_nav.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../data/models/sync_model.dart';
+import '../../data/models/voucher_model.dart';
 import '../ledger/ledger_workspace_views.dart';
+import '../ledger/voucher_composer_screen.dart';
 import '../settings/settings_screen.dart';
 import '../profile/profile_screen.dart';
 import '../providers/company_providers.dart';
@@ -162,6 +164,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             },
           ),
         ],
+        floatingActionButton: selected == 0
+            ? FloatingActionButton(
+                tooltip: 'New transaction',
+                onPressed: () => Navigator.of(context).push(
+                  createAdaptivePageRoute(
+                    builder: (_) => const VoucherComposerScreen(
+                      initialType: VoucherType.receipt,
+                    ),
+                  ),
+                ),
+                child: const Icon(Icons.add),
+              )
+            : null,
         bottomNavigationBar: isWide
             ? null
             : AdaptiveBottomNav(
@@ -205,6 +220,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   key: ValueKey((companyId, selected)),
                   child: switch (selected) {
                     0 => LedgerHomeView(
+                      onSelectTab: select,
                       onViewTransactions: () => Navigator.of(context).push(
                         createAdaptivePageRoute(
                           builder: (_) => const AdaptiveScaffold(

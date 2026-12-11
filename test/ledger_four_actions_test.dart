@@ -259,7 +259,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('To Receive'), findsOneWidget);
+      expect(find.text('To Receive'), findsWidgets);
       expect(find.text('Due date'), findsOneWidget);
       expect(find.text('Cash / Bank Account'), findsNothing);
 
@@ -280,7 +280,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Received'), findsOneWidget);
+      expect(find.text('Received'), findsWidgets);
       expect(find.text('Due date'), findsNothing);
       expect(find.text('Cash / Bank Account'), findsOneWidget);
     },

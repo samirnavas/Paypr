@@ -12,7 +12,6 @@ import '../../data/local/ledger_entry_balance.dart';
 import '../../data/models/voucher_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
-import '../../core/widgets/adaptive_button.dart';
 import 'manual_journal_screen.dart';
 import 'voucher_composer_screen.dart';
 
@@ -85,9 +84,14 @@ final ledgerDashboardProvider = FutureProvider.autoDispose((ref) async {
 });
 
 class LedgerHomeView extends ConsumerWidget {
-  const LedgerHomeView({super.key, this.onViewTransactions});
+  const LedgerHomeView({
+    super.key,
+    this.onViewTransactions,
+    this.onSelectTab,
+  });
 
   final VoidCallback? onViewTransactions;
+  final ValueChanged<int>? onSelectTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -116,75 +120,115 @@ class LedgerHomeView extends ConsumerWidget {
         ),
       ),
       data: (data) {
+        final colorScheme = Theme.of(context).colorScheme;
+        final textTheme = Theme.of(context).textTheme;
+        final availableCents = data.cashCents + data.bankCents;
+        const tabular = [FontFeature.tabularFigures()];
+
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
           children: [
-            _BalanceSection(
-              title: 'Balances',
-              balances: [
-                ('Cash in hand', money(data.cashCents)),
-                ('Bank balance', money(data.bankCents)),
-                ('Total debtors', money(data.receivablesCents)),
-                ('Total creditors', money(data.payablesCents)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            for (final pair in [
-              [
-                ('To Receive', VoucherType.sales),
-                ('To Pay', VoucherType.purchase),
-              ],
-              [
-                ('Received', VoucherType.receipt),
-                ('Paid', VoucherType.payment),
-              ],
-            ]) ...[
-              Row(
+            // Hero Balance Card (Bento Grid Top)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var i = 0; i < pair.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(
-                      child: AdaptiveButton(
-                        onPressed: () => Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (_) =>
-                                VoucherComposerScreen(initialType: pair[i].$2),
-                          ),
-                        ),
-                        child: Text(pair[i].$1),
-                      ),
+                  Text(
+                    'Available balance',
+                    style: textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    money(availableCents),
+                    style: textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _InnerBalancePill(
+                          icon: isIos
+                              ? CupertinoIcons.money_dollar_circle
+                              : Icons.payments_outlined,
+                          label: 'Cash in hand',
+                          amount: money(data.cashCents),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _InnerBalancePill(
+                          icon: isIos
+                              ? CupertinoIcons.building_2_fill
+                              : Icons.account_balance_outlined,
+                          label: 'Bank balance',
+                          amount: money(data.bankCents),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-            ],
+            ),
+            const SizedBox(height: 12),
+            // Split Credit Row
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _CreditBentoCard(
+                      title: 'Total debtors',
+                      amount: money(data.receivablesCents),
+                      subtitle: 'To receive',
+                      icon: Icons.south_west_rounded,
+                      backgroundColor: colorScheme.primaryContainer.withValues(
+                        alpha: 0.5,
+                      ),
+                      iconColor: colorScheme.primary,
+                      onTap: onSelectTab == null ? null : () => onSelectTab!(1),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _CreditBentoCard(
+                      title: 'Total creditors',
+                      amount: money(data.payablesCents),
+                      subtitle: 'To pay',
+                      icon: Icons.north_east_rounded,
+                      backgroundColor: colorScheme.surfaceContainerLow,
+                      borderSide: BorderSide(
+                        color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                      iconColor: colorScheme.onSurfaceVariant,
+                      onTap: onSelectTab == null ? null : () => onSelectTab!(2),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Quick Actions Row (Transfer & Journal)
             Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if (isIos) ...[
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    onPressed: () => Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (_) => const VoucherComposerScreen(
-                          initialType: VoucherType.contra,
-                        ),
-                      ),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: const StadiumBorder(),
                     ),
-                    child: const Text('Transfer'),
-                  ),
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    onPressed: () => Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (_) => const ManualJournalScreen(),
-                      ),
-                    ),
-                    child: const Text('Journal'),
-                  ),
-                ] else ...[
-                  TextButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       createAdaptivePageRoute(
                         builder: (_) => const VoucherComposerScreen(
@@ -195,8 +239,14 @@ class LedgerHomeView extends ConsumerWidget {
                     icon: const Icon(Icons.swap_horiz, size: 18),
                     label: const Text('Transfer'),
                   ),
-                  const SizedBox(width: 8),
-                  TextButton.icon(
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: const StadiumBorder(),
+                    ),
                     onPressed: () => Navigator.of(context).push(
                       createAdaptivePageRoute(
                         builder: (_) => const ManualJournalScreen(),
@@ -205,7 +255,7 @@ class LedgerHomeView extends ConsumerWidget {
                     icon: const Icon(Icons.menu_book_outlined, size: 18),
                     label: const Text('Journal'),
                   ),
-                ],
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -214,48 +264,45 @@ class LedgerHomeView extends ConsumerWidget {
               actionLabel: onViewTransactions == null ? null : 'See all',
               onAction: onViewTransactions,
             ),
+            const SizedBox(height: 8),
             if (data.recentJournals.isEmpty)
-              const Card(
-                elevation: 0,
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No posted transactions yet.'),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
                 ),
-              )
-            else if (isIos)
-              CupertinoListSection.insetGrouped(
-                margin: const EdgeInsets.only(top: 8),
-                children: [
-                  for (final journal in data.recentJournals)
-                    CupertinoListTile(
-                      title: Text(
-                        _recentTitle(
-                          journal,
-                          data.vouchersById[journal.voucherId],
-                        ),
-                      ),
-                      subtitle: Text(
-                        DateFormatter.formatShortDate(journal.date),
-                      ),
-                      additionalInfo: Text(money(journal.totalAmountInCents)),
-                    ),
-                ],
+                child: const Text('No posted transactions yet.'),
               )
             else
-              for (final journal in data.recentJournals)
-                Card(
-                  elevation: 0,
-                  child: ListTile(
-                    title: Text(
-                      _recentTitle(
-                        journal,
-                        data.vouchersById[journal.voucherId],
-                      ),
-                    ),
-                    subtitle: Text(DateFormatter.formatShortDate(journal.date)),
-                    trailing: Text(money(journal.totalAmountInCents)),
-                  ),
+              Container(
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
                 ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < data.recentJournals.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          indent: 68,
+                          endIndent: 16,
+                          color: colorScheme.outlineVariant.withValues(
+                            alpha: 0.4,
+                          ),
+                        ),
+                      _RecentTransactionRow(
+                        journal: data.recentJournals[i],
+                        voucher:
+                            data.vouchersById[data.recentJournals[i].voucherId],
+                        money: money,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
           ],
         );
       },
@@ -269,49 +316,236 @@ String _recentTitle(JournalTableData journal, VoucherTableData? voucher) =>
     voucher?.voucherNumber ??
     journal.journalNumber;
 
-class _BalanceSection extends StatelessWidget {
-  const _BalanceSection({required this.title, required this.balances});
-  final String title;
-  final List<(String, String)> balances;
+class _InnerBalancePill extends StatelessWidget {
+  const _InnerBalancePill({
+    required this.icon,
+    required this.label,
+    required this.amount,
+  });
+
+  final IconData icon;
+  final String label;
+  final String amount;
 
   @override
   Widget build(BuildContext context) {
-    if (AdaptiveThemeHelper.isIos(context)) {
-      return CupertinoListSection.insetGrouped(
-        margin: const EdgeInsets.only(bottom: 12),
-        header: Text(title),
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
         children: [
-          for (final (label, amount) in balances)
-            CupertinoListTile(title: Text(label), additionalInfo: Text(amount)),
-        ],
-      );
-    }
-    final theme = Theme.of(context);
-    return Card(
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(title, style: theme.textTheme.titleMedium),
+          Icon(icon, size: 18, color: colorScheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  amount,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ),
-            for (final (label, amount) in balances)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(label)),
-                    const SizedBox(width: 12),
-                    Flexible(child: Text(amount, textAlign: TextAlign.end)),
-                  ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreditBentoCard extends StatelessWidget {
+  const _CreditBentoCard({
+    required this.title,
+    required this.amount,
+    required this.subtitle,
+    required this.icon,
+    required this.backgroundColor,
+    required this.iconColor,
+    this.borderSide,
+    this.onTap,
+  });
+
+  final String title;
+  final String amount;
+  final String subtitle;
+  final IconData icon;
+  final Color backgroundColor;
+  final Color iconColor;
+  final BorderSide? borderSide;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      color: backgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: borderSide ?? BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Icon(icon, size: 18, color: iconColor),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                amount,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _RecentTransactionRow extends StatelessWidget {
+  const _RecentTransactionRow({
+    required this.journal,
+    required this.voucher,
+    required this.money,
+  });
+
+  final JournalTableData journal;
+  final VoucherTableData? voucher;
+  final String Function(int cents) money;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final typeName = voucher?.type ?? '';
+    final isIncoming =
+        typeName == 'receipt' || typeName == 'income' || typeName == 'sales';
+    final isTransfer = typeName == 'contra' || typeName == 'journal';
+
+    final typeLabel = switch (typeName) {
+      'sales' => 'To Receive',
+      'purchase' => 'To Pay',
+      'receipt' => 'Received',
+      'payment' => 'Paid',
+      'contra' => 'Transfer',
+      'journal' => 'Journal',
+      'income' => 'Income',
+      'expense' => 'Expense',
+      _ => 'Entry',
+    };
+
+    final icon = isTransfer
+        ? Icons.swap_horiz_rounded
+        : (isIncoming ? Icons.south_west_rounded : Icons.north_east_rounded);
+    final badgeBackground = isIncoming
+        ? colorScheme.primaryContainer
+        : (isTransfer
+              ? colorScheme.tertiary.withValues(alpha: 0.12)
+              : colorScheme.onSurfaceVariant.withValues(alpha: 0.12));
+    final badgeIconColor = isIncoming
+        ? colorScheme.onPrimaryContainer
+        : (isTransfer ? colorScheme.tertiary : colorScheme.onSurfaceVariant);
+    final amountText = isIncoming
+        ? '+ ${money(journal.totalAmountInCents)}'
+        : money(journal.totalAmountInCents);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: badgeBackground,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 20, color: badgeIconColor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _recentTitle(journal, voucher),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${DateFormatter.formatShortDate(journal.date)} · $typeLabel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            amountText,
+            style: textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: isIncoming ? colorScheme.primary : colorScheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../../data/models/party_model.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
 import '../providers/voucher_providers.dart';
+import 'widgets/account_form_dialog.dart';
 
 class ManualJournalScreen extends ConsumerStatefulWidget {
   const ManualJournalScreen({super.key});
@@ -238,6 +239,36 @@ class _ManualJournalScreenState extends ConsumerState<ManualJournalScreen> {
                         accounts: accounts,
                         parties: parties,
                         canRemove: _lines.length > 2,
+                        onCreateAccount: () async {
+                          final ledger = ref.read(driftLedgerRepositoryProvider);
+                          final created = await showAccountFormDialog(
+                            context: context,
+                            companyId: company.id,
+                            currencyCode: company.currencyCode,
+                            accounts: allAccounts,
+                            onSave: (
+                              account, {
+                              int openingBalanceInCents = 0,
+                              DateTime? openingDate,
+                            }) async {
+                              await ledger.addAccount(account);
+                              if (openingBalanceInCents > 0) {
+                                await ledger.postAccountOpeningBalance(
+                                  accountId: account.id,
+                                  amountInCents: openingBalanceInCents,
+                                  date: openingDate ?? DateTime.now(),
+                                );
+                              }
+                            },
+                          );
+                          if (created != null && mounted) {
+                            ref.invalidate(accountsListProvider);
+                            setState(() {
+                              _lines[i].accountId = created.id;
+                              _error = null;
+                            });
+                          }
+                        },
                         onChanged: () => setState(() => _error = null),
                         onRemove: () => setState(() {
                           _lines[i].dispose();
@@ -328,6 +359,7 @@ class _JournalLineEditor extends StatelessWidget {
     required this.accounts,
     required this.parties,
     required this.canRemove,
+    required this.onCreateAccount,
     required this.onChanged,
     required this.onRemove,
   });
@@ -337,6 +369,7 @@ class _JournalLineEditor extends StatelessWidget {
   final List<AccountModel> accounts;
   final List<Party> parties;
   final bool canRemove;
+  final VoidCallback onCreateAccount;
   final VoidCallback onChanged;
   final VoidCallback onRemove;
 
@@ -372,27 +405,44 @@ class _JournalLineEditor extends StatelessWidget {
                   ),
               ],
             ),
-            DropdownButtonFormField<String>(
-              initialValue: line.accountId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Account',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              items: [
-                for (final a in accounts)
-                  DropdownMenuItem(
-                    value: a.id,
-                    child: Text(
-                      '${a.code} · ${a.name} (${a.type.displayName})',
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue:
+                        accounts.any((a) => a.id == line.accountId)
+                        ? line.accountId
+                        : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Account',
+                      border: OutlineInputBorder(),
+                      isDense: true,
                     ),
+                    items: [
+                      for (final a in accounts)
+                        DropdownMenuItem(
+                          value: a.id,
+                          child: Text(
+                            '${a.code} · ${a.name} (${a.type.displayName})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      line.accountId = v;
+                      onChanged();
+                    },
                   ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'New account',
+                  icon: const Icon(Icons.add, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onCreateAccount,
+                ),
               ],
-              onChanged: (v) {
-                line.accountId = v;
-                onChanged();
-              },
             ),
             const SizedBox(height: 8),
             Row(

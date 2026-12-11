@@ -206,7 +206,186 @@ class DefaultAccounts {
     outputCgstId,
     outputSgstId,
     outputIgstId,
+    otherIncomeId,
+    directExpensesId,
+    indirectExpensesId,
   ].any((id) => accountId == "${companyId}_$id");
+
+  /// Category-specific sub-type presets for guided account creation.
+  static List<AccountSubTypeOption> subTypesFor(AccountType type) {
+    return switch (type) {
+      AccountType.asset => const [
+        AccountSubTypeOption(
+          id: 'cash',
+          label: 'Cash',
+          kind: 'wallet',
+          codeStart: 1000,
+          codeEnd: 1099,
+        ),
+        AccountSubTypeOption(
+          id: 'bank',
+          label: 'Bank / UPI / Wallet',
+          kind: 'wallet',
+          codeStart: 1010,
+          codeEnd: 1099,
+        ),
+        AccountSubTypeOption(
+          id: 'current_asset',
+          label: 'Current Asset',
+          kind: 'standard',
+          codeStart: 1400,
+          codeEnd: 1699,
+        ),
+        AccountSubTypeOption(
+          id: 'fixed_asset',
+          label: 'Fixed Asset',
+          kind: 'standard',
+          codeStart: 1700,
+          codeEnd: 1999,
+        ),
+      ],
+      AccountType.liability => const [
+        AccountSubTypeOption(
+          id: 'current_liability',
+          label: 'Current Liability',
+          kind: 'standard',
+          codeStart: 2200,
+          codeEnd: 2499,
+        ),
+        AccountSubTypeOption(
+          id: 'loan',
+          label: 'Loan / Long-Term Liability',
+          kind: 'standard',
+          codeStart: 2500,
+          codeEnd: 2799,
+        ),
+        AccountSubTypeOption(
+          id: 'tax_payable',
+          label: 'Tax / Statutory Payable',
+          kind: 'standard',
+          codeStart: 2800,
+          codeEnd: 2999,
+        ),
+      ],
+      AccountType.equity => const [
+        AccountSubTypeOption(
+          id: 'capital',
+          label: "Owner's Capital / Drawings",
+          kind: 'standard',
+          codeStart: 3300,
+          codeEnd: 3599,
+        ),
+        AccountSubTypeOption(
+          id: 'reserves',
+          label: 'Reserves & Surplus',
+          kind: 'standard',
+          codeStart: 3600,
+          codeEnd: 3999,
+        ),
+      ],
+      AccountType.income => const [
+        AccountSubTypeOption(
+          id: 'operating_income',
+          label: 'Operating Revenue',
+          kind: 'standard',
+          codeStart: 4010,
+          codeEnd: 4099,
+        ),
+        AccountSubTypeOption(
+          id: 'other_income',
+          label: 'Other Income',
+          kind: 'standard',
+          codeStart: 4100,
+          codeEnd: 4999,
+        ),
+      ],
+      AccountType.expense => const [
+        AccountSubTypeOption(
+          id: 'direct_expense',
+          label: 'Direct Expense / COGS',
+          kind: 'standard',
+          codeStart: 5100,
+          codeEnd: 5199,
+        ),
+        AccountSubTypeOption(
+          id: 'operating_expense',
+          label: 'Operating / Indirect Expense',
+          kind: 'standard',
+          codeStart: 5200,
+          codeEnd: 5999,
+        ),
+      ],
+    };
+  }
+
+  /// Suggests the next unused numeric account code for [type] and optional [subType].
+  static String suggestNextCode(
+    AccountType type,
+    List<AccountModel> existing, {
+    AccountSubTypeOption? subType,
+  }) {
+    final option = subType ?? subTypesFor(type).first;
+    final used = existing
+        .map((a) => int.tryParse(a.code.trim()))
+        .whereType<int>()
+        .toSet();
+    var candidate = option.codeStart;
+    while (used.contains(candidate) && candidate <= option.codeEnd) {
+      candidate += 10;
+    }
+    if (!used.contains(candidate)) return candidate.toString();
+    candidate = option.codeStart;
+    while (used.contains(candidate)) {
+      candidate += 1;
+    }
+    return candidate.toString();
+  }
+
+  /// Optional suggested income and expense accounts offered during Ledger setup.
+  static const List<SuggestedLedgerAccount> suggestedSetupAccounts = [
+    SuggestedLedgerAccount(
+      key: 'service_income',
+      code: '4110',
+      name: 'Service & Consulting Income',
+      type: AccountType.income,
+      description: 'Revenue from services or consulting',
+    ),
+    SuggestedLedgerAccount(
+      key: 'other_income',
+      code: '4100',
+      name: 'Other Income',
+      type: AccountType.income,
+      description: 'Interest, miscellaneous, or non-operating income',
+    ),
+    SuggestedLedgerAccount(
+      key: 'direct_expenses',
+      code: '5100',
+      name: 'Direct Expenses',
+      type: AccountType.expense,
+      description: 'Freight, packaging, or direct job costs',
+    ),
+    SuggestedLedgerAccount(
+      key: 'indirect_expenses',
+      code: '5200',
+      name: 'Operating Expenses',
+      type: AccountType.expense,
+      description: 'General administrative and overhead expenses',
+    ),
+    SuggestedLedgerAccount(
+      key: 'rent_utilities',
+      code: '5210',
+      name: 'Rent & Utilities',
+      type: AccountType.expense,
+      description: 'Office rent, electricity, internet, and water',
+    ),
+    SuggestedLedgerAccount(
+      key: 'office_supplies',
+      code: '5220',
+      name: 'Office & Software',
+      type: AccountType.expense,
+      description: 'Stationery, SaaS subscriptions, and supplies',
+    ),
+  ];
 
   static List<AccountModel> getDefaultAccounts(
     String companyId, [
@@ -715,4 +894,36 @@ class ExpenseTrackerDefaults {
       ),
     ];
   }
+}
+
+class AccountSubTypeOption {
+  final String id;
+  final String label;
+  final String kind;
+  final int codeStart;
+  final int codeEnd;
+
+  const AccountSubTypeOption({
+    required this.id,
+    required this.label,
+    required this.kind,
+    required this.codeStart,
+    required this.codeEnd,
+  });
+}
+
+class SuggestedLedgerAccount {
+  final String key;
+  final String code;
+  final String name;
+  final AccountType type;
+  final String description;
+
+  const SuggestedLedgerAccount({
+    required this.key,
+    required this.code,
+    required this.name,
+    required this.type,
+    required this.description,
+  });
 }

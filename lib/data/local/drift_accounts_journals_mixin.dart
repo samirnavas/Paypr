@@ -173,9 +173,21 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
                   )
                   ..limit(1))
                 .getSingleOrNull();
-        if (existing.isSystem || posted != null) {
+        final referencedByVoucher =
+            await (db.select(db.vouchers)
+                  ..where(
+                    (v) =>
+                        v.companyId.equals(currentCompanyId) &
+                        v.isDeleted.equals(false) &
+                        (v.categoryAccountId.equals(account.id) |
+                            v.walletAccountId.equals(account.id) |
+                            v.toWalletAccountId.equals(account.id)),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        if (existing.isSystem || posted != null || referencedByVoucher != null) {
           throw StateError(
-            'The type of an account with journal history cannot change.',
+            'The type of an account with journal or voucher history cannot change.',
           );
         }
         if (rows.any(
@@ -244,6 +256,197 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
       await commands?.account(id, ensure: false);
       await refreshLedgerAccountBalances(db, currentCompanyId, accountId: id);
     });
+    updateStreamController.add(null);
+    triggerBackgroundSync();
+  }
+
+  Future<void> deleteAccount(String accountId) async {
+    await ensureInitialized();
+    AccessControlService.verifyPermission(
+      currentRole,
+      UserAction.editCompanySettings,
+    );
+    await db.transaction(() async {
+      await requireLedgerProfile();
+      final existing =
+          await (db.select(db.accounts)..where(
+                (row) =>
+                    row.id.equals(accountId) &
+                    row.companyId.equals(currentCompanyId) &
+                    row.isDeleted.equals(false),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        throw AccountNotFoundException(accountId);
+      }
+      if (existing.isSystem) {
+        throw StateError('System-managed accounts cannot be deleted.');
+      }
+      final posted =
+          await (db.select(db.journalLines)
+                ..where(
+                  (line) =>
+                      line.companyId.equals(currentCompanyId) &
+                      line.accountId.equals(accountId),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+      if (posted != null) {
+        throw StateError(
+          'Accounts with transaction history cannot be deleted. Archive the account instead.',
+        );
+      }
+      final voucherRef =
+          await (db.select(db.vouchers)
+                ..where(
+                  (v) =>
+                      v.companyId.equals(currentCompanyId) &
+                      v.isDeleted.equals(false) &
+                      (v.categoryAccountId.equals(accountId) |
+                          v.walletAccountId.equals(accountId) |
+                          v.toWalletAccountId.equals(accountId)),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+      if (voucherRef != null) {
+        throw StateError(
+          'Accounts referenced by vouchers cannot be deleted. Archive the account instead.',
+        );
+      }
+      final child =
+          await (db.select(db.accounts)
+                ..where(
+                  (row) =>
+                      row.companyId.equals(currentCompanyId) &
+                      row.parentAccountId.equals(accountId) &
+                      row.isDeleted.equals(false),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+      if (child != null) {
+        throw StateError(
+          'Remove or move sub-accounts before deleting this account.',
+        );
+      }
+
+      final commands = await LedgerCommandWriter.forCompany(
+        db,
+        currentCompanyId,
+      );
+      final now = DateTime.now();
+      await (db.update(db.accounts)..where(
+            (row) =>
+                row.id.equals(accountId) &
+                row.companyId.equals(currentCompanyId),
+          ))
+          .write(
+            AccountsCompanion(
+              isActive: const Value(false),
+              updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
+      if (existing.revision > 0) {
+        await commands?.account(accountId, ensure: false);
+      }
+      await (db.update(db.accounts)..where(
+            (row) =>
+                row.id.equals(accountId) &
+                row.companyId.equals(currentCompanyId),
+          ))
+          .write(const AccountsCompanion(isDeleted: Value(true)));
+    });
+    updateStreamController.add(null);
+    triggerBackgroundSync();
+  }
+
+  Future<void> postAccountOpeningBalance({
+    required String accountId,
+    required int amountInCents,
+    required DateTime date,
+    String? narration,
+  }) async {
+    if (amountInCents <= 0) {
+      throw ArgumentError('Opening balance must be greater than zero.');
+    }
+    await ensureInitialized();
+    AccessControlService.verifyPermission(
+      currentRole,
+      UserAction.editCompanySettings,
+    );
+    await requireLedgerProfile();
+    await postingEngine.ensureCompanyAccounts(
+      currentCompanyId,
+      fillLedgerDefaults: true,
+    );
+    final accountRow =
+        await (db.select(db.accounts)..where(
+              (row) =>
+                  row.id.equals(accountId) &
+                  row.companyId.equals(currentCompanyId) &
+                  row.isDeleted.equals(false),
+            ))
+            .getSingleOrNull();
+    if (accountRow == null) {
+      throw AccountNotFoundException(accountId);
+    }
+    final equityId =
+        '${currentCompanyId}_${DefaultAccounts.openingBalanceEquityId}';
+    if (accountId == equityId) {
+      throw ArgumentError(
+        'Cannot post an opening balance directly to Opening Balance Equity.',
+      );
+    }
+    final type = AccountType.values.firstWhere(
+      (e) => e.name.toLowerCase() == accountRow.type.toLowerCase(),
+      orElse: () => AccountType.asset,
+    );
+    final isDebit = type.isDebitNormal;
+    final now = DateTime.now();
+    final journalId = uuid.v4();
+    final journalNumber =
+        'OB-${now.millisecondsSinceEpoch % 100000}-${journalId.substring(0, 4).toUpperCase()}';
+    final memo = (narration?.trim().isNotEmpty ?? false)
+        ? narration!.trim()
+        : 'Opening balance · ${accountRow.name}';
+
+    await postingEngine.postJournalEntry(
+      journal: JournalModel(
+        id: journalId,
+        companyId: currentCompanyId,
+        journalNumber: journalNumber,
+        date: date,
+        narration: memo,
+        status: 'posted',
+        createdAt: now,
+        updatedAt: now,
+        lines: [
+          JournalLineModel(
+            id: uuid.v4(),
+            companyId: currentCompanyId,
+            journalId: journalId,
+            accountId: accountId,
+            debitInCents: isDebit ? amountInCents : 0,
+            creditInCents: isDebit ? 0 : amountInCents,
+            narration: memo,
+            createdAt: now,
+            updatedAt: now,
+          ),
+          JournalLineModel(
+            id: uuid.v4(),
+            companyId: currentCompanyId,
+            journalId: journalId,
+            accountId: equityId,
+            debitInCents: isDebit ? 0 : amountInCents,
+            creditInCents: isDebit ? amountInCents : 0,
+            narration: 'Opening Balance Equity offset',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      ),
+      userId: currentUserId,
+    );
     updateStreamController.add(null);
     triggerBackgroundSync();
   }

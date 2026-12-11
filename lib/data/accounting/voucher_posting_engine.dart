@@ -502,6 +502,33 @@ class VoucherPostingEngine {
         final taxAccount = voucher.type == VoucherType.sales ? DefaultAccounts.outputGstId : DefaultAccounts.inputGstId;
         await seedMissingLedgerAccountsFor(voucher.companyId, requiredOptionalAccounts: {"${voucher.companyId}_$taxAccount"});
       }
+      if (voucher.categoryAccountId != null &&
+          DefaultAccounts.isOptionalSystemAccount(voucher.companyId, voucher.categoryAccountId!)) {
+        await seedMissingLedgerAccountsFor(
+          voucher.companyId,
+          requiredOptionalAccounts: {voucher.categoryAccountId!},
+        );
+      }
+      if (voucher.partyId == null &&
+          voucher.categoryAccountId == null &&
+          (voucher.type == VoucherType.receipt ||
+              voucher.type == VoucherType.income ||
+              voucher.type == VoucherType.payment ||
+              voucher.type == VoucherType.expense)) {
+        final comp = await (_db.select(_db.companies)
+              ..where((t) => t.id.equals(voucher.companyId)))
+            .getSingleOrNull();
+        if (comp == null || CompanyMode.tryParse(comp.mode) != CompanyMode.expenseTracker) {
+          final fallbackId = (voucher.type == VoucherType.receipt ||
+                  voucher.type == VoucherType.income)
+              ? DefaultAccounts.otherIncomeId
+              : DefaultAccounts.indirectExpensesId;
+          await seedMissingLedgerAccountsFor(
+            voucher.companyId,
+            requiredOptionalAccounts: {'${voucher.companyId}_$fallbackId'},
+          );
+        }
+      }
 
       // Validate voucher rules before writing
       await _validateVoucher(voucher);
@@ -1199,9 +1226,15 @@ class VoucherPostingEngine {
       final commands = await LedgerCommandWriter.forCompany(_db, journal.companyId);
       await _assertPeriodOpen(journal.companyId, journal.date);
       await ensureCompanyAccounts(journal.companyId, fillLedgerDefaults: commands != null);
-      final inventoryAccount = "${journal.companyId}_${DefaultAccounts.inventoryId}";
-      if (opening && journal.lines.any((line) => line.accountId == inventoryAccount)) {
-        await seedMissingLedgerAccountsFor(journal.companyId, requiredOptionalAccounts: {inventoryAccount});
+      final requiredOptional = journal.lines
+          .map((line) => line.accountId)
+          .where((id) => DefaultAccounts.isOptionalSystemAccount(journal.companyId, id))
+          .toSet();
+      if (requiredOptional.isNotEmpty) {
+        await seedMissingLedgerAccountsFor(
+          journal.companyId,
+          requiredOptionalAccounts: requiredOptional,
+        );
       }
 
       final totalDebit = journal.totalDebit;

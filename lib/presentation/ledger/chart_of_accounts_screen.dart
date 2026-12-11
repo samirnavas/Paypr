@@ -9,8 +9,10 @@ import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../providers/company_providers.dart';
 import '../providers/ledger_providers.dart';
+import '../providers/voucher_providers.dart';
 import 'account_ledger_screen.dart';
 import 'ledger_home_view.dart';
+import 'widgets/account_form_dialog.dart';
 
 final _chart = FutureProvider.autoDispose((ref) async {
   ref.watch(ledgerFinancialUpdatesProvider);
@@ -48,12 +50,24 @@ class ChartOfAccountsScreen extends ConsumerStatefulWidget {
 
 class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
   String _query = "";
+  bool _showArchived = false;
+
+  String _groupTitle(AccountType type) => switch (type) {
+    AccountType.asset => 'Assets',
+    AccountType.liability => 'Liabilities',
+    AccountType.equity => 'Equity',
+    AccountType.income => 'Income',
+    AccountType.expense => 'Expenses',
+  };
+
   @override
   Widget build(BuildContext context) {
     final company = ref.watch(activeCompanyProvider);
     final ledger = ref.watch(driftLedgerRepositoryProvider);
     final editable = company.isLedger && company.isActive;
     final dashboard = ref.watch(ledgerDashboardProvider).value;
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     String money(int value) =>
         CurrencyFormatter.format(value, currencyCode: company.currencyCode);
     final body = ref
@@ -68,25 +82,49 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
           ),
           data: (chart) {
             Future<void> edit([AccountModel? existing]) async {
-              final saved = await showDialog<bool>(
+              final saved = await showAccountFormDialog(
                 context: context,
-                builder: (_) => _AccountDialog(
-                  company: company.id,
-                  accounts: chart.accounts,
-                  existing: existing,
-                  save: (account) async {
-                    if (ref.read(activeCompanyIdProvider) != company.id) {
-                      throw StateError('Workspace changed.');
+                companyId: company.id,
+                currencyCode: company.currencyCode,
+                accounts: chart.accounts,
+                existing: existing,
+                onSave: (
+                  account, {
+                  int openingBalanceInCents = 0,
+                  DateTime? openingDate,
+                }) async {
+                  if (ref.read(activeCompanyIdProvider) != company.id) {
+                    throw StateError('Workspace changed.');
+                  }
+                  if (existing == null) {
+                    await ledger.addAccount(account);
+                    if (openingBalanceInCents > 0) {
+                      await ledger.postAccountOpeningBalance(
+                        accountId: account.id,
+                        amountInCents: openingBalanceInCents,
+                        date: openingDate ?? DateTime.now(),
+                      );
                     }
-                    if (existing == null) {
-                      await ledger.addAccount(account);
-                    } else {
-                      await ledger.updateAccount(account);
-                    }
-                  },
-                ),
+                  } else {
+                    await ledger.updateAccount(account);
+                  }
+                },
+                onDelete: existing == null || existing.isSystem
+                    ? null
+                    : (accountId) async {
+                        if (ref.read(activeCompanyIdProvider) != company.id) {
+                          throw StateError('Workspace changed.');
+                        }
+                        await ledger.deleteAccount(accountId);
+                      },
               );
-              if (saved == true && context.mounted) ref.invalidate(_chart);
+              if (saved != null && context.mounted) {
+                ref.invalidate(_chart);
+                ref.invalidate(accountsListProvider);
+              } else if (existing != null && context.mounted) {
+                ref.invalidate(_chart);
+                ref.invalidate(accountsListProvider);
+              }
             }
 
             Future<void> importOpening([JournalModel? original]) async {
@@ -120,22 +158,38 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
             }
 
             final isIos = AdaptiveThemeHelper.isIos(context);
-            final matches = chart.accounts.where(
-              (a) => "${a.code} ${a.name}".toLowerCase().contains(_query),
-            );
+            final archivedCount = chart.accounts.where((a) => !a.isActive).length;
+            final matches = chart.accounts.where((a) {
+              if (!_showArchived && !a.isActive) return false;
+              if (_query.isEmpty) return true;
+              return "${a.code} ${a.name} ${a.description ?? ''}"
+                  .toLowerCase()
+                  .contains(_query);
+            }).toList();
             void search(String value) =>
                 setState(() => _query = value.trim().toLowerCase());
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (editable)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      onPressed: () => edit(),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add account'),
-                    ),
+                if (editable || archivedCount > 0)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (editable)
+                        FilledButton.icon(
+                          onPressed: () => edit(),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add account'),
+                        ),
+                      if (archivedCount > 0)
+                        FilterChip(
+                          selected: _showArchived,
+                          label: Text('Show archived ($archivedCount)'),
+                          onSelected: (v) => setState(() => _showArchived = v),
+                        ),
+                    ],
                   ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -153,64 +207,167 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                 if (_query.isNotEmpty && matches.isEmpty)
                   const ListTile(title: Text("No matching accounts")),
                 for (final type in AccountType.values)
-                  if (_query.isEmpty || matches.any((a) => a.type == type))
-                    ExpansionTile(
-                      key: ValueKey((type, _query)),
-                      initiallyExpanded:
-                          _query.isNotEmpty || type == AccountType.asset,
-                      title: Text(type.displayName),
-                      children: [
-                        for (final account in matches.where(
-                          (a) => a.type == type,
-                        ))
-                          ListTile(
-                            dense: true,
-                            title: Text(account.name),
-                            subtitle: Text(switch (account.id) {
-                              final id
-                                  when id ==
-                                          "${company.id}_${DefaultAccounts.arId}" &&
-                                      dashboard != null &&
-                                      dashboard.customerAdvances != 0 =>
-                                "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
-                              final id
-                                  when id ==
-                                          "${company.id}_${DefaultAccounts.apId}" &&
-                                      dashboard != null &&
-                                      dashboard.supplierAdvances != 0 =>
-                                "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
-                              _ =>
-                                account.isActive
-                                    ? account.code
-                                    : "${account.code} \u00b7 Inactive",
-                            }),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(money(account.currentBalanceInCents)),
-                                if (editable)
-                                  IconButton(
-                                    tooltip: "Edit ${account.name}",
-                                    icon: Icon(
-                                      isIos
-                                          ? CupertinoIcons.pencil
-                                          : Icons.edit_outlined,
-                                    ),
-                                    onPressed: () => edit(account),
+                  if (_query.isEmpty || matches.any((a) => a.type == type)) ...[
+                    Builder(
+                      builder: (context) {
+                        final groupAccounts = matches
+                            .where((a) => a.type == type)
+                            .toList();
+                        final groupTotal = groupAccounts.fold<int>(
+                          0,
+                          (sum, a) => sum + a.currentBalanceInCents,
+                        );
+                        return ExpansionTile(
+                          key: ValueKey((type, _query, _showArchived)),
+                          initiallyExpanded:
+                              _query.isNotEmpty || type == AccountType.asset,
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_groupTitle(type)} (${groupAccounts.length})',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
-                              ],
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              createAdaptivePageRoute(
-                                builder: (_) => AccountLedgerScreen(
-                                  accountId: account.id,
-                                  accountName: account.name,
                                 ),
                               ),
-                            ),
+                              Text(
+                                money(groupTotal),
+                                style: textTheme.labelLarge?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                      ],
+                          children: [
+                            for (final account in groupAccounts)
+                              ListTile(
+                                dense: true,
+                                title: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        account.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (account.isSystem) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isIos
+                                                  ? CupertinoIcons.lock
+                                                  : Icons.lock_outline,
+                                              size: 11,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Text(
+                                              'System',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    if (!account.isActive) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.errorContainer
+                                              .withValues(alpha: 0.6),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Archived',
+                                          style: textTheme.labelSmall?.copyWith(
+                                            color: colorScheme.onErrorContainer,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                subtitle: Text(switch (account.id) {
+                                  final id
+                                      when id ==
+                                              "${company.id}_${DefaultAccounts.arId}" &&
+                                          dashboard != null &&
+                                          dashboard.customerAdvances != 0 =>
+                                    "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
+                                  final id
+                                      when id ==
+                                              "${company.id}_${DefaultAccounts.apId}" &&
+                                          dashboard != null &&
+                                          dashboard.supplierAdvances != 0 =>
+                                    "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
+                                  _ => account.code,
+                                }),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      money(account.currentBalanceInCents),
+                                      style: const TextStyle(
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    if (editable)
+                                      IconButton(
+                                        tooltip: "Edit ${account.name}",
+                                        icon: Icon(
+                                          isIos
+                                              ? CupertinoIcons.pencil
+                                              : Icons.edit_outlined,
+                                        ),
+                                        onPressed: () => edit(account),
+                                      ),
+                                  ],
+                                ),
+                                onTap: () => Navigator.of(context).push(
+                                  createAdaptivePageRoute(
+                                    builder: (_) => AccountLedgerScreen(
+                                      accountId: account.id,
+                                      accountName: account.name,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
+                  ],
                 const Divider(height: 32),
                 ListTile(
                   title: const Text('Opening balances'),
@@ -245,169 +402,6 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
     return widget.embedded
         ? body
         : AdaptiveScaffold(title: 'Chart of accounts', body: body);
-  }
-}
-
-class _AccountDialog extends StatefulWidget {
-  const _AccountDialog({
-    required this.company,
-    required this.accounts,
-    required this.existing,
-    required this.save,
-  });
-  final String company;
-  final List<AccountModel> accounts;
-  final AccountModel? existing;
-  final Future<void> Function(AccountModel) save;
-
-  @override
-  State<_AccountDialog> createState() => _AccountDialogState();
-}
-
-class _AccountDialogState extends State<_AccountDialog> {
-  late final TextEditingController code = TextEditingController(
-    text: widget.existing?.code,
-  );
-  late final TextEditingController name = TextEditingController(
-    text: widget.existing?.name,
-  );
-  late final TextEditingController description = TextEditingController(
-    text: widget.existing?.description,
-  );
-  late AccountType type = widget.existing?.type ?? AccountType.asset;
-  late String? parent = widget.existing?.parentAccountId;
-  late bool active = widget.existing?.isActive ?? true;
-  bool busy = false;
-  String? error;
-
-  @override
-  void dispose() {
-    code.dispose();
-    name.dispose();
-    description.dispose();
-    super.dispose();
-  }
-
-  Future<void> submit() async {
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      final now = DateTime.now();
-      await widget.save(
-        AccountModel(
-          id: widget.existing?.id ?? '',
-          companyId: widget.company,
-          code: code.text,
-          name: name.text,
-          description: description.text,
-          type: type,
-          parentAccountId: parent,
-          isActive: active,
-          createdAt: widget.existing?.createdAt ?? now,
-          updatedAt: now,
-        ),
-      );
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          error = e.toString();
-          busy = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final locked = widget.existing?.isSystem == true;
-    return AlertDialog(
-      title: Text(widget.existing == null ? 'Add account' : 'Edit account'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: code,
-              enabled: !busy,
-              decoration: const InputDecoration(labelText: 'Account code'),
-            ),
-            TextField(
-              controller: name,
-              enabled: !busy,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            TextField(
-              controller: description,
-              enabled: !busy,
-              decoration: const InputDecoration(labelText: 'Description'),
-            ),
-            DropdownButtonFormField<AccountType>(
-              initialValue: type,
-              decoration: const InputDecoration(labelText: 'Account type'),
-              items: [
-                for (final type in AccountType.values)
-                  DropdownMenuItem(value: type, child: Text(type.displayName)),
-              ],
-              onChanged: busy || locked
-                  ? null
-                  : (value) => setState(() {
-                      type = value!;
-                      parent = null;
-                    }),
-            ),
-            DropdownButtonFormField<String>(
-              key: ValueKey(type),
-              initialValue: parent ?? '',
-              decoration: const InputDecoration(labelText: 'Parent account'),
-              isExpanded: true,
-              items: [
-                const DropdownMenuItem(value: '', child: Text('None')),
-                for (final account in widget.accounts.where(
-                  (account) =>
-                      account.type == type &&
-                      account.id != widget.existing?.id &&
-                      (account.isActive || account.id == parent),
-                ))
-                  DropdownMenuItem(
-                    value: account.id,
-                    child: Text('${account.code} ${account.name}'),
-                  ),
-              ],
-              onChanged: busy || locked
-                  ? null
-                  : (value) =>
-                        setState(() => parent = value == '' ? null : value),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: active,
-              title: const Text('Active'),
-              onChanged: busy || locked
-                  ? null
-                  : (value) => setState(() => active = value!),
-            ),
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: busy ? null : submit,
-          child: const Text('Save account'),
-        ),
-      ],
-    );
   }
 }
 

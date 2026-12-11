@@ -12,11 +12,10 @@ import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
-import '../../data/models/account_model.dart';
 import '../../data/models/company_model.dart';
 import '../providers/company_providers.dart';
-import '../providers/database_providers.dart';
 import '../providers/ledger_creation_provider.dart';
+import '../providers/ledger_providers.dart';
 
 /// Multi-step company creation flow (adaptive Cupertino / Material 3).
 /// Used during first-run onboarding (when no companies exist) and from CompanySwitcherSheet.
@@ -55,16 +54,37 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
   final TextEditingController _cashOpeningCtrl = TextEditingController();
   final TextEditingController _bankOpeningCtrl = TextEditingController();
 
+  // Ledger setup state
+  final TextEditingController _ledgerCashNameCtrl = TextEditingController(
+    text: 'Cash in Hand',
+  );
+  final TextEditingController _ledgerCashOpeningCtrl = TextEditingController();
+  final TextEditingController _ledgerBankNameCtrl = TextEditingController(
+    text: 'Bank Account',
+  );
+  final TextEditingController _ledgerBankOpeningCtrl = TextEditingController();
+  final List<({TextEditingController name, TextEditingController opening})>
+  _extraLedgerWallets = [];
+  final Set<String> _selectedSuggestedKeys = {};
+
   @override
   void dispose() {
     _nameCtrl.dispose();
     _legalNameCtrl.dispose();
     _cashOpeningCtrl.dispose();
     _bankOpeningCtrl.dispose();
+    _ledgerCashNameCtrl.dispose();
+    _ledgerCashOpeningCtrl.dispose();
+    _ledgerBankNameCtrl.dispose();
+    _ledgerBankOpeningCtrl.dispose();
+    for (final w in _extraLedgerWallets) {
+      w.name.dispose();
+      w.opening.dispose();
+    }
     super.dispose();
   }
 
-  int get _totalSteps => _selectedMode == CompanyMode.expenseTracker ? 3 : 2;
+  int get _totalSteps => _selectedMode == CompanyMode.expenseTracker ? 3 : 5;
 
   void _onModeChanged(CompanyMode newMode) {
     HapticFeedback.selectionClick();
@@ -160,6 +180,10 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
             initialWalletBalancesInCents: initialWalletBalancesInCents,
           );
 
+      if (_selectedMode == CompanyMode.ledger) {
+        await _applyLedgerSetup(companyId);
+      }
+
       widget.onCompanyCreated?.call();
 
       if (mounted) {
@@ -175,6 +199,115 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
       if (mounted) {
         setState(() => _isSubmitting = false);
       }
+    }
+  }
+
+  int _parseCents(String raw) {
+    final val = double.tryParse(raw.trim().replaceAll(',', '')) ?? 0.0;
+    if (val <= 0) return 0;
+    return (val * 100).round();
+  }
+
+  Future<void> _applyLedgerSetup(String companyId) async {
+    final ledger = ref.read(driftLedgerRepositoryProvider);
+    final accounts = await ledger.getAccounts();
+    final now = DateTime.now();
+    final openingDate = DateTime(now.year, now.month, now.day);
+
+    // 1. Update primary Cash & Bank names if customized, and post opening balances
+    final cashId = '${companyId}_${DefaultAccounts.cashId}';
+    final cashName = _ledgerCashNameCtrl.text.trim();
+    final cashAccount = accounts.where((a) => a.id == cashId).firstOrNull;
+    if (cashAccount != null && cashName.isNotEmpty && cashName != cashAccount.name) {
+      await ledger.updateAccount(
+        cashAccount.copyWith(name: cashName, updatedAt: now),
+      );
+    }
+    final cashCents = _parseCents(_ledgerCashOpeningCtrl.text);
+    if (cashCents > 0 && cashAccount != null) {
+      await ledger.postAccountOpeningBalance(
+        accountId: cashId,
+        amountInCents: cashCents,
+        date: openingDate,
+      );
+    }
+
+    final bankId = '${companyId}_${DefaultAccounts.bankId}';
+    final bankName = _ledgerBankNameCtrl.text.trim();
+    final bankAccount = accounts.where((a) => a.id == bankId).firstOrNull;
+    if (bankAccount != null && bankName.isNotEmpty && bankName != bankAccount.name) {
+      await ledger.updateAccount(
+        bankAccount.copyWith(name: bankName, updatedAt: now),
+      );
+    }
+    final bankCents = _parseCents(_ledgerBankOpeningCtrl.text);
+    if (bankCents > 0 && bankAccount != null) {
+      await ledger.postAccountOpeningBalance(
+        accountId: bankId,
+        amountInCents: bankCents,
+        date: openingDate,
+      );
+    }
+
+    // 2. Add any extra Cash / Bank accounts
+    var currentAccounts = await ledger.getAccounts();
+    for (final extra in _extraLedgerWallets) {
+      final name = extra.name.text.trim();
+      if (name.isEmpty) continue;
+      final code = DefaultAccounts.suggestNextCode(
+        AccountType.asset,
+        currentAccounts,
+        subType: DefaultAccounts.subTypesFor(AccountType.asset)[1],
+      );
+      final newId = const Uuid().v4();
+      final model = AccountModel(
+        id: newId,
+        companyId: companyId,
+        code: code,
+        name: name,
+        type: AccountType.asset,
+        kind: 'wallet',
+        isSystem: false,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await ledger.addAccount(model);
+      currentAccounts = [...currentAccounts, model];
+      final cents = _parseCents(extra.opening.text);
+      if (cents > 0) {
+        await ledger.postAccountOpeningBalance(
+          accountId: newId,
+          amountInCents: cents,
+          date: openingDate,
+        );
+      }
+    }
+
+    // 3. Add selected optional suggested Income / Expense accounts
+    for (final item in DefaultAccounts.suggestedSetupAccounts) {
+      if (!_selectedSuggestedKeys.contains(item.key)) continue;
+      final codeTaken = currentAccounts.any(
+        (a) => a.code.toLowerCase() == item.code.toLowerCase(),
+      );
+      final code = codeTaken
+          ? DefaultAccounts.suggestNextCode(item.type, currentAccounts)
+          : item.code;
+      final model = AccountModel(
+        id: const Uuid().v4(),
+        companyId: companyId,
+        code: code,
+        name: item.name,
+        type: item.type,
+        kind: 'standard',
+        description: item.description,
+        isSystem: false,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await ledger.addAccount(model);
+      currentAccounts = [...currentAccounts, model];
     }
   }
 
@@ -284,26 +417,58 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
   }
 
   String get _stepTitle {
+    if (_selectedMode == CompanyMode.expenseTracker) {
+      switch (_currentStep) {
+        case 0:
+          return 'Workspace Details';
+        case 1:
+          return 'Business Type';
+        case 2:
+          return 'Wallet Balances';
+        default:
+          return '';
+      }
+    }
     switch (_currentStep) {
       case 0:
-        return 'Workspace Details';
+        return 'Business Details';
       case 1:
-        return 'Business Type';
+        return 'Workspace Mode';
       case 2:
-        return 'Wallet Balances';
+        return 'Cash & Bank';
+      case 3:
+        return 'Suggested Accounts';
+      case 4:
+        return 'Review & Create';
       default:
         return '';
     }
   }
 
   Widget _buildCurrentStep(bool isIos, bool isDark) {
+    if (_selectedMode == CompanyMode.expenseTracker) {
+      switch (_currentStep) {
+        case 0:
+          return _buildStepCompanyProfile(isIos, isDark);
+        case 1:
+          return _buildStepCompanyMode(isIos, isDark);
+        case 2:
+          return _buildStepExpenseTrackerWallets(isIos, isDark);
+        default:
+          return const SizedBox.shrink();
+      }
+    }
     switch (_currentStep) {
       case 0:
         return _buildStepCompanyProfile(isIos, isDark);
       case 1:
         return _buildStepCompanyMode(isIos, isDark);
       case 2:
-        return _buildStepExpenseTrackerWallets(isIos, isDark);
+        return _buildStepLedgerCashBank(isIos, isDark);
+      case 3:
+        return _buildStepLedgerSuggestedAccounts(isIos, isDark);
+      case 4:
+        return _buildStepLedgerReview(isIos, isDark);
       default:
         return const SizedBox.shrink();
     }
@@ -709,6 +874,353 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
     );
   }
 
+  Widget _buildStepLedgerCashBank(bool isIos, bool isDark) {
+    final secondaryColor = isIos
+        ? CupertinoColors.secondaryLabel
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+
+    Widget walletPair({
+      required String title,
+      required TextEditingController nameCtrl,
+      required TextEditingController openingCtrl,
+      VoidCallback? onRemove,
+    }) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isIos
+              ? CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+                  context,
+                )
+              : Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isIos
+                ? CupertinoColors.separator.resolveFrom(context)
+                : Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                if (onRemove != null)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: onRemove,
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (isIos) ...[
+              CupertinoTextField(
+                controller: nameCtrl,
+                placeholder: 'Account name',
+                padding: const EdgeInsets.all(10),
+              ),
+              const SizedBox(height: 8),
+              CupertinoTextField(
+                controller: openingCtrl,
+                placeholder: 'Opening balance (0.00)',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                prefix: Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Text(
+                    CurrencyFormatter.getSymbol(_currencyCode),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                padding: const EdgeInsets.all(10),
+              ),
+            ] else ...[
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Account Name',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: openingCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Opening Balance (optional)',
+                  hintText: '0.00',
+                  prefixText: '${CurrencyFormatter.getSymbol(_currencyCode)} ',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Cash & Bank Accounts',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Configure your starting cash and bank accounts with optional opening balances.',
+          style: TextStyle(fontSize: 14, color: secondaryColor),
+        ),
+        const SizedBox(height: 20),
+        walletPair(
+          title: 'Primary Cash Account (1000)',
+          nameCtrl: _ledgerCashNameCtrl,
+          openingCtrl: _ledgerCashOpeningCtrl,
+        ),
+        walletPair(
+          title: 'Primary Bank Account (1010)',
+          nameCtrl: _ledgerBankNameCtrl,
+          openingCtrl: _ledgerBankOpeningCtrl,
+        ),
+        for (var i = 0; i < _extraLedgerWallets.length; i++)
+          walletPair(
+            title: 'Additional Bank / Wallet ${i + 1}',
+            nameCtrl: _extraLedgerWallets[i].name,
+            openingCtrl: _extraLedgerWallets[i].opening,
+            onRemove: () {
+              setState(() {
+                final removed = _extraLedgerWallets.removeAt(i);
+                removed.name.dispose();
+                removed.opening.dispose();
+              });
+            },
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: isIos
+              ? CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: () => setState(() {
+                    _extraLedgerWallets.add((
+                      name: TextEditingController(),
+                      opening: TextEditingController(),
+                    ));
+                  }),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(CupertinoIcons.add_circled, size: 18),
+                      SizedBox(width: 6),
+                      Text('Add another Cash or Bank account'),
+                    ],
+                  ),
+                )
+              : OutlinedButton.icon(
+                  onPressed: () => setState(() {
+                    _extraLedgerWallets.add((
+                      name: TextEditingController(),
+                      opening: TextEditingController(),
+                    ));
+                  }),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add another Cash or Bank account'),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepLedgerSuggestedAccounts(bool isIos, bool isDark) {
+    final secondaryColor = isIos
+        ? CupertinoColors.secondaryLabel
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+    final incomeSuggestions = DefaultAccounts.suggestedSetupAccounts
+        .where((s) => s.type == AccountType.income)
+        .toList();
+    final expenseSuggestions = DefaultAccounts.suggestedSetupAccounts
+        .where((s) => s.type == AccountType.expense)
+        .toList();
+
+    Widget buildGroup(String title, List<SuggestedLedgerAccount> items) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+          const SizedBox(height: 8),
+          for (final item in items) ...[
+            CheckboxListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: _selectedSuggestedKeys.contains(item.key),
+              title: Text('${item.code} · ${item.name}'),
+              subtitle: Text(item.description),
+              onChanged: (checked) {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  if (checked == true) {
+                    _selectedSuggestedKeys.add(item.key);
+                  } else {
+                    _selectedSuggestedKeys.remove(item.key);
+                  }
+                });
+              },
+            ),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Optional Income & Expense Accounts',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Only essential control accounts are created automatically. Pick any extra accounts you want ready on day one—you can always add more later.',
+          style: TextStyle(fontSize: 14, color: secondaryColor),
+        ),
+        const SizedBox(height: 20),
+        buildGroup('Suggested Income Accounts', incomeSuggestions),
+        const SizedBox(height: 16),
+        buildGroup('Suggested Expense Accounts', expenseSuggestions),
+      ],
+    );
+  }
+
+  Widget _buildStepLedgerReview(bool isIos, bool isDark) {
+    final colorScheme = Theme.of(context).colorScheme;
+    String money(int cents) =>
+        CurrencyFormatter.format(cents, currencyCode: _currencyCode);
+    final selectedSuggested = DefaultAccounts.suggestedSetupAccounts
+        .where((s) => _selectedSuggestedKeys.contains(s.key))
+        .toList();
+
+    final cashCents = _parseCents(_ledgerCashOpeningCtrl.text);
+    final bankCents = _parseCents(_ledgerBankOpeningCtrl.text);
+    final extraTotal = _extraLedgerWallets.fold<int>(
+      0,
+      (sum, w) => sum + _parseCents(w.opening.text),
+    );
+    final totalOpening = cashCents + bankCents + extraTotal;
+
+    Widget sectionCard(String title, List<Widget> children) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isIos
+              ? CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+                  context,
+                )
+              : colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isIos
+                ? CupertinoColors.separator.resolveFrom(context)
+                : colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Review Ledger Setup',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Confirm your business details, accounts, and opening balances before creating the workspace.',
+          style: TextStyle(
+            fontSize: 14,
+            color: isIos
+                ? CupertinoColors.secondaryLabel
+                : colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
+        sectionCard('Business Details', [
+          Text('Name: ${_nameCtrl.text.trim()}'),
+          Text('Currency: $_currencyCode'),
+        ]),
+        sectionCard('Cash & Bank Accounts', [
+          Text(
+            '${_ledgerCashNameCtrl.text.trim().isEmpty ? "Cash in Hand" : _ledgerCashNameCtrl.text.trim()} — ${money(cashCents)}',
+          ),
+          Text(
+            '${_ledgerBankNameCtrl.text.trim().isEmpty ? "Bank Account" : _ledgerBankNameCtrl.text.trim()} — ${money(bankCents)}',
+          ),
+          for (final extra in _extraLedgerWallets)
+            if (extra.name.text.trim().isNotEmpty)
+              Text(
+                '${extra.name.text.trim()} — ${money(_parseCents(extra.opening.text))}',
+              ),
+          if (totalOpening > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Opening Balance Equity offset: ${money(totalOpening)}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isIos ? CupertinoTheme.of(context).primaryColor : colorScheme.primary,
+              ),
+            ),
+          ],
+        ]),
+        sectionCard('Essential Control Accounts (System-Managed)', const [
+          Text(
+            'Accounts Receivable (1100), Accounts Payable (2000), Owner\'s Capital (3000), Opening Balance Equity (3100), Retained Earnings (3200), Sales (4000), Purchases / COGS (5000)',
+            style: TextStyle(fontSize: 13),
+          ),
+        ]),
+        sectionCard('Optional Accounts Selected', [
+          if (selectedSuggested.isEmpty)
+            const Text('None selected — you can add accounts anytime.')
+          else
+            for (final s in selectedSuggested)
+              Text('${s.code} · ${s.name} (${s.type.displayName})'),
+        ]),
+      ],
+    );
+  }
+
   Widget _buildBottomActionBar(bool isIos, bool isDark) {
     final isLastStep = _currentStep == _totalSteps - 1;
 
@@ -751,7 +1263,13 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
               type: AdaptiveButtonType.primary,
               isLoading: _isSubmitting,
               onPressed: _isSubmitting ? null : _nextStep,
-              child: Text(isLastStep ? 'Create Company' : 'Continue'),
+              child: Text(
+                isLastStep
+                    ? (_selectedMode == CompanyMode.ledger
+                          ? 'Create Ledger'
+                          : 'Create Company')
+                    : 'Continue',
+              ),
             ),
           ),
         ],

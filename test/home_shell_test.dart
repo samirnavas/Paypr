@@ -179,16 +179,18 @@ void main() {
           expect(container.read(dashboardTabProvider), 0);
 
           for (final label in [
+            'Available balance',
             'Cash in hand',
             'Bank balance',
             'Total debtors',
             'Total creditors',
-            'To Receive',
-            'To Pay',
-            'Received',
-            'Paid',
+            'To receive',
+            'To pay',
           ]) {
             expect(find.text(label), findsOneWidget);
+          }
+          if (platform == TargetPlatform.android) {
+            expect(find.byTooltip('New transaction'), findsOneWidget);
           }
 
           await tester.tap(find.byTooltip('My Account'));
@@ -208,7 +210,7 @@ void main() {
           await tester.pumpAndSettle();
           Navigator.of(tester.element(find.byType(ProfileScreen))).pop();
           await tester.pumpAndSettle();
-          expect(find.text('To Receive'), findsOneWidget);
+          expect(find.text('Available balance'), findsOneWidget);
 
           expect(find.text('Archived entities'), findsNothing);
           final scaffold = tester.state<ScaffoldState>(
