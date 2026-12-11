@@ -18,15 +18,11 @@ import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
 import '../accounting/bank_reconciliation_screen.dart';
 import '../expense/expense_reports_screen.dart';
-import '../home/party_list_tab.dart';
 import '../home/sync_settings_sheet.dart';
-import '../ledger/chart_of_accounts_screen.dart';
-import '../ledger/manual_journal_screen.dart';
 import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../../data/models/company_model.dart';
 import '../providers/sync_providers.dart';
-import '../reports/reporting_hub_screen.dart';
 import '../providers/theme_provider.dart';
 import '../providers/widget_sync_provider.dart';
 import '../reports/audit_log_screen.dart';
@@ -69,58 +65,6 @@ class SettingsScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             children: [
-              if (!isExpense) ...[
-                _buildSectionHeader(context, 'LEDGER'),
-                const SizedBox(height: 8),
-                _buildCard(
-                  context,
-                  isDark,
-                  isIos,
-                  children: [
-                    for (final (title, subtitle, icon, page) in [
-                      (
-                        'Manage Entities',
-                        'Add, find and restore entities',
-                        isIos ? CupertinoIcons.person_2 : Icons.people_outline,
-                        const ManageEntitiesScreen(),
-                      ),
-                      (
-                        'Chart of Accounts',
-                        'Accounts and opening balances',
-                        isIos
-                            ? CupertinoIcons.folder
-                            : Icons.account_balance_outlined,
-                        const ChartOfAccountsScreen(),
-                      ),
-                      (
-                        'Reports',
-                        'Financial statements and exports',
-                        isIos
-                            ? CupertinoIcons.chart_bar
-                            : Icons.bar_chart_outlined,
-                        const ReportingHubScreen(),
-                      ),
-                      (
-                        'Journal entry',
-                        'Post a manual journal',
-                        isIos ? CupertinoIcons.book : Icons.menu_book_outlined,
-                        const ManualJournalScreen(),
-                      ),
-                    ])
-                      _buildInfoLink(
-                        context,
-                        isIos: isIos,
-                        icon: icon,
-                        title: title,
-                        subtitle: subtitle,
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(createAdaptivePageRoute(builder: (_) => page)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-              ],
               // 1. APPEARANCE
               _buildSectionHeader(context, 'APPEARANCE'),
               const SizedBox(height: 8),

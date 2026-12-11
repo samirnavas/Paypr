@@ -230,7 +230,7 @@ void main() {
       );
 
       testWidgets(
-        'ledger tabs and report links work on ${platform.name}',
+        'ledger tabs work and settings omit ledger shortcuts on ${platform.name}',
         (tester) async {
           final profile = UserProfile(
             id: 'usr_test',
@@ -348,35 +348,14 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(tab('Settings'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Reports'));
-          await tester.pumpAndSettle();
-          expect(find.text("Profit & Loss Statement"), findsOneWidget);
-          expect(find.text("Balance Sheet"), findsOneWidget);
-          expect(find.text("Trial Balance"), findsOneWidget);
-          expect(find.text("Cash Flow Statement"), findsOneWidget);
-          expect(find.text("Import CSV"), findsNothing);
-          Navigator.of(tester.element(find.text('Balance Sheet'))).pop();
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Manage Entities'));
-          await tester.pumpAndSettle();
-          expect(find.text('Add Entity'), findsOneWidget);
-          await tester.tap(find.byTooltip('Import CSV'));
-          await tester.pumpAndSettle();
-          final csvField = platform == TargetPlatform.iOS
-              ? find.byType(CupertinoTextField)
-              : find.byType(TextField);
-          await tester.enterText(csvField, 'Wrong,Type,Phone,Opening Balance');
-          await tester.pumpAndSettle();
-          expect(
-            find.text('Use the header Name,Phone,Opening Balance'),
-            findsOneWidget,
-          );
-          await tester.enterText(
-            csvField,
-            'Name,Type,Phone,Opening Balance\nNorth,Customer,,25.25',
-          );
-          await tester.pumpAndSettle();
-          expect(find.text('North'), findsOneWidget);
+          for (final label in [
+            'Manage Entities',
+            'Chart of Accounts',
+            'Reports',
+            'Journal entry',
+          ]) {
+            expect(find.text(label), findsNothing);
+          }
         },
         variant: TargetPlatformVariant({platform}),
       );

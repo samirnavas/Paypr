@@ -255,8 +255,9 @@ Map<String, dynamic> mapToSnakeCase(
   source.forEach((key, value) {
     if (defaultIgnore.contains(key) || ignoreKeys.contains(key)) return;
     final snakeKey = _toSnakeCase(key);
-    if (defaultIgnore.contains(snakeKey) || ignoreKeys.contains(snakeKey))
+    if (defaultIgnore.contains(snakeKey) || ignoreKeys.contains(snakeKey)) {
       return;
+    }
     result[snakeKey] = _sanitizeSyncValue(value);
   });
   return result;
@@ -337,8 +338,9 @@ class SyncEngine {
                   'companies' => payload['profile_id'] ?? row.recordId,
                   _ => payload['profile_id'] ?? payload['company_id'],
                 };
-                if (scope is String && scope.isNotEmpty)
+                if (scope is String && scope.isNotEmpty) {
                   _pendingUploads.add(scope);
+                }
               } on FormatException {
                 // Malformed outbox rows are handled by sync cleanup.
               }
@@ -1505,8 +1507,9 @@ class SyncEngine {
           return _pushQueueInternal(companyId: cid, accountOnly: true);
         }
         final workspace = await _canonicalLedgerSyncScope(cid);
-        if (_isValidUuid(workspace))
+        if (_isValidUuid(workspace)) {
           return _syncWorkspaceCommands(normalized, workspace);
+        }
         return SyncResult(status: SyncEngineStatus.idle);
       }
       return _pushQueueInternal(companyId: cid);
@@ -1543,8 +1546,9 @@ class SyncEngine {
             ))
             .getSingleOrNull();
     final workspace = alias?.profileId;
-    if (workspace == null || workspace == company || !_isValidUuid(workspace))
+    if (workspace == null || workspace == company || !_isValidUuid(workspace)) {
       return company;
+    }
     final profile =
         await (db.select(db.profiles)..where(
               (row) =>
@@ -5247,8 +5251,9 @@ class SyncEngine {
                   company.id,
                 );
                 if (writer == null ||
-                    !await writer.confirmsLegacyJournalMutation(row, payload))
+                    !await writer.confirmsLegacyJournalMutation(row, payload)) {
                   return false;
+                }
                 await _removeConvertedEntry(row);
                 return true;
               })) {
@@ -5426,8 +5431,9 @@ class SyncEngine {
             .getSingleOrNull();
     if (company == null) return false;
     final writer = await LedgerCommandWriter.forCompany(db, company.id);
-    if (writer == null || !await writer.recoverReceiptPosting(entryId))
+    if (writer == null || !await writer.recoverReceiptPosting(entryId)) {
       return false;
+    }
     await _removeConvertedEntry(staged);
     return true;
   });

@@ -1511,10 +1511,11 @@ class VoucherPostingEngine {
                     row.isActive.equals(true),
               ))
               .get();
-      if (accounts.length != accountIds.length)
+      if (accounts.length != accountIds.length) {
         throw StateError(
           'A posting account is inactive or outside this workspace.',
         );
+      }
       final partyIds = journal.lines
           .map((line) => line.partyId)
           .nonNulls
@@ -1528,8 +1529,9 @@ class VoucherPostingEngine {
                       row.isDeleted.equals(false),
                 ))
                 .get();
-        if (parties.length != partyIds.length)
+        if (parties.length != partyIds.length) {
           throw StateError('A posting party is outside this workspace.');
+        }
       }
       final existing = await (_db.select(
         _db.journals,
@@ -1572,8 +1574,9 @@ class VoucherPostingEngine {
               source: source,
             );
             final newWire = await commands.posting(journal, source: source);
-            if (jsonEncode(previousWire) == jsonEncode(newWire))
+            if (jsonEncode(previousWire) == jsonEncode(newWire)) {
               return previous;
+            }
           }
           throw const VoucherValidationException(
             'Posted journals cannot be overwritten.',
@@ -1762,8 +1765,9 @@ class VoucherPostingEngine {
     for (final line in journal.lines) {
       final party = line.partyId;
       if (party == null ||
-          !LedgerSyncSerializer.isControl(journal.companyId, line.accountId))
+          !LedgerSyncSerializer.isControl(journal.companyId, line.accountId)) {
         continue;
+      }
       deltas[party] =
           (deltas[party] ?? 0) + line.debitInCents - line.creditInCents;
     }
@@ -1902,8 +1906,9 @@ class VoucherPostingEngine {
                     row.id.equals(voucherId) & row.companyId.equals(companyId),
               ))
               .getSingleOrNull();
-      if (existing == null || existing.isDeleted || existing.status == 'voided')
+      if (existing == null || existing.isDeleted || existing.status == 'voided') {
         return;
+      }
       await _assertPeriodOpen(companyId, existing.date);
       final now = DateTime.now();
       final commands = await LedgerCommandWriter.forCompany(_db, companyId);

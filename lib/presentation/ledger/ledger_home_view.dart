@@ -230,9 +230,16 @@ class LedgerHomeView extends ConsumerWidget {
     );
   }
 
-  void _openReceivablesPayables(BuildContext context) {
+  void _openReceivablesPayables(
+    BuildContext context, {
+    bool initialIsPayables = false,
+  }) {
     Navigator.of(context).push(
-      createAdaptivePageRoute(builder: (_) => const ReceivablesPayablesScreen()),
+      createAdaptivePageRoute(
+        builder: (_) => ReceivablesPayablesScreen(
+          initialIsPayables: initialIsPayables,
+        ),
+      ),
     );
   }
 
@@ -766,7 +773,10 @@ class LedgerHomeView extends ConsumerWidget {
                         ),
                       ),
                       iconColor: colorScheme.onSurfaceVariant,
-                      onTap: () => _openReceivablesPayables(context),
+                      onTap: () => _openReceivablesPayables(
+                        context,
+                        initialIsPayables: true,
+                      ),
                     ),
                   ),
                 ],

@@ -15,6 +15,7 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_search_field.dart';
 import '../../core/widgets/adaptive_segmented_control.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/accounting/voucher_posting_engine.dart';
@@ -67,24 +68,12 @@ class _ReceivablesPayablesScreenState
     extends ConsumerState<ReceivablesPayablesScreen> {
   late bool _isPayables;
   AgingBucket _selectedBucket = AgingBucket.all;
-  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _isPayables = widget.initialIsPayables;
-    _searchController.addListener(() {
-      setState(() {
-        _searchQuery = _searchController.text.trim().toLowerCase();
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
   }
 
   int _calculateDaysPastDue(VoucherModel v) {
@@ -118,7 +107,7 @@ class _ReceivablesPayablesScreenState
         : ref.watch(receivablesVouchersProvider);
     final summaries =
         ref.watch(voucherSettlementSummariesProvider).asData?.value ??
-            const <String, VoucherSettlementSummary>{};
+        const <String, VoucherSettlementSummary>{};
     final partiesList = ref.watch(partyListProvider).asData?.value ?? [];
 
     return AdaptiveScaffold(
@@ -133,145 +122,159 @@ class _ReceivablesPayablesScreenState
           },
         ),
       ],
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 900;
+      body: Column(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1132),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AdaptiveSearchField(
+                    hint: _isPayables ? 'Search bills' : 'Search invoices',
+                    onChanged: (value) => setState(
+                      () => _searchQuery = value.trim().toLowerCase(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  AdaptiveSegmentedControl<bool>(
+                    groupValue: _isPayables,
+                    children: const {
+                      false: Text('Receivables (Customers)'),
+                      true: Text('Payables (Vendors)'),
+                    },
+                    onValueChanged: (value) =>
+                        setState(() => _isPayables = value),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: vouchersAsync.when(
+              data: (vouchers) {
+                // Filter by bucket, open status, and search
+                final openVouchers = vouchers.where((v) {
+                  final outstanding =
+                      summaries[v.id]?.outstandingInCents ??
+                      v.totalAmountInCents;
+                  return outstanding > 0;
+                }).toList();
+                final filtered = openVouchers.where((v) {
+                  if (!_matchesBucket(v, _selectedBucket)) return false;
+                  if (_searchQuery.isNotEmpty) {
+                    final party = (v.partyName ?? '').toLowerCase();
+                    final num = v.voucherNumber.toLowerCase();
+                    if (!party.contains(_searchQuery) &&
+                        !num.contains(_searchQuery)) {
+                      return false;
+                    }
+                  }
+                  return true;
+                }).toList();
 
-          return vouchersAsync.when(
-            data: (vouchers) {
-              // Filter by bucket, open status, and search
-              final openVouchers = vouchers.where((v) {
-                final outstanding =
-                    summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
-                return outstanding > 0;
-              }).toList();
-              final filtered = openVouchers.where((v) {
-                if (!_matchesBucket(v, _selectedBucket)) return false;
-                if (_searchQuery.isNotEmpty) {
-                  final party = (v.partyName ?? '').toLowerCase();
-                  final num = v.voucherNumber.toLowerCase();
-                  if (!party.contains(_searchQuery) &&
-                      !num.contains(_searchQuery)) {
-                    return false;
+                // Compute metrics using remaining outstanding amounts
+                int totalOutstandingCents = 0;
+                int overdueCents = 0;
+                for (final v in openVouchers) {
+                  final outstanding =
+                      summaries[v.id]?.outstandingInCents ??
+                      v.totalAmountInCents;
+                  totalOutstandingCents += outstanding;
+                  if (_calculateDaysPastDue(v) > 0) {
+                    overdueCents += outstanding;
                   }
                 }
-                return true;
-              }).toList();
 
-              // Compute metrics using remaining outstanding amounts
-              int totalOutstandingCents = 0;
-              int overdueCents = 0;
-              for (final v in openVouchers) {
-                final outstanding =
-                    summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
-                totalOutstandingCents += outstanding;
-                if (_calculateDaysPastDue(v) > 0) {
-                  overdueCents += outstanding;
-                }
-              }
+                return AppPullToRefresh(
+                  onRefresh: () async {
+                    ref.invalidate(receivablesVouchersProvider);
+                    ref.invalidate(payablesVouchersProvider);
+                    ref.invalidate(partyListProvider);
+                    ref.invalidate(businessSummaryProvider);
+                    await ref
+                        .read(syncControllerProvider.notifier)
+                        .triggerSync();
+                  },
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 20,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1100),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildKpiSummary(
+                              context,
+                              isIos: isIos,
+                              totalOutstanding: totalOutstandingCents,
+                              overdueAmount: overdueCents,
+                              totalInvoices: vouchers.length,
+                              isPayables: _isPayables,
+                            ),
+                            const SizedBox(height: 20),
 
-              return AppPullToRefresh(
-                onRefresh: () async {
-                  ref.invalidate(receivablesVouchersProvider);
-                  ref.invalidate(payablesVouchersProvider);
-                  ref.invalidate(partyListProvider);
-                  ref.invalidate(businessSummaryProvider);
-                  await ref.read(syncControllerProvider.notifier).triggerSync();
-                },
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 20,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: isWide ? 1100 : double.infinity,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // 1. Dual Segmented View: Receivables vs Payables
-                          AdaptiveSegmentedControl<bool>(
-                            groupValue: _isPayables,
-                            children: const {
-                              false: Text('Receivables (Customers)'),
-                              true: Text('Payables (Vendors)'),
-                            },
-                            onValueChanged: (val) =>
-                                setState(() => _isPayables = val),
-                          ),
-                          const SizedBox(height: 16),
+                            _buildAgingFilters(context),
+                            const SizedBox(height: 16),
 
-                          // 2. Summary KPI Metrics Card
-                          _buildKpiSummary(
-                            context,
-                            isIos: isIos,
-                            totalOutstanding: totalOutstandingCents,
-                            overdueAmount: overdueCents,
-                            totalInvoices: vouchers.length,
-                            isPayables: _isPayables,
-                          ),
-                          const SizedBox(height: 20),
-
-                          // 3. Search Bar & Aging Bucket Filter Chips
-                          _buildSearchAndFilters(context, isIos: isIos),
-                          const SizedBox(height: 16),
-
-                          // 4. Invoices / Bills List
-                          if (filtered.isEmpty)
-                            _buildEmptyState(context, isIos: isIos)
-                          else
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: filtered.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final voucher = filtered[index];
-                                Party? party;
-                                if (voucher.partyId != null) {
-                                  for (final p in partiesList) {
-                                    if (p.id == voucher.partyId) {
-                                      party = p;
-                                      break;
+                            if (filtered.isEmpty)
+                              _buildEmptyState(context, isIos: isIos)
+                            else
+                              ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) {
+                                  final voucher = filtered[index];
+                                  Party? party;
+                                  if (voucher.partyId != null) {
+                                    for (final p in partiesList) {
+                                      if (p.id == voucher.partyId) {
+                                        party = p;
+                                        break;
+                                      }
                                     }
                                   }
-                                }
-                                return _buildInvoiceItemCard(
-                                  context,
-                                  voucher: voucher,
-                                  summary: summaries[voucher.id],
-                                  party: party,
-                                  company: company,
-                                  isIos: isIos,
-                                );
-                              },
-                            ),
-                          const SizedBox(height: 40),
-                        ],
+                                  return _buildInvoiceItemCard(
+                                    context,
+                                    voucher: voucher,
+                                    summary: summaries[voucher.id],
+                                    party: party,
+                                    company: company,
+                                    isIos: isIos,
+                                  );
+                                },
+                              ),
+                            const SizedBox(height: 40),
+                          ],
+                        ),
                       ),
                     ),
                   ),
+                );
+              },
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(40),
+                  child: CircularProgressIndicator(),
                 ),
-              );
-            },
-            loading: () => const Center(
-              child: Padding(
-                padding: EdgeInsets.all(40),
-                child: CircularProgressIndicator(),
+              ),
+              error: (err, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Could not load records. Pull down to retry.'),
+                ),
               ),
             ),
-            error: (err, _) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Could not load records. Pull down to retry.'),
-              ),
-            ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -284,7 +287,7 @@ class _ReceivablesPayablesScreenState
     required int totalInvoices,
     required bool isPayables,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
 
     final content = Padding(
       padding: const EdgeInsets.all(18),
@@ -301,9 +304,7 @@ class _ReceivablesPayablesScreenState
                     : (isIos
                           ? CupertinoIcons.arrow_down_circle_fill
                           : Icons.download_rounded),
-                color: isPayables
-                    ? Theme.of(context).colorScheme.warning
-                    : Theme.of(context).colorScheme.transfer,
+                color: isPayables ? colors.secondary : colors.primary,
                 size: 22,
               ),
               const SizedBox(width: 8),
@@ -311,11 +312,11 @@ class _ReceivablesPayablesScreenState
                 isPayables
                     ? 'TOTAL VENDOR PAYABLES'
                     : 'TOTAL CUSTOMER RECEIVABLES',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   letterSpacing: 0.8,
                   fontWeight: FontWeight.bold,
-                  color: Colors.grey,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -333,15 +334,16 @@ class _ReceivablesPayablesScreenState
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
-                        color: isPayables
-                            ? Theme.of(context).colorScheme.warning
-                            : Theme.of(context).colorScheme.transfer,
+                        color: isPayables ? colors.secondary : colors.primary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '$totalInvoices total ${isPayables ? "unpaid bills" : "outstanding invoices"}',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -353,12 +355,8 @@ class _ReceivablesPayablesScreenState
                 ),
                 decoration: BoxDecoration(
                   color: overdueAmount > 0
-                      ? Theme.of(
-                          context,
-                        ).colorScheme.warning.withValues(alpha: 0.12)
-                      : Theme.of(
-                          context,
-                        ).colorScheme.transfer.withValues(alpha: 0.12),
+                      ? colors.warning.withValues(alpha: 0.12)
+                      : colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
@@ -370,8 +368,8 @@ class _ReceivablesPayablesScreenState
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         color: overdueAmount > 0
-                            ? Theme.of(context).colorScheme.warning
-                            : Theme.of(context).colorScheme.transfer,
+                            ? colors.warning
+                            : colors.onSurfaceVariant,
                       ),
                     ),
                     Text(
@@ -380,8 +378,8 @@ class _ReceivablesPayablesScreenState
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                         color: overdueAmount > 0
-                            ? Theme.of(context).colorScheme.warning
-                            : Theme.of(context).colorScheme.transfer,
+                            ? colors.warning
+                            : colors.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -397,94 +395,44 @@ class _ReceivablesPayablesScreenState
       return LiquidGlassCard(
         borderRadius: 24,
         padding: EdgeInsets.zero,
-        color: isDark
-            ? const Color(0xFF1E293B).withValues(alpha: 0.6)
-            : Colors.white.withValues(alpha: 0.75),
-        borderColor: isDark
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.black.withValues(alpha: 0.08),
+        color: colors.surfaceContainer.withValues(alpha: 0.8),
+        borderColor: colors.outlineVariant.withValues(alpha: 0.65),
         child: content,
       );
     }
 
     return Card(
       elevation: 0,
-      color: Theme.of(context).colorScheme.surfaceContainer,
+      color: colors.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
-        side: BorderSide(
-          color: Theme.of(
-            context,
-          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
-        ),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       child: content,
     );
   }
 
-  Widget _buildSearchAndFilters(BuildContext context, {required bool isIos}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Search Input
-        TextField(
-          controller: _searchController,
-          decoration: InputDecoration(
-            hintText: 'Search by party or invoice number...',
-            prefixIcon: Icon(
-              isIos ? CupertinoIcons.search : Icons.search_rounded,
-            ),
-            suffixIcon: _searchQuery.isNotEmpty
-                ? IconButton(
-                    icon: Icon(
-                      isIos ? CupertinoIcons.clear_circled_solid : Icons.clear,
-                      size: 18,
-                    ),
-                    onPressed: () => _searchController.clear(),
-                  )
-                : null,
-            filled: true,
-            fillColor: isIos
-                ? (isDark
-                      ? CupertinoColors.systemGrey6.darkColor
-                      : CupertinoColors.systemGrey6)
-                : Theme.of(context).colorScheme.surfaceContainerHighest,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(28),
-              borderSide: BorderSide.none,
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Aging Bucket Chips
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: AgingBucket.values.map((bucket) {
-              final isSelected = _selectedBucket == bucket;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  label: Text(bucket.label),
-                  selected: isSelected,
-                  onSelected: (val) {
-                    setState(() => _selectedBucket = bucket);
-                  },
-                  shape: const StadiumBorder(),
-                  selectedColor: Theme.of(context).colorScheme.primaryContainer,
+  Widget _buildAgingFilters(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final bucket in AgingBucket.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                label: Text(
+                  bucket == AgingBucket.all && _isPayables
+                      ? 'All Bills'
+                      : bucket.label,
                 ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
+                selected: _selectedBucket == bucket,
+                onSelected: (_) => setState(() => _selectedBucket = bucket),
+                shape: const StadiumBorder(),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -496,7 +444,7 @@ class _ReceivablesPayablesScreenState
     required Company company,
     required bool isIos,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     final daysPastDue = _calculateDaysPastDue(voucher);
     final isOverdue = daysPastDue > 0;
     final outstandingCents =
@@ -517,12 +465,8 @@ class _ReceivablesPayablesScreenState
                     CircleAvatar(
                       radius: 18,
                       backgroundColor: _isPayables
-                          ? Theme.of(
-                              context,
-                            ).colorScheme.warning.withValues(alpha: 0.15)
-                          : Theme.of(
-                              context,
-                            ).colorScheme.transfer.withValues(alpha: 0.15),
+                          ? colors.secondaryContainer
+                          : colors.primaryContainer,
                       child: Text(
                         (voucher.partyName?.isNotEmpty ?? false)
                             ? voucher.partyName![0].toUpperCase()
@@ -530,8 +474,8 @@ class _ReceivablesPayablesScreenState
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: _isPayables
-                              ? Theme.of(context).colorScheme.warning
-                              : Theme.of(context).colorScheme.transfer,
+                              ? colors.onSecondaryContainer
+                              : colors.onPrimaryContainer,
                         ),
                       ),
                     ),
@@ -551,9 +495,9 @@ class _ReceivablesPayablesScreenState
                           ),
                           Text(
                             '#${voucher.voucherNumber} • ${DateFormatter.formatShortDate(voucher.date)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: Colors.grey,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -570,15 +514,16 @@ class _ReceivablesPayablesScreenState
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: _isPayables
-                          ? Theme.of(context).colorScheme.warning
-                          : Theme.of(context).colorScheme.transfer,
+                      color: _isPayables ? colors.secondary : colors.primary,
                     ),
                   ),
                   if (paidCents > 0)
                     Text(
                       'Paid ${CurrencyFormatter.format(paidCents)} of ${CurrencyFormatter.format(voucher.totalAmountInCents)}',
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   const SizedBox(height: 2),
                   Container(
@@ -588,10 +533,8 @@ class _ReceivablesPayablesScreenState
                     ),
                     decoration: BoxDecoration(
                       color: isOverdue
-                          ? Theme.of(
-                              context,
-                            ).colorScheme.warning.withValues(alpha: 0.12)
-                          : Colors.grey.withValues(alpha: 0.15),
+                          ? colors.warning.withValues(alpha: 0.12)
+                          : colors.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -602,8 +545,8 @@ class _ReceivablesPayablesScreenState
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         color: isOverdue
-                            ? Theme.of(context).colorScheme.warning
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                            ? colors.warning
+                            : colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -652,7 +595,7 @@ class _ReceivablesPayablesScreenState
                       ? CupertinoIcons.bell_fill
                       : Icons.notifications_active_rounded,
                   size: 16,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: colors.primary,
                 ),
                 label: Text(
                   _isPayables ? 'Remittance Notice' : 'Send Reminder',
@@ -672,7 +615,7 @@ class _ReceivablesPayablesScreenState
                       ? CupertinoIcons.doc_plaintext
                       : Icons.receipt_long_rounded,
                   size: 16,
-                  color: Theme.of(context).colorScheme.secondary,
+                  color: colors.secondary,
                 ),
                 label: const Text(
                   'Advice / Receipt',
@@ -703,32 +646,25 @@ class _ReceivablesPayablesScreenState
       return LiquidGlassCard(
         borderRadius: 20,
         padding: EdgeInsets.zero,
-        color: isDark
-            ? const Color(0xFF1E293B).withValues(alpha: 0.5)
-            : Colors.white.withValues(alpha: 0.75),
-        borderColor: isDark
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.black.withValues(alpha: 0.08),
+        color: colors.surfaceContainer.withValues(alpha: 0.8),
+        borderColor: colors.outlineVariant.withValues(alpha: 0.65),
         child: cardContent,
       );
     }
 
     return Card(
       elevation: 0,
-      color: Theme.of(context).colorScheme.surfaceContainer,
+      color: colors.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: BorderSide(
-          color: Theme.of(
-            context,
-          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.5),
-        ),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       child: cardContent,
     );
   }
 
   Widget _buildEmptyState(BuildContext context, {required bool isIos}) {
+    final colors = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
@@ -739,7 +675,7 @@ class _ReceivablesPayablesScreenState
                   ? CupertinoIcons.checkmark_seal_fill
                   : Icons.check_circle_outline_rounded,
               size: 52,
-              color: Theme.of(context).colorScheme.transfer,
+              color: colors.primary,
             ),
             const SizedBox(height: 12),
             Text(
@@ -751,7 +687,7 @@ class _ReceivablesPayablesScreenState
             const SizedBox(height: 4),
             Text(
               'All invoices in the selected bucket have been settled.',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
             ),
           ],
         ),

@@ -621,8 +621,9 @@ final class WorkspaceSyncEngine {
               ))
               .getSingleOrNull();
       ensureScope();
-      if (blocked && guestTransfer != null)
+      if (blocked && guestTransfer != null) {
         return WorkspaceSyncOutcome.conflicted;
+      }
       // A rejected creation means the workspace does not exist on the server
       // yet. Pulling it would mistake its absence for loss of access.
       if (blocked &&
@@ -771,8 +772,9 @@ final class WorkspaceSyncEngine {
                 fields is Map &&
                 fields['receipt_object_key'] is String);
         try {
-          if (kind == 'write_entity')
+          if (kind == 'write_entity') {
             await prepareWrite?.call(workspace, payload);
+          }
           if (receipt is String) {
             await prepareWrite?.call(workspace, {
               'fields': {'receipt_object_key': receipt},
