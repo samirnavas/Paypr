@@ -1,4 +1,5 @@
 begin;
+set local lock_timeout = '5s';
 
 -- Completed UUID receipts prevent stale workspace creation from replaying.
 create table private.workspace_erasures (
@@ -53,30 +54,32 @@ create trigger guard_storage_erasure before insert or update on storage.objects
   for each row execute function ledgerpulse_internal.guard_erasure();
 revoke all on function ledgerpulse_internal.guard_erasure() from public, anon, authenticated;
 
--- Storage DELETE needs SELECT. Owners must be able to erase objects from
--- workspaces that were already soft-deleted under the old flow.
-drop policy ledgerpulse_object_read on storage.objects;
-create policy ledgerpulse_object_read on storage.objects for select to authenticated using (
-  bucket_id = 'ledgerpulse-private'
-  and (
-    (split_part(name,'/',1) = 'users' and split_part(name,'/',2) = (select auth.uid())::text)
-    or (split_part(name,'/',1) = 'workspaces' and exists (
-      select 1 from public.workspaces w where w.id::text = split_part(objects.name,'/',2)
-        and w.owner_user_id = (select auth.uid())))
-  )
+-- Storage DELETE also needs SELECT. Add access for the caller's pending
+-- erasure, including already soft-deleted workspaces and personal receipts.
+create function ledgerpulse_internal.can_remove_erasure_object(p_name text) returns boolean
+language sql stable security definer set search_path = pg_catalog as $$
+  select case split_part(p_name, '/', 1)
+    when 'workspaces' then exists (
+      select 1 from private.workspace_erasures e
+      join public.workspaces w on w.id = e.workspace_id and w.owner_user_id = e.owner_id
+      where w.id::text = split_part(p_name, '/', 2)
+        and e.owner_id = auth.uid() and not e.completed
+    )
+    when 'users' then exists (
+      select 1 from private.account_erasures e
+      where e.user_id = auth.uid() and e.user_id::text = split_part(p_name, '/', 2)
+    )
+    else false
+  end
+$$;
+revoke all on function ledgerpulse_internal.can_remove_erasure_object(text) from public, anon, authenticated;
+grant execute on function ledgerpulse_internal.can_remove_erasure_object(text) to authenticated;
+
+create policy ledgerpulse_erasure_object_read on storage.objects for select to authenticated using (
+  bucket_id = 'ledgerpulse-private' and ledgerpulse_internal.can_remove_erasure_object(objects.name)
 );
-create policy ledgerpulse_personal_object_delete on storage.objects for delete to authenticated using (
-  bucket_id = 'ledgerpulse-private' and split_part(name, '/', 1) = 'users'
-  and split_part(name, '/', 2) = (select auth.uid())::text
-);
-drop policy ledgerpulse_object_delete on storage.objects;
-create policy ledgerpulse_object_delete on storage.objects for delete to authenticated using (
-  bucket_id = 'ledgerpulse-private' and split_part(name, '/', 1) = 'workspaces'
-  and exists (
-    select 1 from public.workspaces w
-    where w.id::text = split_part(objects.name, '/', 2)
-      and w.owner_user_id = (select auth.uid())
-  )
+create policy ledgerpulse_erasure_object_delete on storage.objects for delete to authenticated using (
+  bucket_id = 'ledgerpulse-private' and ledgerpulse_internal.can_remove_erasure_object(objects.name)
 );
 
 create function ledgerpulse_internal.erase_workspaces(actor uuid, owned_workspaces uuid[])
@@ -116,8 +119,6 @@ begin
   perform set_config('ledgerpulse.deleting_account', '', true);
 end $$;
 revoke all on function ledgerpulse_internal.erase_workspaces(uuid, uuid[]) from public, anon, authenticated;
-
-drop function public.ledgerpulse_delete_account(uuid, text);
 
 -- Remove returned paths through Storage, then resume with p_finish.
 create function public.ledgerpulse_erase(
@@ -220,7 +221,9 @@ $$;
 revoke all on function public.ledgerpulse_deletion_workspaces() from public, anon, authenticated;
 grant execute on function public.ledgerpulse_deletion_workspaces() to authenticated;
 
-create function ledgerpulse_internal.workspace_snapshot(p_workspace uuid, p_include_removed boolean) returns jsonb
+-- Keep the existing sync RPC and add an owner-only export that can include
+-- rows concealed from sync by the old reversible lifecycle state.
+create function public.ledgerpulse_export_workspace(p_workspace uuid) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog as $$
 declare
   scope public.workspaces%rowtype;
@@ -230,31 +233,15 @@ declare
 begin
   select * into scope from public.workspaces where id = p_workspace and owner_user_id = auth.uid();
   if not found then raise exception 'workspace unavailable' using errcode = '42501'; end if;
-  if p_include_removed or scope.lifecycle_state <> 'deleted' then
-    foreach relation in array ledgerpulse_internal.workspace_tables() loop
-      execute format('select coalesce(jsonb_agg(ledgerpulse_internal.wire_row(to_jsonb(t))),''[]'')
-        from public.%I t where workspace_id = $1',relation) into entity_rows using p_workspace;
-      result := result || jsonb_build_object(relation,entity_rows);
-    end loop;
-  end if;
+  foreach relation in array ledgerpulse_internal.workspace_tables() loop
+    execute format('select coalesce(jsonb_agg(ledgerpulse_internal.wire_row(to_jsonb(t))),''[]'')
+      from public.%I t where workspace_id = $1',relation) into entity_rows using p_workspace;
+    result := result || jsonb_build_object(relation,entity_rows);
+  end loop;
   return jsonb_build_object('protocol',1,'head',scope.sync_head::text,
     'workspace',ledgerpulse_internal.wire_row(to_jsonb(scope)),'tables',result);
 end $$;
 
-revoke all on function ledgerpulse_internal.workspace_snapshot(uuid,boolean)
-  from public, anon, authenticated;
-
-create or replace function public.ledgerpulse_snapshot(p_workspace uuid) returns jsonb
-language sql stable security definer set search_path = pg_catalog as $$
-  select ledgerpulse_internal.workspace_snapshot(p_workspace, false)
-$$;
-
--- The export is owner-only and can include rows concealed from sync by the
--- old reversible lifecycle state.
-create function public.ledgerpulse_export_workspace(p_workspace uuid) returns jsonb
-language sql stable security definer set search_path = pg_catalog as $$
-  select ledgerpulse_internal.workspace_snapshot(p_workspace, true)
-$$;
 revoke all on function public.ledgerpulse_export_workspace(uuid) from public, anon, authenticated;
 grant execute on function public.ledgerpulse_export_workspace(uuid) to authenticated;
 

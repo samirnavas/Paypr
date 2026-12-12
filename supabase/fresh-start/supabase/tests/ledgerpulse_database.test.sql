@@ -607,5 +607,30 @@ begin
 end $$;
 reset role;
 
+-- Older Android builds still use the original account-deletion RPC.
+insert into auth.users (id, email, raw_user_meta_data)
+  values ('10000000-0000-4000-8000-000000000004','ledgerpulse-legacy@example.invalid','{}');
+set constraints all deferred;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+select set_config('request.jwt.claims','{}',true);
+do $$
+declare
+  workspace_id uuid := '20000000-0000-4000-8000-000000000006';
+begin
+  perform public.ledgerpulse_create_workspace(workspace_id, gen_random_uuid(), 'expense', 'Legacy test', 'INR', 'UTC');
+  perform public.ledgerpulse_delete_account(workspace_id, 'Legacy test');
+end $$;
+reset role;
+set constraints all immediate;
+do $$
+begin
+  if exists (select 1 from auth.users where id = '10000000-0000-4000-8000-000000000004')
+    or exists (select 1 from public.workspaces where id = '20000000-0000-4000-8000-000000000006')
+    or not exists (select 1 from public.workspaces where id = '20000000-0000-4000-8000-000000000005') then
+    raise exception 'legacy account deletion failed or affected another owner';
+  end if;
+end $$;
+
 select 'ok 1 - LedgerPulse database contract';
 rollback;

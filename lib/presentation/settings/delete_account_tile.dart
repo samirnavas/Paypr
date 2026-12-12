@@ -432,6 +432,9 @@ class _DeletionPageState extends ConsumerState<DeletionPage> {
   }
 
   String _errorMessage(Object error) {
+    if (error is PostgrestException && error.code == 'PGRST202') {
+      return 'Deletion is unavailable until the server update is installed.';
+    }
     if ((error is AuthException && error is! AuthRetryableFetchException) ||
         (error is PostgrestException &&
             (error.message == 'authentication required' ||
