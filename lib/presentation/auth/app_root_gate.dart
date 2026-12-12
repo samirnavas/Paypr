@@ -7,6 +7,7 @@ import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../core/widgets/paypr_logo.dart';
+import '../../domain/models/workspace_profile_header.dart';
 import '../home/home_shell.dart';
 import '../providers/auth_providers.dart';
 import '../providers/guest_transfer_provider.dart';
@@ -129,13 +130,17 @@ class AppRootGate extends ConsumerWidget {
           ),
         );
       }
-      if (sessionState.activeProfile.isExpense &&
-          ref.watch(pendingFirstUseWorkspaceProvider(sessionState.userId)) ==
-              sessionState.activeProfile.id) {
+      final pending = ref.watch(
+        pendingFirstUseWorkspaceProvider(sessionState.userId),
+      );
+      final active = sessionState.activeProfile;
+      if (pending?.id == active.id &&
+          pending?.type == active.type &&
+          active.role == ProfileRole.owner) {
         return FirstUseSetupScreen(
           key: ValueKey(sessionState.userId),
           userId: sessionState.userId,
-          workspace: sessionState.activeProfile,
+          workspace: active,
         );
       }
       return HomeShell(

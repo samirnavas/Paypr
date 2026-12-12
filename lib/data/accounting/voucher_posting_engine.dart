@@ -1807,6 +1807,7 @@ class VoucherPostingEngine {
   Future<JournalModel> postOpeningBalances({
     required String companyId,
     required String userId,
+    String? customId,
     DateTime? date,
     int cashInCents = 0,
     int bankInCents = 0,
@@ -1816,7 +1817,7 @@ class VoucherPostingEngine {
     int? explicitCapitalInCents,
   }) async {
     final effective = date ?? DateTime.now();
-    final id = 'jnl_opening_${companyId}_${effective.year}';
+    final id = customId ?? 'jnl_opening_${companyId}_${effective.year}';
     final effectiveDate = DateTime(
       effective.year,
       effective.month,

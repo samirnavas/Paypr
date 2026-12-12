@@ -582,8 +582,16 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
                             ? CupertinoIcons.sort_down
                             : Icons.sort_rounded,
                         isActive: currentSort != PartySortOption.mostRecent,
-                tooltip: 'Sort entities',
+                        tooltip: 'Sort entities',
                         onTap: () => _showSortOptions(context, currentSort),
+                      ),
+                      const SizedBox(width: 8),
+                      AdaptiveIconSurfaceButton(
+                        icon: isIos
+                            ? CupertinoIcons.archivebox
+                            : Icons.archive_outlined,
+                        tooltip: 'Archived entities',
+                        onTap: () => showArchivedLedgerParties(context, ref),
                       ),
                     ],
                   ),

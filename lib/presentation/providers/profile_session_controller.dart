@@ -25,6 +25,23 @@ import 'profile_session_state.dart';
 String firstUseWorkspacePreferenceKey(String userId) =>
     'first_use_workspace_$userId';
 
+typedef PendingFirstUseWorkspace = ({String id, ProfileType type});
+
+PendingFirstUseWorkspace? parseFirstUseWorkspace(String? value) {
+  if (value == null || value.isEmpty) return null;
+  final parts = value.split(':');
+  // Older builds stored only the ID for Expense setup.
+  if (parts.length == 1) return (id: value, type: ProfileType.expense);
+  if (parts.length != 2 || parts.last.isEmpty) return null;
+  final type = ProfileType.tryParse(parts.first);
+  return type == null ? null : (id: parts.last, type: type);
+}
+
+String encodeFirstUseWorkspace(PendingFirstUseWorkspace setup) =>
+    setup.type == ProfileType.expense
+    ? setup.id
+    : '${setup.type.canonicalValue}:${setup.id}';
+
 class DriftProfileRepository implements IProfileRepository {
   final AppDatabase db;
   final SyncEngine syncEngine;
@@ -1032,10 +1049,13 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
   }
 
   Future<void> _recoverInterruptedFirstUse(String userId) async {
-    final workspaceId = ref.read(sharedPreferencesProvider)?.getString(
-      firstUseWorkspacePreferenceKey(userId),
+    final pending = parseFirstUseWorkspace(
+      ref.read(sharedPreferencesProvider)?.getString(
+        firstUseWorkspacePreferenceKey(userId),
+      ),
     );
-    if (workspaceId == null) return;
+    if (pending == null) return;
+    final workspaceId = pending.id;
     final db = ref.read(appDatabaseProvider);
     final engine = ref.read(syncEngineProvider);
     final sync = engine.workspaceSync;
@@ -1046,7 +1066,9 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
     final interrupted = await (db.select(db.profiles)..where((row) =>
         row.id.equals(workspaceId) & row.ownerId.equals(userId) &
         row.revision.equals(0) & row.isDeleted.equals(true))).getSingleOrNull();
-    if (interrupted == null || !await sync.hasPendingCreation(workspaceId)) {
+    if (interrupted == null ||
+        ProfileType.tryParse(interrupted.profileType) != pending.type ||
+        !await sync.hasPendingCreation(workspaceId)) {
       return;
     }
     if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
@@ -1108,9 +1130,20 @@ class ProfileSessionController extends Notifier<ProfileSessionState> {
     final prefs = ref.read(sharedPreferencesProvider);
     final lastActiveId = prefs?.getString(activeWorkspacePreferenceKey(userId)) ??
         prefs?.getString('last_active_company_id_$userId');
+    final pending = parseFirstUseWorkspace(
+      prefs?.getString(firstUseWorkspacePreferenceKey(userId)),
+    );
+    final pendingProfile = profiles.where(
+      (profile) =>
+          profile.id == pending?.id &&
+          profile.type == pending?.type &&
+          profile.role == ProfileRole.owner,
+    ).firstOrNull;
+    final resumeSetup = pendingProfile != null &&
+        (isLogin || !profiles.any((profile) => profile.id == lastActiveId));
 
-    if (profiles.length == 1) {
-      final single = profiles.first;
+    if (profiles.length == 1 || resumeSetup) {
+      final single = resumeSetup ? pendingProfile : profiles.first;
       await prefs?.setString(activeWorkspacePreferenceKey(userId), single.id);
       if (!ref.mounted || ref.read(activeUserIdProvider) != userId) return;
       await _syncWorkspaceBeforeOpening(userId, single);

@@ -1,4 +1,4 @@
-﻿import 'package:drift/drift.dart' as drift;
+import 'package:drift/drift.dart' as drift;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -97,6 +97,13 @@ class _ProfileOnboardingScreenState
       });
       return;
     }
+    final detailsError = _selectedType == ProfileType.ledger
+        ? _details.validate()
+        : null;
+    if (detailsError != null) {
+      setState(() => _errorMessage = detailsError);
+      return;
+    }
 
     HapticFeedback.mediumImpact();
     setState(() {
@@ -106,12 +113,12 @@ class _ProfileOnboardingScreenState
 
     try {
       final repo = ref.read(profileRepositoryProvider);
-      String? optional(TextEditingController controller) {
-        final value = controller.text.trim();
-        return _selectedType == ProfileType.ledger && value.isNotEmpty
-            ? value
-            : null;
-      }
+      String? optional(
+        TextEditingController controller, {
+        bool uppercase = false,
+      }) => _selectedType == ProfileType.ledger
+          ? optionalWorkspaceDetail(controller, uppercase: uppercase)
+          : null;
 
       final created = await repo.createProfile(
         name: name,
@@ -119,10 +126,10 @@ class _ProfileOnboardingScreenState
         currencyCode: _selectedCurrency,
         legalName: optional(_legalNameController),
         address: optional(_details.address),
-        gstin: optional(_details.gstin)?.toUpperCase(),
+        gstin: optional(_details.gstin, uppercase: true),
         bankName: optional(_details.bankName),
         bankAccountNumber: optional(_details.bankAccountNumber),
-        bankIfsc: optional(_details.bankIfsc)?.toUpperCase(),
+        bankIfsc: optional(_details.bankIfsc, uppercase: true),
         upiId: optional(_details.upiId),
         accountId: widget.userId,
       );
@@ -195,7 +202,9 @@ class _ProfileOnboardingScreenState
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final disabledTypes = _isCreating ? ProfileType.values.toSet() : <ProfileType>{};
+    final disabledTypes = _isCreating
+        ? ProfileType.values.toSet()
+        : <ProfileType>{};
 
     void selectType(ProfileType type) {
       if (disabledTypes.contains(type) || selectedType == type) return;
@@ -229,15 +238,10 @@ class _ProfileOnboardingScreenState
         spacing: 5,
         children: [
           Icon(
-            isIos
-                ? CupertinoIcons.building_2_fill
-                : Icons.business_outlined,
+            isIos ? CupertinoIcons.building_2_fill : Icons.business_outlined,
             size: 18,
           ),
-          Text(
-            'Ledger',
-            textAlign: TextAlign.center,
-          ),
+          Text('Ledger', textAlign: TextAlign.center),
         ],
       ),
     };
@@ -436,22 +440,10 @@ class _ProfileOnboardingScreenState
                               style: theme.textTheme.titleSmall,
                             ),
                             const SizedBox(height: 12),
-                            TextField(
-                              controller: _legalNameController,
-                              enabled: !_isCreating,
-                              textCapitalization: TextCapitalization.words,
-                              decoration: fieldDecoration(
-                                'Legal or trade name (optional)',
-                                isIos
-                                    ? CupertinoIcons.building_2_fill
-                                    : Icons.business_outlined,
-                                hint: 'Registered business name',
-                              ),
-                            ),
-                            const SizedBox(height: 16),
                             WorkspaceDetailsFields(
                               details: _details,
                               enabled: !_isCreating,
+                              legalName: _legalNameController,
                             ),
                           ],
                         ],

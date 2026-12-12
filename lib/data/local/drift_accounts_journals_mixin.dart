@@ -790,6 +790,7 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
   }
 
   Future<JournalModel> postOpeningBalances({
+    String? customId,
     DateTime? date,
     int cashInCents = 0,
     int bankInCents = 0,
@@ -802,6 +803,7 @@ mixin DriftAccountsJournalsMixin on DriftLedgerRepositoryBase {
     final result = await postingEngine.postOpeningBalances(
       companyId: currentCompanyId,
       userId: currentUserId,
+      customId: customId,
       date: date,
       cashInCents: cashInCents,
       bankInCents: bankInCents,

@@ -20,10 +20,12 @@ import 'package:paypr/presentation/auth/first_use_setup_screen.dart';
 import 'package:paypr/presentation/auth/phone_input_screen.dart';
 import 'package:paypr/presentation/home/home_shell.dart';
 import 'package:paypr/presentation/home/widget_onboarding_gate.dart';
+import 'package:paypr/presentation/ledger/ledger_home_view.dart';
 import 'package:paypr/presentation/providers/auth_providers.dart';
 import 'package:paypr/presentation/providers/budget_providers.dart';
 import 'package:paypr/presentation/providers/database_providers.dart';
 import 'package:paypr/presentation/providers/expense_providers.dart';
+import 'package:paypr/presentation/providers/profile_provider.dart';
 import 'package:paypr/presentation/providers/profile_session_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -262,36 +264,61 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('guest session survives failed authentication and binds to the signed-in account', () async {
-    final container = ProviderContainer(overrides: [
-      sharedPreferencesProvider.overrideWithValue(prefs),
-      authRepositoryProvider.overrideWithValue(_GuestLoginRepository()),
-    ]);
-    addTearDown(container.dispose);
-    final guest = container.read(guestSessionProvider.notifier);
-    final auth = container.read(authControllerProvider.notifier);
-    await guest.start();
-    final id = container.read(activeUserIdProvider);
-    expect(await auth.signInWithEmailAndPassword(
-      email: 'existing@example.test', password: 'wrong-password',
-    ), isFalse);
-    expect(container.read(isGuestSessionProvider), isTrue);
-    expect(container.read(activeUserIdProvider), id);
-    expect(await auth.signInWithEmailAndPassword(
-      email: 'existing@example.test', password: 'right-password',
-    ), isTrue);
-    expect(container.read(isGuestSessionProvider), isFalse);
-    expect(container.read(activeUserIdProvider), _user);
-    await guest.bind(id, _user);
-    await expectLater(guest.bind(id, _otherUser), throwsStateError);
-    final restarted = ProviderContainer(overrides: [
-      sharedPreferencesProvider.overrideWithValue(prefs),
-    ]);
-    addTearDown(restarted.dispose);
-    expect(restarted.read(guestSessionProvider), (id: id, accountId: _user));
-  });
+  void testSetupWidgets(String description, WidgetTesterCallback test) {
+    testWidgets(description, (tester) async {
+      try {
+        await test(tester);
+      } finally {
+        // Let Drift finish cancelling its streams before the test clock stops.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    });
+  }
 
-  testWidgets(
+  test(
+    'guest session survives failed authentication and binds to the signed-in account',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authRepositoryProvider.overrideWithValue(_GuestLoginRepository()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final guest = container.read(guestSessionProvider.notifier);
+      final auth = container.read(authControllerProvider.notifier);
+      await guest.start();
+      final id = container.read(activeUserIdProvider);
+      expect(
+        await auth.signInWithEmailAndPassword(
+          email: 'existing@example.test',
+          password: 'wrong-password',
+        ),
+        isFalse,
+      );
+      expect(container.read(isGuestSessionProvider), isTrue);
+      expect(container.read(activeUserIdProvider), id);
+      expect(
+        await auth.signInWithEmailAndPassword(
+          email: 'existing@example.test',
+          password: 'right-password',
+        ),
+        isTrue,
+      );
+      expect(container.read(isGuestSessionProvider), isFalse);
+      expect(container.read(activeUserIdProvider), _user);
+      await guest.bind(id, _user);
+      await expectLater(guest.bind(id, _otherUser), throwsStateError);
+      final restarted = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(restarted.dispose);
+      expect(restarted.read(guestSessionProvider), (id: id, accountId: _user));
+    },
+  );
+
+  testSetupWidgets(
     'Guest completes first use and returns to the same wallet after restart',
     (tester) async {
       widgetInstalled = false;
@@ -300,6 +327,10 @@ void main() {
       await tap(tester, 'Get started');
       await tap(tester, 'Continue as guest for offline access');
       expect(find.text('Make it yours.'), findsOneWidget);
+      await tap(tester, 'Business Ledger');
+      expect(find.text('Sign in for Business Ledger'), findsOneWidget);
+      expect(find.text('Create workspace'), findsNothing);
+      await tap(tester, 'Expense Tracker');
 
       final container = ProviderScope.containerOf(
         tester.element(find.byType(FirstUseSetupScreen)),
@@ -354,7 +385,7 @@ void main() {
   );
 
   for (final brightness in Brightness.values) {
-    testWidgets(
+    testSetupWidgets(
       'First-use journey saves a real expense in ${brightness.name} mode',
       (tester) async {
         viewport(tester);
@@ -488,7 +519,7 @@ void main() {
     );
   }
 
-  testWidgets(
+  testSetupWidgets(
     'Wallet and expense setup resume offline after a fresh app instance',
     (tester) async {
       viewport(tester);
@@ -524,7 +555,10 @@ void main() {
       );
       final expenseRepo = container.read(expenseRepositoryProvider);
       final wallet = (await expenseRepo.getWallets()).single;
-      expect((await db.select(db.expenseWallets).getSingle()).currencyCode, 'JPY');
+      expect(
+        (await db.select(db.expenseWallets).getSingle()).currencyCode,
+        'JPY',
+      );
       await expenseRepo.createWallet(
         name: 'Changed request',
         type: AccountType.asset,
@@ -540,7 +574,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testSetupWidgets(
     'Skipping the wallet opens the dashboard with no wallet or expense',
     (tester) async {
       viewport(tester);
@@ -565,7 +599,167 @@ void main() {
     },
   );
 
-  testWidgets('An existing workspace bypasses setup', (tester) async {
+  testSetupWidgets(
+    'Ledger keeps optional business details and can start at zero',
+    (tester) async {
+      viewport(tester);
+      await pumpApp(tester);
+      expect(find.text('Make it yours.'), findsOneWidget);
+      await tap(tester, 'Business Ledger');
+      await tap(tester, 'Create workspace');
+      expect(find.text('Enter a business name.'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Business name'),
+        'Studio',
+      );
+      await tap(tester, 'Business details (optional)');
+      final gstin = find.widgetWithText(TextFormField, 'GSTIN (optional)');
+      await tester.ensureVisible(gstin);
+      await tester.enterText(gstin, 'invalid');
+      await tap(tester, 'Create workspace');
+      expect(
+        find.text('Enter a valid GSTIN or leave it blank.'),
+        findsOneWidget,
+      );
+      expect(await db.select(db.profiles).get(), isEmpty);
+
+      for (final (label, value) in [
+        ('Legal or trade name (optional)', ' Studio Ltd '),
+        ('GSTIN (optional)', '29abcde1234f1zh'),
+        ('Business address (optional)', '10 Market Street'),
+        ('Bank name (optional)', 'Example Bank'),
+        ('Account number (optional)', '1234567890'),
+        ('IFSC code (optional)', 'exbk0123456'),
+      ]) {
+        final field = find.widgetWithText(TextFormField, label);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+      }
+      await tap(tester, 'Create workspace');
+      expect(find.text('Set up cash and bank.'), findsOneWidget);
+      final workspace = (await repo.getAccessibleProfiles(_user)).single;
+      expect(workspace.type, ProfileType.ledger);
+      expect(workspace.currencyCode, 'GBP');
+      final company = await db.select(db.companies).getSingle();
+      expect(company.legalName, 'Studio Ltd');
+      expect(company.gstin, '29ABCDE1234F1ZH');
+      expect(company.address, '10 Market Street');
+      expect(company.bankName, 'Example Bank');
+      expect(company.bankAccountNumber, '1234567890');
+      expect(company.bankIfsc, 'EXBK0123456');
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Cash opening balance (GBP)'),
+        '120',
+      );
+      await tap(tester, 'Skip for now');
+      expect(find.byType(LedgerHomeView), findsOneWidget);
+      expect(find.byType(FirstUseSetupScreen), findsNothing);
+      expect(prefs.getString(firstUseWorkspacePreferenceKey(_user)), isNull);
+      final accounts = await db.select(db.accounts).get();
+      expect(
+        accounts.map((row) => row.id),
+        unorderedEquals(
+          DefaultAccounts.getEssentialAccounts(
+            workspace.id,
+          ).map((account) => account.id),
+        ),
+      );
+      expect(
+        accounts.every((account) => account.currentBalanceInCents == 0),
+        isTrue,
+      );
+      expect(await db.select(db.journals).get(), isEmpty);
+      expect(await db.select(db.expenseWallets).get(), isEmpty);
+      expect(await db.select(db.expenseCategories).get(), isEmpty);
+      expect(await db.select(db.expenseTransactions).get(), isEmpty);
+    },
+  );
+
+  testSetupWidgets(
+    'Interrupted Ledger setup reuses its workspace and opening journal',
+    (tester) async {
+      widgetInstalled = false;
+      viewport(tester);
+      const workspaceId = '01aa0000-0000-4000-8000-000000000003';
+      final pendingKey = firstUseWorkspacePreferenceKey(_user);
+      final pending = encodeFirstUseWorkspace((
+        id: workspaceId,
+        type: ProfileType.ledger,
+      ));
+      await prefs.setString(pendingKey, pending);
+      await pumpApp(tester);
+      expect(find.text('Set up your business.'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Business name'),
+        'Restarted Ledger',
+      );
+      await tap(tester, 'Create workspace');
+      expect((await repo.getAccessibleProfiles(_user)).single.id, workspaceId);
+      expect(find.text('Set up cash and bank.'), findsOneWidget);
+
+      // Another workspace becomes visible while the first-use session is interrupted.
+      final expense = await repo.createProfile(
+        name: 'Existing Expense',
+        type: ProfileType.expense,
+        accountId: _user,
+      );
+      final walletsBefore = await db.select(db.expenseWallets).get();
+      final categoriesBefore = await db.select(db.expenseCategories).get();
+      await prefs.remove(activeWorkspacePreferenceKey(_user));
+      await prefs.remove('last_active_company_id_$_user');
+      repo.offline = true;
+      await pumpApp(tester);
+      expect(find.text('Set up cash and bank.'), findsOneWidget);
+      final cash = find.widgetWithText(TextField, 'Cash opening balance (GBP)');
+      final bank = find.widgetWithText(TextField, 'Bank opening balance (GBP)');
+      await tester.enterText(cash, '-5');
+      await tap(tester, 'Post opening balances');
+      expect(
+        find.textContaining('Enter a balance of zero or more'),
+        findsOneWidget,
+      );
+      expect(await db.select(db.journals).get(), isEmpty);
+      await tester.enterText(cash, '20.05');
+      await tester.enterText(bank, '75,50');
+      await tap(tester, 'Post opening balances');
+      expect(find.byType(LedgerHomeView), findsOneWidget);
+      expect(prefs.getString(pendingKey), isNull);
+      final journal = await db.select(db.journals).getSingle();
+      expect(journal.companyId, workspaceId);
+      expect(journal.status, 'posted');
+      final lines = await db.select(db.journalLines).get();
+      expect(
+        {
+          for (final line in lines)
+            line.accountId: line.debitInCents - line.creditInCents,
+        },
+        {
+          '${workspaceId}_${DefaultAccounts.cashId}': 2005,
+          '${workspaceId}_${DefaultAccounts.bankId}': 7550,
+          '${workspaceId}_${DefaultAccounts.capitalId}': -9555,
+        },
+      );
+
+      // The posting committed before the pending preference could be cleared.
+      await prefs.setString(pendingKey, pending);
+      await pumpApp(tester);
+      expect(find.text('Opening balances saved.'), findsOneWidget);
+      expect(find.text('Post opening balances'), findsNothing);
+      await tap(tester, 'Open Ledger');
+      expect(await db.select(db.journals).get(), [journal]);
+      expect(await db.select(db.expenseWallets).get(), walletsBefore);
+      expect(await db.select(db.expenseCategories).get(), categoriesBefore);
+      expect(await db.select(db.expenseTransactions).get(), isEmpty);
+      expect(
+        (await repo.getAccessibleProfiles(_user)).map((item) => item.id),
+        unorderedEquals([workspaceId, expense.id]),
+      );
+      expect(await repo.getAccessibleProfiles(_otherUser), isEmpty);
+    },
+  );
+
+  testSetupWidgets('An existing workspace bypasses setup', (tester) async {
     viewport(tester);
     await repo.createProfile(
       name: 'Existing expenses',
@@ -582,31 +776,32 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('Captures the new workspace dashboard in ${brightness.name}', (
-      tester,
-    ) async {
-      viewport(tester, size: const Size(430, 880));
-      await pumpApp(tester, brightness: brightness);
-      await tap(tester, 'Create workspace');
-      await tap(tester, 'Create wallet');
-      await tap(tester, 'Skip for now');
-      expect(find.byType(HomeShell), findsOneWidget);
-      final prefix = Platform.environment['LEDGER_DASHBOARD_CAPTURE'];
-      if (prefix != 'before') {
-        expect(find.text('Welcome!'), findsOneWidget);
-        expect(find.text('Your first expense'), findsOneWidget);
-        expect(find.text('See all'), findsNothing);
-        expect(find.text('Category Breakdown'), findsNothing);
-        expect(find.textContaining('Daily average:'), findsNothing);
-        expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
-      }
-      if (prefix != null) {
-        await _capture(tester, '${prefix}_home_${brightness.name}');
-      }
-    });
+    testSetupWidgets(
+      'Captures the new workspace dashboard in ${brightness.name}',
+      (tester) async {
+        viewport(tester, size: const Size(430, 880));
+        await pumpApp(tester, brightness: brightness);
+        await tap(tester, 'Create workspace');
+        await tap(tester, 'Create wallet');
+        await tap(tester, 'Skip for now');
+        expect(find.byType(HomeShell), findsOneWidget);
+        final prefix = Platform.environment['LEDGER_DASHBOARD_CAPTURE'];
+        if (prefix != 'before') {
+          expect(find.text('Welcome!'), findsOneWidget);
+          expect(find.text('Your first expense'), findsOneWidget);
+          expect(find.text('See all'), findsNothing);
+          expect(find.text('Category Breakdown'), findsNothing);
+          expect(find.textContaining('Daily average:'), findsNothing);
+          expect(find.byKey(const Key('expense_primary_fab')), findsNothing);
+        }
+        if (prefix != null) {
+          await _capture(tester, '${prefix}_home_${brightness.name}');
+        }
+      },
+    );
   }
 
-  testWidgets('Cupertino setup supports a small viewport and large text', (
+  testSetupWidgets('Cupertino setup supports a small viewport and large text', (
     tester,
   ) async {
     viewport(tester, size: const Size(340, 620));
@@ -617,6 +812,14 @@ void main() {
       textScale: 1.6,
     );
     expect(find.byType(CupertinoTextField), findsOneWidget);
+    expect(
+      find.byType(CupertinoSlidingSegmentedControl<ProfileType>),
+      findsOneWidget,
+    );
+    await tap(tester, 'Business Ledger');
+    expect(find.text('Set up your business.'), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsOneWidget);
+    await tap(tester, 'Expense Tracker');
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
@@ -628,7 +831,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  testSetupWidgets(
     'Dashboard records the first expense offline and restores the FAB reactively',
     (tester) async {
       widgetInstalled = false;
@@ -717,7 +920,7 @@ void main() {
   );
 
   for (final transferOnly in [false, true]) {
-    testWidgets(
+    testSetupWidgets(
       'Dashboard distinguishes ${transferOnly ? 'transfer' : 'income'}-only activity',
       (tester) async {
         viewport(tester);
@@ -768,7 +971,7 @@ void main() {
     );
   }
 
-  testWidgets(
+  testSetupWidgets(
     'Empty months and switching workspaces do not reclassify history or share dismissal',
     (tester) async {
       viewport(tester);
@@ -829,7 +1032,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testSetupWidgets(
     'Dashboard distinguishes unknown history from an empty workspace',
     (tester) async {
       viewport(tester);
@@ -856,34 +1059,35 @@ void main() {
     },
   );
 
-  testWidgets('The compact Cupertino dashboard stays usable with large text', (
-    tester,
-  ) async {
-    viewport(tester, size: const Size(340, 670));
-    await repo.createProfile(
-      name: 'Existing',
-      type: ProfileType.expense,
-      accountId: _user,
-    );
-    await pumpApp(
-      tester,
-      platform: TargetPlatform.iOS,
-      brightness: Brightness.dark,
-      textScale: 1.6,
-    );
-    expect(find.text('Your first expense'), findsOneWidget);
-    expect(find.byKey(const Key('expense_ios_add_button')), findsNothing);
-    expect(find.byType(CupertinoTabBar), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(CupertinoTabBar),
-        matching: find.text('Reports'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Your first expense'), findsNothing);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Your first expense'), findsOneWidget);
-  });
+  testSetupWidgets(
+    'The compact Cupertino dashboard stays usable with large text',
+    (tester) async {
+      viewport(tester, size: const Size(340, 670));
+      await repo.createProfile(
+        name: 'Existing',
+        type: ProfileType.expense,
+        accountId: _user,
+      );
+      await pumpApp(
+        tester,
+        platform: TargetPlatform.iOS,
+        brightness: Brightness.dark,
+        textScale: 1.6,
+      );
+      expect(find.text('Your first expense'), findsOneWidget);
+      expect(find.byKey(const Key('expense_ios_add_button')), findsNothing);
+      expect(find.byType(CupertinoTabBar), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CupertinoTabBar),
+          matching: find.text('Reports'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Your first expense'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Your first expense'), findsOneWidget);
+    },
+  );
 }

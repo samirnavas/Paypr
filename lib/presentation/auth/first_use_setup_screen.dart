@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../settings/delete_account_tile.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:uuid/uuid.dart';
 
@@ -12,6 +11,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/illustration_color_mapper.dart';
+import '../../core/widgets/paypr_logo.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
 import '../../domain/models/workspace_profile_header.dart';
@@ -20,23 +20,24 @@ import '../providers/auth_providers.dart';
 import '../providers/company_providers.dart';
 import '../providers/database_providers.dart';
 import '../providers/expense_providers.dart';
+import '../providers/ledger_providers.dart' show driftLedgerRepositoryProvider;
 import '../providers/profile_provider.dart';
 import '../providers/profile_session_controller.dart';
 import '../providers/widget_onboarding_provider.dart';
 import '../widgets/workspace_details_fields.dart';
 import 'phone_input_screen.dart';
 import 'profile_onboarding_screen.dart';
+import 'setup_mode_switcher.dart';
 import 'welcome_feature_carousel.dart';
-import '../../core/widgets/paypr_logo.dart';
 
-final pendingFirstUseWorkspaceProvider = Provider.family<String?, String>((
-  ref,
-  userId,
-) {
-  return ref
-      .watch(sharedPreferencesProvider)
-      ?.getString(firstUseWorkspacePreferenceKey(userId));
-});
+final pendingFirstUseWorkspaceProvider =
+    Provider.family<PendingFirstUseWorkspace?, String>((ref, userId) {
+      return parseFirstUseWorkspace(
+        ref
+            .watch(sharedPreferencesProvider)
+            ?.getString(firstUseWorkspacePreferenceKey(userId)),
+      );
+    });
 
 String _setupRecordId(String workspaceId, String record) => const Uuid().v5(
   Namespace.url.value,
@@ -53,6 +54,18 @@ final _firstExpenseSavedProvider = StreamProvider.autoDispose
         (row) => row?.profileId == workspaceId,
       );
     });
+
+final _ledgerOpeningSavedProvider = StreamProvider.autoDispose
+    .family<bool, String>((ref, workspaceId) {
+      final db = ref.watch(appDatabaseProvider);
+      final id = _setupRecordId(workspaceId, 'ledger-opening');
+      final query = db.select(db.journals)..where((row) => row.id.equals(id));
+      return query.watchSingleOrNull().map(
+        (journal) => journal?.companyId == workspaceId,
+      );
+    });
+
+final _openingAmountFormat = RegExp(r'^(\d{1,9}([.,]\d{0,2})?|[.,]\d{1,2})$');
 
 String suggestedSetupCurrency(Locale locale) => switch (locale.countryCode) {
   'US' => 'USD',
@@ -199,12 +212,19 @@ class FirstUseSetupScreen extends ConsumerStatefulWidget {
 
 class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
   final _workspaceName = TextEditingController(text: 'Personal Expenses');
+  final _businessName = TextEditingController();
+  final _legalName = TextEditingController();
+  final _businessDetails = WorkspaceDetailsControllers();
+  final _cashOpening = TextEditingController();
+  final _bankOpening = TextEditingController();
   final _walletName = TextEditingController(text: 'Cash');
   final _openingBalance = TextEditingController();
   late String _currency = suggestedSetupCurrency(
     WidgetsBinding.instance.platformDispatcher.locale,
   );
   ExpenseWalletType _walletType = ExpenseWalletType.cash;
+  late ProfileType _profileType;
+  bool _showBusinessDetails = false;
   late final bool _startedAtStepOne;
   int? _reviewStep;
   bool _busy = false;
@@ -215,11 +235,20 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
   void initState() {
     super.initState();
     _startedAtStepOne = widget.workspace == null;
+    _profileType =
+        widget.workspace?.type ??
+        ref.read(pendingFirstUseWorkspaceProvider(widget.userId))?.type ??
+        ProfileType.expense;
   }
 
   @override
   void dispose() {
     _workspaceName.dispose();
+    _businessName.dispose();
+    _legalName.dispose();
+    _businessDetails.dispose();
+    _cashOpening.dispose();
+    _bankOpening.dispose();
     _walletName.dispose();
     _openingBalance.dispose();
     super.dispose();
@@ -242,9 +271,20 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
   }
 
   void _createWorkspace() {
-    final name = _workspaceName.text.trim();
-    if (name.isEmpty) {
-      setState(() => _error = 'Enter a workspace name.');
+    final type = _profileType;
+    final ledger = type == ProfileType.ledger;
+    if (ledger && ref.read(isGuestSessionProvider)) return;
+    final name = (ledger ? _businessName : _workspaceName).text.trim();
+    final validationError = name.isEmpty
+        ? (ledger ? 'Enter a business name.' : 'Enter a workspace name.')
+        : ledger
+        ? _businessDetails.validate()
+        : null;
+    if (validationError != null) {
+      setState(() {
+        _error = validationError;
+        if (ledger && name.isNotEmpty) _showBusinessDetails = true;
+      });
       return;
     }
     _run(() async {
@@ -255,36 +295,59 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
       final userProfile = ref.read(userProfileProvider.notifier);
       final existing = await repo.getAccessibleProfiles(userId);
       if (!mounted || ref.read(activeUserIdProvider) != userId) return;
+      final setupKey = firstUseWorkspacePreferenceKey(userId);
+      final pending = parseFirstUseWorkspace(prefs.getString(setupKey));
+      final setup = pending ?? (id: const Uuid().v4(), type: type);
       if (existing.isEmpty) {
-        final workspaceId =
-            prefs.getString(firstUseWorkspacePreferenceKey(userId)) ??
-            const Uuid().v4();
-        if (!await prefs.setString(
-          firstUseWorkspacePreferenceKey(userId),
-          workspaceId,
-        )) {
+        if (setup.type != type ||
+            !await prefs.setString(setupKey, encodeFirstUseWorkspace(setup))) {
           throw StateError('Setup could not be saved');
         }
         if (!mounted || ref.read(activeUserIdProvider) != userId) return;
         ref.invalidate(pendingFirstUseWorkspaceProvider(userId));
         await ensureWorkspaceAccountIdentity(ref, userId, name);
         if (!mounted || ref.read(activeUserIdProvider) != userId) return;
+        String? detail(
+          TextEditingController controller, {
+          bool uppercase = false,
+        }) => ledger
+            ? optionalWorkspaceDetail(controller, uppercase: uppercase)
+            : null;
         await repo.createProfile(
           accountId: userId,
           name: name,
           currencyCode: _currency,
-          type: ProfileType.expense,
+          type: setup.type,
+          legalName: detail(_legalName),
+          address: detail(_businessDetails.address),
+          gstin: detail(_businessDetails.gstin, uppercase: true),
+          bankName: detail(_businessDetails.bankName),
+          bankAccountNumber: detail(_businessDetails.bankAccountNumber),
+          bankIfsc: detail(_businessDetails.bankIfsc, uppercase: true),
+          upiId: detail(_businessDetails.upiId),
           seedDefaultWallet: false,
-          customId: workspaceId,
+          customId: setup.id,
         );
-        await prefs.setString(
+      }
+      if (!mounted || ref.read(activeUserIdProvider) != userId) return;
+      if (existing.isEmpty ||
+          existing.any(
+            (profile) =>
+                profile.id == setup.id &&
+                profile.type == setup.type &&
+                profile.role == ProfileRole.owner,
+          )) {
+        if (!await prefs.setString(
           activeWorkspacePreferenceKey(userId),
-          workspaceId,
-        );
-        await prefs.setBool(
-          dashboardSetupPreferenceKey(userId, workspaceId),
-          false,
-        );
+          setup.id,
+        )) {
+          throw StateError('Workspace selection could not be saved');
+        }
+        final dashboardKey = dashboardSetupPreferenceKey(userId, setup.id);
+        if (setup.type == ProfileType.expense &&
+            !prefs.containsKey(dashboardKey)) {
+          await prefs.setBool(dashboardKey, false);
+        }
       }
       if (!mounted || ref.read(activeUserIdProvider) != userId) return;
       await userProfile.reloadFromDatabase();
@@ -320,10 +383,7 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
     final name = _walletName.text.trim();
     final opening = _openingBalance.text.trim();
     if (name.isEmpty ||
-        (opening.isNotEmpty &&
-            !RegExp(
-              r'^(\d{1,9}([.,]\d{0,2})?|[.,]\d{1,2})$',
-            ).hasMatch(opening))) {
+        (opening.isNotEmpty && !_openingAmountFormat.hasMatch(opening))) {
       setState(
         () => _error = name.isEmpty
             ? 'Enter a wallet name.'
@@ -367,19 +427,70 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
   void _finish() {
     if (_busy) return;
     _finishing = true;
+    _run(_completeSetup, 'Could not finish setup. Try again.');
+  }
+
+  Future<void> _completeSetup() async {
+    if (!mounted || ref.read(activeUserIdProvider) != widget.userId) return;
+    final userId = widget.userId;
+    final workspace = widget.workspace;
+    final prefs = ref.read(sharedPreferencesProvider)!;
+    final key = firstUseWorkspacePreferenceKey(userId);
+    final pending = parseFirstUseWorkspace(prefs.getString(key));
+    if (workspace == null ||
+        pending?.id != workspace.id ||
+        pending?.type != workspace.type) {
+      return;
+    }
+    if (workspace.isExpense && WidgetSetupService.isAvailable) {
+      await trackWidgetOnboardingWorkspace(prefs, userId, workspace.id);
+    }
+    if (!await prefs.remove(key)) throw StateError('Setup could not be closed');
+    if (mounted) ref.invalidate(pendingFirstUseWorkspaceProvider(userId));
+  }
+
+  void _postLedgerOpeningBalances(WorkspaceProfileHeader workspace) {
+    final cash = _cashOpening.text.trim();
+    final bank = _bankOpening.text.trim();
+    final yen = workspace.currencyCode == 'JPY';
+    final format = yen ? RegExp(r'^\d{1,9}$') : _openingAmountFormat;
+    if ([
+      cash,
+      bank,
+    ].any((amount) => amount.isNotEmpty && !format.hasMatch(amount))) {
+      setState(
+        () => _error = yen
+            ? 'Enter a balance of zero or more in whole yen.'
+            : 'Enter a balance of zero or more with up to two decimal places.',
+      );
+      return;
+    }
+    final cashInCents = CurrencyFormatter.parseToCents(
+      cash.replaceAll(',', '.'),
+    );
+    final bankInCents = CurrencyFormatter.parseToCents(
+      bank.replaceAll(',', '.'),
+    );
+    if (cashInCents == 0 && bankInCents == 0) {
+      setState(() => _error = 'Enter a positive balance or skip this step.');
+      return;
+    }
     _run(() async {
-      final userId = widget.userId;
-      final prefs = ref.read(sharedPreferencesProvider)!;
-      final setupKey = firstUseWorkspacePreferenceKey(userId);
-      final workspaceId = prefs.getString(setupKey);
-      if (workspaceId != null && WidgetSetupService.isAvailable) {
-        await trackWidgetOnboardingWorkspace(prefs, userId, workspaceId);
+      final repo = ref.read(driftLedgerRepositoryProvider);
+      if (repo.currentCompanyId != workspace.id ||
+          repo.currentUserId != widget.userId ||
+          ref.read(activeUserIdProvider) != widget.userId ||
+          !workspace.isLedger ||
+          workspace.role != ProfileRole.owner) {
+        throw StateError('Workspace changed');
       }
-      if (!await prefs.remove(setupKey)) {
-        throw StateError('Setup could not be closed');
-      }
-      if (mounted) ref.invalidate(pendingFirstUseWorkspaceProvider(userId));
-    }, 'Could not finish setup. Try again.');
+      await repo.postOpeningBalances(
+        customId: _setupRecordId(workspace.id, 'ledger-opening'),
+        cashInCents: cashInCents,
+        bankInCents: bankInCents,
+      );
+      await _completeSetup();
+    }, 'Could not finish saving your opening balances. Try again.');
   }
 
   void _goBack(
@@ -414,67 +525,179 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
   Widget _workspaceForm({
     WorkspaceProfileHeader? workspace,
     bool currencyLocked = false,
-  }) => _SetupFields(
-    actions: [
-      AdaptiveButton(
-        isFullWidth: true,
-        isLoading: _busy,
-        onPressed: workspace == null
-            ? _createWorkspace
-            : () => _saveWorkspace(workspace, currencyLocked: currencyLocked),
-        child: Text(workspace == null ? 'Create workspace' : 'Continue'),
-      ),
-      if (workspace == null && !_busy) const DeleteAccountTile(),
-    ],
-    children: [
-      _workspaceHeading,
-      _SetupTextField(
-        label: 'Workspace name',
-        controller: _workspaceName,
-        enabled: !_busy,
-      ),
-      Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: const Key('first_use_currency_picker'),
-          onTap: _busy || currencyLocked
-              ? null
-              : () async {
-                  FocusScope.of(context).unfocus();
-                  final picked = await pickWorkspaceCurrency(context, _currency);
-                  if (mounted && !_busy && picked != null) {
-                    setState(() => _currency = picked);
-                  }
-                },
-          child: InputDecorator(
-            decoration: InputDecoration(
-              labelText: 'Currency',
-              enabled: !_busy && !currencyLocked,
-              border: const OutlineInputBorder(),
-              suffixIcon: Icon(
-                currencyLocked
-                    ? Icons.lock_outline
-                    : AdaptiveThemeHelper.isIos(context)
-                    ? CupertinoIcons.chevron_down
-                    : Icons.expand_more_rounded,
+  }) {
+    final ledger = workspace == null && _profileType == ProfileType.ledger;
+    final signInRequired = ledger && ref.watch(isGuestSessionProvider);
+    return _SetupFields(
+      actions: [
+        AdaptiveButton(
+          isFullWidth: true,
+          isLoading: _busy,
+          onPressed: signInRequired
+              ? () => Navigator.of(context).push(
+                  createAdaptivePageRoute<void>(
+                    builder: (_) =>
+                        const PhoneInputScreen(convertingGuest: true),
+                  ),
+                )
+              : workspace == null
+              ? _createWorkspace
+              : () => _saveWorkspace(workspace, currencyLocked: currencyLocked),
+          child: Text(
+            signInRequired
+                ? 'Sign in for Business Ledger'
+                : workspace == null
+                ? 'Create workspace'
+                : 'Continue',
+          ),
+        ),
+      ],
+      children: [
+        if (workspace == null) _profileChoice(),
+        ledger ? _ledgerWorkspaceHeading : _workspaceHeading,
+        if (signInRequired)
+          const Text(
+            'Sign in to set up a Business Ledger. You can use Expense Tracker offline as a guest.',
+          )
+        else ...[
+          _SetupTextField(
+            label: ledger ? 'Business name' : 'Workspace name',
+            controller: ledger ? _businessName : _workspaceName,
+            enabled: !_busy,
+          ),
+          if (ledger && AdaptiveThemeHelper.isIos(context))
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                const Text('Currency'),
+                AdaptiveButton(
+                  key: const Key('first_use_currency_picker'),
+                  type: AdaptiveButtonType.secondary,
+                  onPressed: _busy ? null : _selectCurrency,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          CurrencyFormatter.workspaceCurrencyLabel(_currency),
+                        ),
+                      ),
+                      const Icon(CupertinoIcons.chevron_down, size: 16),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: const Key('first_use_currency_picker'),
+                onTap: _busy || currencyLocked ? null : _selectCurrency,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Currency',
+                    enabled: !_busy && !currencyLocked,
+                    border: const OutlineInputBorder(),
+                    suffixIcon: Icon(
+                      currencyLocked
+                          ? Icons.lock_outline
+                          : AdaptiveThemeHelper.isIos(context)
+                          ? CupertinoIcons.chevron_down
+                          : Icons.expand_more_rounded,
+                    ),
+                  ),
+                  child: Text(
+                    CurrencyFormatter.workspaceCurrencyLabel(_currency),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ),
-            child: Text(
-              CurrencyFormatter.workspaceCurrencyLabel(_currency),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          if (currencyLocked)
+            Text(
+              'Currency is fixed after you create a wallet.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (ledger) ...[
+            Semantics(
+              expanded: _showBusinessDetails,
+              child: AdaptiveButton(
+                type: AdaptiveButtonType.secondary,
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                        _showBusinessDetails = !_showBusinessDetails;
+                      }),
+                child: const Text(
+                  'Business details (optional)',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            if (_showBusinessDetails)
+              WorkspaceDetailsFields(
+                details: _businessDetails,
+                enabled: !_busy,
+                legalName: _legalName,
+              ),
+          ],
+          _inlineError(),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _selectCurrency() async {
+    FocusScope.of(context).unfocus();
+    final picked = await pickWorkspaceCurrency(context, _currency);
+    if (mounted && !_busy && picked != null) {
+      setState(() => _currency = picked);
+    }
+  }
+
+  Widget _profileChoice() {
+    const options = {
+      ProfileType.expense: Text('Expense Tracker', textAlign: TextAlign.center),
+      ProfileType.ledger: Text('Business Ledger', textAlign: TextAlign.center),
+    };
+    final locked =
+        _busy ||
+        ref.watch(pendingFirstUseWorkspaceProvider(widget.userId)) != null;
+    void select(ProfileType type) {
+      if (locked || _profileType == type) return;
+      FocusScope.of(context).unfocus();
+      setState(() {
+        _profileType = type;
+        _error = null;
+      });
+    }
+
+    if (AdaptiveThemeHelper.isIos(context)) {
+      return CupertinoSlidingSegmentedControl<ProfileType>(
+        groupValue: _profileType,
+        disabledChildren: locked ? ProfileType.values.toSet() : const {},
+        children: options.map(
+          (type, label) => MapEntry(
+            type,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+              child: label,
             ),
           ),
         ),
-      ),
-      if (currencyLocked)
-        Text(
-          'Currency is fixed after you create a wallet.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      _inlineError(),
-    ],
-  );
+        onValueChanged: (type) {
+          if (type != null) select(type);
+        },
+      );
+    }
+    return SetupModeSwitcher<ProfileType>(
+      selected: _profileType,
+      options: options,
+      onChanged: locked ? null : select,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -485,6 +708,19 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
     if (ref.watch(activeCompanyProvider.select((company) => company.id)) !=
         workspace.id) {
       return _loadingSetup();
+    }
+    if (workspace.isLedger) {
+      final openingSaved = ref.watch(_ledgerOpeningSavedProvider(workspace.id));
+      return _setupSteps(2, {
+        2: openingSaved.when(
+          loading: () =>
+              const Center(child: CircularProgressIndicator.adaptive()),
+          error: (_, _) => _loadError(
+            () => ref.invalidate(_ledgerOpeningSavedProvider(workspace.id)),
+          ),
+          data: (saved) => _ledgerOpeningForm(workspace, saved: saved),
+        ),
+      });
     }
     final wallets = ref.watch(walletsProvider);
     final expenseSaved = ref.watch(_firstExpenseSavedProvider(workspace.id));
@@ -513,35 +749,96 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
   ) {
     final wallet = wallets.isEmpty ? null : _firstWallet(workspace, wallets);
     final step = _reviewStep ?? (wallet == null ? 2 : 3);
-    return _setupSteps(
-      step,
-      {
-        1: _workspaceForm(workspace: workspace, currencyLocked: wallet != null),
-        2: _walletForm(workspace, wallet),
-        if (wallet != null) 3: _expenseForm(workspace, wallet, expenseSaved),
-      },
-      onBack: step > 1 ? () => _goBack(step, workspace, wallet) : null,
-    );
+    return _setupSteps(step, {
+      1: _workspaceForm(workspace: workspace, currencyLocked: wallet != null),
+      2: _walletForm(workspace, wallet),
+      if (wallet != null) 3: _expenseForm(workspace, wallet, expenseSaved),
+    }, onBack: step > 1 ? () => _goBack(step, workspace, wallet) : null);
   }
 
-  Widget _setupSteps(int step, Map<int, Widget> pages, {VoidCallback? onBack}) =>
-      PopScope<Object?>(
-        canPop: onBack == null,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) onBack?.call();
-        },
-        child: _SetupScaffold(
-          title: 'Set up Paypr',
-          leading: onBack == null ? null : BackButton(onPressed: onBack),
-          body: _SetupStepTransition(step: step, pages: pages),
-        ),
-      );
+  Widget _setupSteps(
+    int step,
+    Map<int, Widget> pages, {
+    VoidCallback? onBack,
+  }) => PopScope<Object?>(
+    canPop: onBack == null,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) onBack?.call();
+    },
+    child: _SetupScaffold(
+      title: 'Set up Paypr',
+      leading: onBack == null ? null : BackButton(onPressed: onBack),
+      body: _SetupStepTransition(step: step, pages: pages),
+    ),
+  );
 
   static const _workspaceHeading = _SetupHeading(
     step: 1,
     title: 'Make it yours.',
     description: 'Create a workspace for your personal finances.',
     illustration: 'assets/icons/onboarding_workspace.svg',
+  );
+
+  static const _ledgerWorkspaceHeading = _SetupHeading(
+    step: 1,
+    totalSteps: 2,
+    title: 'Set up your business.',
+    description:
+        'Track customer and supplier balances, accounts, and business transactions.',
+    illustration: 'assets/icons/workspace_ledger.svg',
+  );
+
+  Widget _ledgerOpeningForm(
+    WorkspaceProfileHeader workspace, {
+    required bool saved,
+  }) => _SetupFields(
+    actions: [
+      AdaptiveButton(
+        isFullWidth: true,
+        isLoading: _busy,
+        onPressed: saved
+            ? _finish
+            : () => _postLedgerOpeningBalances(workspace),
+        child: Text(saved ? 'Open Ledger' : 'Post opening balances'),
+      ),
+      if (!saved)
+        AdaptiveButton(
+          type: AdaptiveButtonType.text,
+          onPressed: _busy ? null : _finish,
+          child: const Text('Skip for now'),
+        ),
+    ],
+    children: [
+      _SetupHeading(
+        step: 2,
+        totalSteps: 2,
+        title: saved ? 'Opening balances saved.' : 'Set up cash and bank.',
+        description: saved
+            ? 'Your opening journal is already recorded.'
+            : 'Enter an opening balance for either of your standard accounts, or start with both at zero.',
+        illustration: 'assets/icons/onboarding_wallet.svg',
+      ),
+      if (!saved) ...[
+        _SetupTextField(
+          label: 'Cash opening balance (${workspace.currencyCode})',
+          controller: _cashOpening,
+          enabled: !_busy,
+          decimal: true,
+          hint: '0',
+        ),
+        _SetupTextField(
+          label: 'Bank opening balance (${workspace.currencyCode})',
+          controller: _bankOpening,
+          enabled: !_busy,
+          decimal: true,
+          hint: '0',
+        ),
+        const Text(
+          'Posting records one opening journal. You can also skip and enter balances later.',
+        ),
+      ],
+      _inlineError(),
+    ],
   );
 
   static const _walletHeading = _SetupHeading(
@@ -685,11 +982,7 @@ class _FirstUseSetupScreenState extends ConsumerState<FirstUseSetupScreen> {
 }
 
 class _SetupScaffold extends StatelessWidget {
-  const _SetupScaffold({
-    required this.title,
-    required this.body,
-    this.leading,
-  });
+  const _SetupScaffold({required this.title, required this.body, this.leading});
   final String title;
   final Widget body;
   final Widget? leading;
@@ -868,11 +1161,13 @@ class _SetupFields extends StatelessWidget {
 class _SetupHeading extends StatelessWidget {
   const _SetupHeading({
     required this.step,
+    this.totalSteps = 3,
     required this.title,
     required this.description,
     required this.illustration,
   });
   final int step;
+  final int totalSteps;
   final String title;
   final String description;
   final String illustration;
@@ -906,9 +1201,8 @@ class _SetupHeading extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 240),
           child: Text(
             description,
-            style: (cupertino?.textStyle ?? theme.textTheme.bodyLarge)?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            style: (cupertino?.textStyle ?? theme.textTheme.bodyLarge)
+                ?.copyWith(color: colors.onSurfaceVariant),
           ),
         ),
       ],
@@ -917,11 +1211,11 @@ class _SetupHeading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(
-          label: 'Setup step $step of 3',
+          label: 'Setup step $step of $totalSteps',
           child: Row(
             spacing: 6,
             children: [
-              for (var index = 1; index <= 3; index++)
+              for (var index = 1; index <= totalSteps; index++)
                 Expanded(
                   child: DecoratedBox(
                     decoration: BoxDecoration(

@@ -13,11 +13,10 @@ import 'company_switcher_sheet.dart';
 import 'sync_settings_sheet.dart';
 import '../../core/widgets/paypr_logo.dart';
 import '../expense/expense_reports_screen.dart';
+import '../ledger/draft_vouchers_screen.dart';
 
 class DashboardSidebarDrawer extends ConsumerWidget {
-  const DashboardSidebarDrawer({super.key, this.onOpenArchivedParties});
-
-  final VoidCallback? onOpenArchivedParties;
+  const DashboardSidebarDrawer({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -328,18 +327,63 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                     },
                   ),
 
-                  if (!isExpense && onOpenArchivedParties != null)
+                  if (!isExpense)
                     ListTile(
-                      leading: Icon(
-                        isIos
-                            ? CupertinoIcons.archivebox
-                            : Icons.archive_outlined,
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color:
+                              (isIos
+                                      ? CupertinoColors.systemOrange
+                                      : colorScheme.primary)
+                                  .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(isIos ? 10 : 14),
+                        ),
+                        child: Icon(
+                          isIos
+                              ? CupertinoIcons.doc_text_fill
+                              : Icons.drafts_outlined,
+                          color: isIos
+                              ? CupertinoColors.systemOrange
+                              : colorScheme.primary,
+                          size: 20,
+                        ),
                       ),
-                      title: const Text('Archived entities'),
+                      title: const Text(
+                        'Drafts',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'View and resume draft entries',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isIos
+                              ? CupertinoColors.secondaryLabel
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: Icon(
+                        isIos
+                            ? CupertinoIcons.chevron_forward
+                            : Icons.chevron_right_rounded,
+                        size: isIos ? 14 : 20,
+                        color: isIos
+                            ? CupertinoColors.tertiaryLabel
+                            : colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                      ),
                       onTap: () {
                         HapticFeedback.lightImpact();
-                        Scaffold.of(context).closeDrawer();
-                        onOpenArchivedParties!();
+                        Navigator.pop(context);
+                        Navigator.of(context).push(
+                          createAdaptivePageRoute(
+                            builder: (context) => const DraftVouchersScreen(),
+                          ),
+                        );
                       },
                     ),
 

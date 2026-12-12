@@ -478,13 +478,23 @@ void main() {
       final sync = engine(db, remote);
       final repo = repository(db, sync);
       await repo.addParty(party(balance: 125));
-      await repo.postOpeningBalances(date: day, cashInCents: 500);
-      await repo.postOpeningBalances(date: day, cashInCents: 500);
+      const firstUseJournal = '3d249b97-3943-461b-9c28-d6bfa1a3f652';
+      await repo.postOpeningBalances(
+        customId: firstUseJournal,
+        date: day,
+        cashInCents: 500,
+      );
+      await repo.postOpeningBalances(
+        customId: firstUseJournal,
+        date: day,
+        cashInCents: 500,
+      );
       expect((await sync.syncAll(companyId: ledger)).success, isTrue);
       final posts = remote.commands
           .where((cmd) => cmd.kind == 'post_journal')
           .toList();
       expect(posts, hasLength(2));
+      expect(posts.last.data['id'], firstUseJournal);
       for (final post in posts) {
         expect(post.data['source_kind'], 'opening');
         expect(post.data, isNot(contains('party_activity_kind')));

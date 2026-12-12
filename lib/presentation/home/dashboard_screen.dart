@@ -205,9 +205,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       },
       child: AdaptiveScaffold(
         scaffoldKey: _scaffoldKey,
-        drawer: DashboardSidebarDrawer(
-          onOpenArchivedParties: () => showArchivedLedgerParties(context, ref),
-        ),
+        drawer: const DashboardSidebarDrawer(),
         onDrawerChanged: (open) => setState(() => _drawerOpen = open),
         titleWidget: const Material(
           type: MaterialType.transparency,
