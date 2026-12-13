@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/local/database.dart';
 import '../../data/local/drift_budget_repository.dart';
@@ -13,20 +12,74 @@ import '../../data/local/notification_preferences_store.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/notification_settings.dart';
 import '../../data/models/rbac_model.dart';
+import '../../data/models/recurring_rule_model.dart';
 import '../../data/models/voucher_model.dart';
+import '../../data/services/recurring_service.dart';
 import '../utils/currency_formatter.dart';
 import 'notification_transport.dart';
+
+typedef _ScheduleOccurrence =
+    Future<void> Function({
+      required int id,
+      required String rule,
+      required DateTime at,
+      required String title,
+      required String body,
+      required NotificationChannelSpec channel,
+      required String payload,
+      Duration window,
+      String? repeat,
+      int intervalCount,
+      DateTime? endDate,
+      String? skipDate,
+      ({String title, String body})? summary,
+      List<NotificationActionSpec> actions,
+    });
+
+Future<Company?> loadNotificationCompany(
+  AppDatabase db,
+  String workspaceId,
+) async {
+  final profile =
+      await (db.select(db.profiles)..where(
+            (row) => row.id.equals(workspaceId) & row.isDeleted.equals(false),
+          ))
+          .getSingleOrNull();
+  if (profile == null) return null;
+  final mode = CompanyMode.tryParse(profile.profileType);
+  if (mode == null) return null;
+  final company =
+      await (db.select(db.companies)
+            ..where(
+              (row) =>
+                  row.id.equals(workspaceId) |
+                  row.profileId.equals(workspaceId),
+            )
+            ..limit(1))
+          .getSingleOrNull();
+  return Company(
+    id: workspaceId,
+    name: company?.name ?? profile.name,
+    legalName: company?.legalName ?? profile.name,
+    currencyCode: company?.currencyCode ?? profile.currencyCode,
+    mode: mode,
+    enabledModules: company == null
+        ? AppModule.allModules
+        : AppModule.parseSet(company.enabledModulesJson),
+    createdAt: profile.createdAt,
+    updatedAt: profile.updatedAt,
+  );
+}
 
 /// Centralized, offline-first notification planner and scheduler backed by
 /// Drift [AppDatabase] and [NotificationTransport].
 class NotificationService {
-  static const backgroundScopeKey = 'paypr_notification_scope_v1';
   static final NotificationService instance = NotificationService(
     transport: FlutterLocalNotificationTransport(),
   );
 
   NotificationService({required NotificationTransport transport})
-      : _transport = transport;
+    : _transport = transport;
 
   final NotificationTransport _transport;
   final StreamController<NotificationResponseEvent> _responses =
@@ -38,17 +91,81 @@ class NotificationService {
   Stream<NotificationResponseEvent> get responses => _responses.stream;
   NotificationTransport get transport => _transport;
 
-  Future<bool> initialize() async {
-    if (_initialized) return true;
-    final ok = await _transport.initialize(
-      onResponse: (event) {
-        if (!_responses.isClosed) {
-          _responses.add(event);
+  Future<bool>? _initialization;
+
+  FlutterLocalNotificationTransport? get _local {
+    final transport = _transport;
+    return transport is FlutterLocalNotificationTransport ? transport : null;
+  }
+
+  FlutterLocalNotificationTransport? get _android =>
+      _local?.usesAndroidAlarms == true ? _local : null;
+
+  Future<bool> initialize() {
+    if (_initialized) return Future.value(true);
+    return _initialization ??= _initialize();
+  }
+
+  Future<bool> _initialize() async {
+    try {
+      return _initialized = await _transport.initialize(
+        onResponse: _responses.add,
+      );
+    } finally {
+      _initialization = null;
+    }
+  }
+
+  Future<NotificationDiagnostics> diagnostics({AppDatabase? db}) async {
+    await initialize();
+    if (_local case final local?) {
+      final dates = <int, DateTime>{};
+      if (db != null && !local.usesAndroidAlarms) {
+        final store = NotificationPreferencesStore(db);
+        for (final workspace in await store.configuredWorkspaces()) {
+          dates.addAll(await store.loadScheduledDates(workspace));
         }
-      },
+      }
+      return local.diagnostics(calendarSchedules: dates);
+    }
+    return (
+      enabled: await _transport.areNotificationsEnabled(),
+      mode: 'Unavailable',
+      timezone: DateTime.now().timeZoneName,
+      next: null,
+      count: 0,
+      last: null,
+      lastAt: null,
+      background: null,
+      blockedChannels: const <String>[],
     );
-    _initialized = ok;
-    return ok;
+  }
+
+  Future<void> requestExactAlarmAccess() async {
+    await initialize();
+    await _android?.requestExactAlarmAccess();
+  }
+
+  Future<bool> hasExactAlarmAccess() async {
+    if (_android == null) return true;
+    return await FlutterLocalNotificationTransport.androidAlarms
+            .invokeMethod<bool>('hasExactAlarmAccess') ??
+        false;
+  }
+
+  Future<void> openAndroidNotificationSettings() =>
+      FlutterLocalNotificationTransport.androidAlarms.invokeMethod<void>(
+        'openSettings',
+      );
+
+  Future<void> openAndroidPowerSettings() => FlutterLocalNotificationTransport
+      .androidAlarms
+      .invokeMethod<void>('openPowerSettings');
+
+  Future<void> testNotification({required bool scheduled}) async {
+    if (await areNotificationsEnabled()) {
+      await _local?.testNotification(scheduled: scheduled);
+    }
   }
 
   Future<NotificationResponseEvent?> getLaunchEvent() =>
@@ -84,60 +201,39 @@ class NotificationService {
     return positive == 0 ? 1 : positive;
   }
 
-  static Future<void> saveBackgroundScope({
-    required String userId,
-    required String workspaceId,
-  }) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        backgroundScopeKey,
-        jsonEncode({'userId': userId, 'workspaceId': workspaceId}),
+  Future<void> retainWorkspaces(String userId, Set<String> workspaceIds) =>
+      _enqueue(() async {
+        if (_android == null) return;
+        await FlutterLocalNotificationTransport.androidAlarms
+            .invokeMethod<void>('scope', {
+              'user': userId,
+              'workspaces': workspaceIds.toList(),
+            });
+      });
+
+  Future<void> cancelWorkspace(AppDatabase db, String workspaceId) => _enqueue(
+    () async {
+      final store = NotificationPreferencesStore(db);
+      if (_android != null) {
+        await FlutterLocalNotificationTransport.androidAlarms
+            .invokeMethod<void>('cancelWorkspace', {'workspace': workspaceId});
+      }
+      await _cancelRemovedIds(
+        await store.loadScheduledIds(workspaceId),
+        const {},
       );
-    } catch (e) {
-      debugPrint('Failed to save notification background scope: $e');
-    }
-  }
+      await store.clearWorkspaceNotificationData(workspaceId);
+    },
+  );
 
-  static Future<({String userId, String workspaceId})?>
-      loadBackgroundScope() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(backgroundScopeKey);
-      if (raw == null || raw.isEmpty) return null;
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return null;
-      final userId = decoded['userId'] as String?;
-      final workspaceId = decoded['workspaceId'] as String?;
-      if (userId == null || workspaceId == null) return null;
-      return (userId: userId, workspaceId: workspaceId);
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<void> cancelAll() => _enqueue(_transport.cancelAll);
 
-  static Future<void> clearBackgroundScope() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(backgroundScopeKey);
-    } catch (_) {}
-  }
-
-  /// Cancels all scheduled notifications for [workspaceId] and removes its
-  /// persisted notification metadata.
-  Future<void> cancelWorkspace(AppDatabase db, String workspaceId) async {
-    final store = NotificationPreferencesStore(db);
-    final ids = await store.loadScheduledIds(workspaceId);
-    for (final id in ids) {
-      await _transport.cancel(id);
-    }
-    await store.clearWorkspaceNotificationData(workspaceId);
-  }
-
-  /// Cancels all notifications across all workspaces (used on sign-out).
-  Future<void> cancelAll() async {
-    await _transport.cancelAll();
-    await clearBackgroundScope();
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final task = _reconcileQueue.then((_) => operation());
+    _reconcileQueue = task.catchError((Object error, StackTrace stack) {
+      debugPrint('Notification operation failed: ${error.runtimeType}');
+    });
+    return task;
   }
 
   /// Reconciles all scheduled and event-driven notifications for [company].
@@ -152,8 +248,8 @@ class NotificationService {
     bool evaluateBudgetAlerts = false,
     bool checkPermissions = true,
   }) {
-    final task = _reconcileQueue.then(
-      (_) => _reconcileWorkspaceInternal(
+    return _enqueue(
+      () => _reconcileWorkspaceInternal(
         db: db,
         userId: userId,
         company: company,
@@ -163,8 +259,6 @@ class NotificationService {
         checkPermissions: checkPermissions,
       ),
     );
-    _reconcileQueue = task.catchError((_) {});
-    return task;
   }
 
   Future<void> _reconcileWorkspaceInternal({
@@ -176,14 +270,18 @@ class NotificationService {
     required bool evaluateBudgetAlerts,
     required bool checkPermissions,
   }) async {
-    await initialize();
+    if (!await initialize()) return;
     await _transport.refreshTimezone();
 
     final store = NotificationPreferencesStore(db);
     final settings = await store.loadSettings(company.id);
     final previousIds = await store.loadScheduledIds(company.id);
+    final previousDates = await store.loadScheduledDates(company.id);
+    final android = _android;
+    final androidPlans = <Map<String, Object?>>[];
 
     if (!settings.hasAnyActiveReminder) {
+      await android?.replaceAndroidWorkspace(userId, company.id, androidPlans);
       await _cancelRemovedIds(previousIds, const {});
       await store.saveScheduledIds(company.id, const {});
       return;
@@ -192,6 +290,11 @@ class NotificationService {
     if (checkPermissions) {
       final permitted = await _transport.areNotificationsEnabled();
       if (!permitted) {
+        await android?.replaceAndroidWorkspace(
+          userId,
+          company.id,
+          androidPlans,
+        );
         await _cancelRemovedIds(previousIds, const {});
         await store.saveScheduledIds(company.id, const {});
         return;
@@ -199,43 +302,129 @@ class NotificationService {
     }
 
     final nextIds = <int>{};
+    final nextDates = <int, DateTime>{};
+    final pending = _android == null ? await _transport.pendingIds() : null;
+
+    Future<void> schedule({
+      required int id,
+      required String rule,
+      required DateTime at,
+      required String title,
+      required String body,
+      required NotificationChannelSpec channel,
+      required String payload,
+      Duration window = const Duration(days: 1),
+      String? repeat,
+      int intervalCount = 1,
+      DateTime? endDate,
+      String? skipDate,
+      ({String title, String body})? summary,
+      List<NotificationActionSpec> actions = const [],
+    }) async {
+      if (android != null) {
+        androidPlans.add(
+          android.androidOccurrence(
+            id: id,
+            title: title,
+            body: body,
+            scheduledAt: at,
+            channel: channel,
+            workspace: company.id,
+            user: userId,
+            rule: rule,
+            privacy: settings.hideSensitiveAmounts.toString(),
+            window: window,
+            repeat: repeat,
+            intervalCount: intervalCount,
+            endDate: endDate,
+            skipDate: skipDate,
+            payload: payload,
+            quickAdd: actions.isNotEmpty,
+            summary: summary,
+            calculatedAt: now,
+          ),
+        );
+      } else {
+        final previous = previousDates[id];
+        if (previous != null &&
+            !previous.isAfter(now) &&
+            pending?.contains(id) == true &&
+            repeat != 'daily' &&
+            previous.hour == at.hour &&
+            previous.minute == at.minute &&
+            (repeat != 'weekly' || previous.weekday == at.weekday) &&
+            (repeat != 'month_end' ||
+                previous.day ==
+                    DateTime(previous.year, previous.month + 1, 0).day)) {
+          nextIds.add(id);
+          nextDates[id] = previous;
+          return;
+        }
+        if (!at.isAfter(now)) {
+          if (previous != at) {
+            await _transport.show(
+              id: id,
+              title: summary?.title ?? title,
+              body: summary?.body ?? body,
+              channel: channel,
+              payload: payload,
+              actions: actions,
+            );
+          }
+        } else {
+          await _transport.schedule(
+            id: id,
+            title: summary?.title ?? title,
+            body: summary?.body ?? body,
+            scheduledAt: at,
+            channel: channel,
+            payload: payload,
+            actions: actions,
+          );
+        }
+      }
+      nextIds.add(id);
+      nextDates[id] = at;
+    }
+
     final isExpense = company.mode == CompanyMode.expenseTracker;
 
     if (isExpense && settings.dailyReminderEnabled) {
       await _planDailyExpenseReminder(
         db: db,
         store: store,
+        previousDates: previousDates,
         company: company,
         settings: settings,
         now: now,
         allowBackgroundDelivery: allowBackgroundDelivery,
-        nextIds: nextIds,
+        schedule: schedule,
       );
     }
 
     if (settings.weeklySummaryEnabled) {
       await _planWeeklySummary(
         db: db,
-        store: store,
+        previousDates: previousDates,
         userId: userId,
         company: company,
         settings: settings,
         now: now,
         allowBackgroundDelivery: allowBackgroundDelivery,
-        nextIds: nextIds,
+        schedule: schedule,
       );
     }
 
     if (settings.monthlySummaryEnabled) {
       await _planMonthlySummary(
         db: db,
-        store: store,
+        previousDates: previousDates,
         userId: userId,
         company: company,
         settings: settings,
         now: now,
         allowBackgroundDelivery: allowBackgroundDelivery,
-        nextIds: nextIds,
+        schedule: schedule,
       );
     }
 
@@ -258,35 +447,45 @@ class NotificationService {
         company.isModuleEnabled(AppModule.recurring)) {
       await _planRecurringReminders(
         db: db,
-        store: store,
+        previousDates: previousDates,
         company: company,
         settings: settings,
         now: now,
         allowBackgroundDelivery: allowBackgroundDelivery,
-        nextIds: nextIds,
+        schedule: schedule,
       );
     }
 
     if (!isExpense && settings.ledgerDueRemindersEnabled) {
       await _planLedgerDueReminders(
         db: db,
-        store: store,
+        previousDates: previousDates,
         company: company,
         settings: settings,
         now: now,
         allowBackgroundDelivery: allowBackgroundDelivery,
-        nextIds: nextIds,
+        schedule: schedule,
       );
     }
 
-    await _cancelRemovedIds(previousIds, nextIds);
-    await store.saveScheduledIds(company.id, nextIds);
+    if (android != null) {
+      await android.replaceAndroidWorkspace(
+        userId,
+        company.id,
+        androidPlans,
+        budgetAlerts:
+            isExpense &&
+            settings.budgetAlertsEnabled &&
+            company.isModuleEnabled(AppModule.budgets),
+        hideSensitiveAmounts: settings.hideSensitiveAmounts,
+      );
+    } else {
+      await _cancelRemovedIds(previousIds, nextIds);
+    }
+    await store.saveScheduledDates(company.id, nextDates);
   }
 
-  Future<void> _cancelRemovedIds(
-    Set<int> previousIds,
-    Set<int> nextIds,
-  ) async {
+  Future<void> _cancelRemovedIds(Set<int> previousIds, Set<int> nextIds) async {
     for (final id in previousIds) {
       if (!nextIds.contains(id)) {
         await _transport.cancel(id);
@@ -301,28 +500,30 @@ class NotificationService {
   ) async {
     final start = DateTime(day.year, day.month, day.day);
     final end = DateTime(day.year, day.month, day.day, 23, 59, 59, 999);
-    final row = await (db.select(db.expenseTransactions)
-          ..where(
-            (t) =>
-                t.profileId.equals(workspaceId) &
-                t.isDeleted.equals(false) &
-                t.transactionType.equals('expense') &
-                t.transactionDate.isBiggerOrEqualValue(start) &
-                t.transactionDate.isSmallerOrEqualValue(end),
-          )
-          ..limit(1))
-        .getSingleOrNull();
+    final row =
+        await (db.select(db.expenseTransactions)
+              ..where(
+                (t) =>
+                    t.profileId.equals(workspaceId) &
+                    t.isDeleted.equals(false) &
+                    t.transactionType.equals('expense') &
+                    t.transactionDate.isBiggerOrEqualValue(start) &
+                    t.transactionDate.isSmallerOrEqualValue(end),
+              )
+              ..limit(1))
+            .getSingleOrNull();
     return row != null;
   }
 
   Future<void> _planDailyExpenseReminder({
     required AppDatabase db,
     required NotificationPreferencesStore store,
+    required Map<int, DateTime> previousDates,
     required Company company,
     required NotificationSettings settings,
     required DateTime now,
     required bool allowBackgroundDelivery,
-    required Set<int> nextIds,
+    required _ScheduleOccurrence schedule,
   }) async {
     final hasExpenseToday = await _hasExpenseRecordedOnDay(db, company.id, now);
     final todayTarget = DateTime(
@@ -343,7 +544,11 @@ class NotificationService {
       NotificationActionSpec(id: 'add_expense', title: 'Add Expense'),
     ];
 
+    final scheduledId = notificationId(company.id, 'daily_next');
     if (!hasExpenseToday &&
+        _android == null &&
+        (previousDates[scheduledId] == null ||
+            previousDates[scheduledId]!.isBefore(todayTarget)) &&
         allowBackgroundDelivery &&
         !now.isBefore(todayTarget) &&
         !(await store.hasDelivered(company.id, todayKey))) {
@@ -368,206 +573,258 @@ class NotificationService {
             settings.dailyReminderHour,
             settings.dailyReminderMinute,
           );
-    final scheduledId = notificationId(company.id, 'daily_next');
-    await _transport.schedule(
+    await schedule(
       id: scheduledId,
       title: 'Log today\'s expenses in ${company.name}',
       body: 'No expenses recorded today. Tap to add one in seconds.',
-      scheduledAt: scheduleAt,
+      at: scheduleAt,
+      rule:
+          'daily:${settings.dailyReminderHour}:${settings.dailyReminderMinute}',
+      repeat: 'daily',
+      skipDate: hasExpenseToday ? DateFormat('yyyy-MM-dd').format(now) : null,
       channel: NotificationChannelSpec.reminders,
       payload: payload,
       actions: actions,
     );
-    nextIds.add(scheduledId);
-  }
-
-  DateTime _nextWeeklyOccurrence(NotificationSettings settings, DateTime now) {
-    var candidate = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      settings.weeklySummaryHour,
-      settings.weeklySummaryMinute,
-    );
-    final deltaDays = (settings.weeklySummaryWeekday - candidate.weekday) % 7;
-    candidate = candidate.add(Duration(days: deltaDays));
-    if (!candidate.isAfter(now)) {
-      candidate = candidate.add(const Duration(days: 7));
-    }
-    return candidate;
-  }
-
-  DateTime _nextMonthlyOccurrence(NotificationSettings settings, DateTime now) {
-    var candidate = DateTime(
-      now.year,
-      now.month,
-      settings.monthlySummaryDay,
-      settings.monthlySummaryHour,
-      settings.monthlySummaryMinute,
-    );
-    if (!candidate.isAfter(now)) {
-      candidate = DateTime(
-        now.year,
-        now.month + 1,
-        settings.monthlySummaryDay,
-        settings.monthlySummaryHour,
-        settings.monthlySummaryMinute,
-      );
-    }
-    return candidate;
   }
 
   Future<void> _planWeeklySummary({
     required AppDatabase db,
-    required NotificationPreferencesStore store,
+    required Map<int, DateTime> previousDates,
     required String userId,
     required Company company,
     required NotificationSettings settings,
     required DateTime now,
     required bool allowBackgroundDelivery,
-    required Set<int> nextIds,
-  }) async {
-    final payload = NotificationPayload(
-      workspaceId: company.id,
-      type: PayprNotificationType.weeklySummary,
-      route: PayprNotificationRoute.reports,
-    ).encode();
-
-    final scheduledId = notificationId(company.id, 'weekly_summary');
-    final todayTarget = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      settings.weeklySummaryHour,
-      settings.weeklySummaryMinute,
-    );
-    final weekStart = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1));
-    final weekKey = 'weekly:${DateFormat('yyyy-MM-dd').format(weekStart)}';
-
-    if (allowBackgroundDelivery &&
-        now.weekday == settings.weeklySummaryWeekday &&
-        !now.isBefore(todayTarget) &&
-        !(await store.hasDelivered(company.id, weekKey))) {
-      final summary = await _buildPeriodSummaryMessage(
-        db: db,
-        userId: userId,
-        company: company,
-        settings: settings,
-        currentStart: now.subtract(const Duration(days: 6)),
-        currentEnd: now,
-        previousStart: now.subtract(const Duration(days: 13)),
-        previousEnd: now.subtract(const Duration(days: 7)),
-        periodLabel: 'Weekly summary',
-      );
-      await _transport.show(
-        id: notificationId(company.id, 'weekly_now', weekKey),
-        title: summary.title,
-        body: summary.body,
-        channel: NotificationChannelSpec.summaries,
-        payload: payload,
-      );
-      await store.markDelivered(company.id, weekKey, now);
-    }
-
-    // Generic fallback reminder scheduled ahead for OS background limits.
-    final nextAt = _nextWeeklyOccurrence(settings, now);
-    await _transport.schedule(
-      id: scheduledId,
-      title: '${company.name}: Weekly summary ready',
-      body: settings.hideSensitiveAmounts
-          ? 'Tap to review your weekly financial summary.'
-          : 'Open Paypr to view this week\'s spending, top categories, and trends.',
-      scheduledAt: nextAt,
-      channel: NotificationChannelSpec.summaries,
-      payload: payload,
-    );
-    nextIds.add(scheduledId);
-  }
+    required _ScheduleOccurrence schedule,
+  }) => _planSummary(
+    db: db,
+    previousDates: previousDates,
+    userId: userId,
+    company: company,
+    settings: settings,
+    now: now,
+    allowBackgroundDelivery: allowBackgroundDelivery,
+    schedule: schedule,
+    weekly: true,
+  );
 
   Future<void> _planMonthlySummary({
     required AppDatabase db,
-    required NotificationPreferencesStore store,
+    required Map<int, DateTime> previousDates,
     required String userId,
     required Company company,
     required NotificationSettings settings,
     required DateTime now,
     required bool allowBackgroundDelivery,
-    required Set<int> nextIds,
+    required _ScheduleOccurrence schedule,
+  }) => _planSummary(
+    db: db,
+    previousDates: previousDates,
+    userId: userId,
+    company: company,
+    settings: settings,
+    now: now,
+    allowBackgroundDelivery: allowBackgroundDelivery,
+    schedule: schedule,
+    weekly: false,
+  );
+
+  static String _summaryRule(NotificationSettings settings, bool weekly) =>
+      weekly
+      ? 'weekly:${settings.weeklySummaryWeekday}:${settings.weeklySummaryHour}:${settings.weeklySummaryMinute}'
+      : 'month_end:${settings.monthlySummaryHour}:${settings.monthlySummaryMinute}';
+
+  Future<void> _planSummary({
+    required AppDatabase db,
+    required Map<int, DateTime> previousDates,
+    required String userId,
+    required Company company,
+    required NotificationSettings settings,
+    required DateTime now,
+    required bool allowBackgroundDelivery,
+    required _ScheduleOccurrence schedule,
+    required bool weekly,
   }) async {
+    final kind = weekly ? 'weekly' : 'monthly';
+    final label = weekly ? 'Weekly summary' : 'Monthly summary';
+    final id = notificationId(company.id, '${kind}_summary');
+    final weekdayOffset = (settings.weeklySummaryWeekday - now.weekday) % 7;
+    DateTime occurrence(int offset) => weekly
+        ? DateTime(
+            now.year,
+            now.month,
+            now.day + weekdayOffset + offset * 7,
+            settings.weeklySummaryHour,
+            settings.weeklySummaryMinute,
+          )
+        : DateTime(
+            now.year,
+            now.month + offset + 1,
+            0,
+            settings.monthlySummaryHour,
+            settings.monthlySummaryMinute,
+          );
+    final pivot = occurrence(0).isAfter(now) ? 0 : 1;
+    final next = occurrence(pivot);
+    final due = occurrence(pivot - 1);
+    final window = Duration(days: weekly ? 7 : 32);
     final payload = NotificationPayload(
       workspaceId: company.id,
-      type: PayprNotificationType.monthlySummary,
+      type: weekly
+          ? PayprNotificationType.weeklySummary
+          : PayprNotificationType.monthlySummary,
       route: PayprNotificationRoute.reports,
     ).encode();
+    final genericTitle = '${company.name}: $label ready';
+    const genericBody = 'Tap to review your financial summary.';
 
-    final scheduledId = notificationId(company.id, 'monthly_summary');
-    final todayTarget = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      settings.monthlySummaryHour,
-      settings.monthlySummaryMinute,
-    );
-    final monthKey = 'monthly:${DateFormat('yyyy-MM').format(now)}';
-
-    if (allowBackgroundDelivery &&
-        now.day == settings.monthlySummaryDay &&
-        !now.isBefore(todayTarget) &&
-        !(await store.hasDelivered(company.id, monthKey))) {
-      final currentStart = settings.monthlySummaryDay == 1
-          ? DateTime(now.year, now.month - 1, 1)
-          : DateTime(now.year, now.month, 1);
-      final currentEnd = settings.monthlySummaryDay == 1
-          ? DateTime(now.year, now.month, 0, 23, 59, 59, 999)
-          : now;
-      final previousStart = DateTime(
-        currentStart.year,
-        currentStart.month - 1,
-        1,
-      );
-      final previousEnd = DateTime(
-        currentStart.year,
-        currentStart.month,
-        0,
-        23,
-        59,
-        59,
-        999,
-      );
-      final summary = await _buildPeriodSummaryMessage(
+    final store = NotificationPreferencesStore(db);
+    final dueKey = '$kind:${DateFormat('yyyy-MM-dd').format(due)}';
+    if (_android == null &&
+        allowBackgroundDelivery &&
+        (previousDates[id] == null || previousDates[id]!.isBefore(due)) &&
+        now.difference(due) < window &&
+        !(await store.hasDelivered(company.id, dueKey))) {
+      final result = await _calculateSummary(
         db: db,
         userId: userId,
         company: company,
         settings: settings,
-        currentStart: currentStart,
-        currentEnd: currentEnd,
-        previousStart: previousStart,
-        previousEnd: previousEnd,
-        periodLabel: 'Monthly summary',
+        at: due,
+        weekly: weekly,
       );
       await _transport.show(
-        id: notificationId(company.id, 'monthly_now', monthKey),
-        title: summary.title,
-        body: summary.body,
+        id: notificationId(company.id, '${kind}_now', dueKey),
+        title: result?.title ?? genericTitle,
+        body: result?.body ?? genericBody,
         channel: NotificationChannelSpec.summaries,
         payload: payload,
       );
-      await store.markDelivered(company.id, monthKey, now);
+      await store.markDelivered(company.id, dueKey, now);
     }
-
-    final nextAt = _nextMonthlyOccurrence(settings, now);
-    await _transport.schedule(
-      id: scheduledId,
-      title: '${company.name}: Monthly summary ready',
-      body: settings.hideSensitiveAmounts
-          ? 'Tap to review your monthly financial summary.'
-          : 'Open Paypr to view your monthly totals, top categories, and comparison.',
-      scheduledAt: nextAt,
+    final summary =
+        _android == null || next.difference(now) <= const Duration(hours: 6)
+        ? await _calculateSummary(
+            db: db,
+            userId: userId,
+            company: company,
+            settings: settings,
+            at: next,
+            weekly: weekly,
+          )
+        : null;
+    await schedule(
+      id: id,
+      at: next,
+      rule: _summaryRule(settings, weekly),
+      repeat: weekly ? 'weekly' : 'month_end',
+      title: genericTitle,
+      body: genericBody,
       channel: NotificationChannelSpec.summaries,
       payload: payload,
+      summary: summary,
+      window: window,
     );
-    nextIds.add(scheduledId);
+  }
+
+  Future<({String title, String body})?> _calculateSummary({
+    required AppDatabase db,
+    required String userId,
+    required Company company,
+    required NotificationSettings settings,
+    required DateTime at,
+    required bool weekly,
+  }) async {
+    DateTime day(int offset) => DateTime(at.year, at.month, at.day + offset);
+    final start = weekly ? day(-6) : DateTime(at.year, at.month);
+    try {
+      return await _buildPeriodSummaryMessage(
+        db: db,
+        userId: userId,
+        company: company,
+        settings: settings,
+        currentStart: start,
+        currentEnd: at,
+        previousStart: weekly
+            ? day(-13)
+            : DateTime(start.year, start.month - 1),
+        previousEnd: weekly ? day(-7) : DateTime(start.year, start.month, 0),
+        periodLabel: weekly ? 'Weekly summary' : 'Monthly summary',
+      );
+    } catch (error) {
+      debugPrint('Summary calculation unavailable: ${error.runtimeType}');
+      return null;
+    }
+  }
+
+  /// This worker updates content for the original occurrence only.
+  static Future<void> refreshAndroidFinancialData({
+    required AppDatabase db,
+    required String userId,
+    required String workspaceId,
+    required DateTime now,
+  }) async {
+    if (instance._android == null) return;
+    final hasExpense = await instance._hasExpenseRecordedOnDay(
+      db,
+      workspaceId,
+      now,
+    );
+    await FlutterLocalNotificationTransport.androidAlarms.invokeMethod<void>(
+      'financialDataChanged',
+      {'user': userId, 'workspace': workspaceId, 'expenseToday': hasExpense},
+    );
+  }
+
+  static Future<void> prepareAndroidSummary(int id) async {
+    final bridge = FlutterLocalNotificationTransport.androidAlarms;
+    final encoded = await bridge.invokeMethod<String>('preparation', id);
+    if (encoded == null) return;
+    final plan = jsonDecode(encoded) as Map<String, dynamic>;
+    final user = plan['user'] as String;
+    final workspace = plan['workspace'] as String;
+    final at = DateTime.parse(plan['wall'] as String);
+    final db = AppDatabase(null, user);
+    try {
+      final company = await loadNotificationCompany(db, workspace);
+      if (company == null) return;
+      final settings = await NotificationPreferencesStore(
+        db,
+      ).loadSettings(workspace);
+      final weekly = plan['repeat'] == 'weekly';
+      if (!settings.enabled ||
+          !(weekly
+              ? settings.weeklySummaryEnabled
+              : settings.monthlySummaryEnabled) ||
+          plan['privacy'] != settings.hideSensitiveAmounts.toString() ||
+          plan['rule'] != _summaryRule(settings, weekly)) {
+        return;
+      }
+      final calculatedAt = DateTime.now();
+      final summary = await instance._calculateSummary(
+        db: db,
+        userId: user,
+        company: company,
+        settings: settings,
+        at: at,
+        weekly: weekly,
+      );
+      if (summary == null) throw StateError('Summary calculation unavailable');
+      await bridge.invokeMethod<void>('prepared', {
+        'id': id,
+        'wall': plan['wall'],
+        'privacy': plan['privacy'],
+        'workspace': workspace,
+        'user': user,
+        'rule': plan['rule'],
+        'calculatedAt': calculatedAt.millisecondsSinceEpoch,
+        'summaryTitle': summary.title,
+        'summaryBody': summary.body,
+      });
+    } finally {
+      await db.close();
+    }
   }
 
   Future<({String title, String body})> _buildPeriodSummaryMessage({
@@ -650,15 +907,17 @@ class NotificationService {
         final topEntry = byCategory.entries.isEmpty
             ? null
             : (byCategory.entries.toList()
-                  ..sort((a, b) => b.value.compareTo(a.value)))
-                .first;
-        final topCategory =
-            topEntry != null ? (catNames[topEntry.key] ?? 'Other') : null;
+                    ..sort((a, b) => b.value.compareTo(a.value)))
+                  .first;
+        final topCategory = topEntry != null
+            ? (catNames[topEntry.key] ?? 'Other')
+            : null;
 
         final comparison = _formatPeriodComparison(totalCents, prevTotalCents);
         if (settings.hideSensitiveAmounts) {
-          final topPart =
-              topCategory != null ? 'Top category: $topCategory. ' : '';
+          final topPart = topCategory != null
+              ? 'Top category: $topCategory. '
+              : '';
           return (
             title: '${company.name}: $periodLabel',
             body: '$topPart$comparison',
@@ -682,16 +941,23 @@ class NotificationService {
     }
 
     // Ledger mode summary
-    final vouchers = await (db.select(db.vouchers)
-          ..where(
-            (t) =>
-                t.companyId.equals(company.id) &
-                t.isDeleted.equals(false) &
-                t.status.isNotValue('draft') &
-                t.date.isBiggerOrEqualValue(start) &
-                t.date.isSmallerOrEqualValue(end),
-          ))
-        .get();
+    final vouchers =
+        await (db.select(db.vouchers)..where(
+              (t) =>
+                  t.companyId.equals(company.id) &
+                  t.isDeleted.equals(false) &
+                  t.status.isNotIn(const [
+                    'draft',
+                    'onHold',
+                    'voided',
+                    'cancelled',
+                    'rejected',
+                    'expired',
+                  ]) &
+                  t.date.isBiggerOrEqualValue(start) &
+                  t.date.isSmallerOrEqualValue(end),
+            ))
+            .get();
     var salesCents = 0;
     var purchaseCents = 0;
     for (final v in vouchers) {
@@ -748,6 +1014,37 @@ class NotificationService {
       currentRole: Role.admin,
       company: company,
     );
+    Future<void> showBudget({
+      required int id,
+      required String dedupeKey,
+      required String title,
+      required String body,
+      required String payload,
+    }) async {
+      if (_android case final android?) {
+        final posted = await android.showAndroidBudgetAlert(
+          id: id,
+          userId: userId,
+          workspaceId: company.id,
+          occurrence: dedupeKey,
+          hideSensitiveAmounts: settings.hideSensitiveAmounts,
+          title: title,
+          body: body,
+          payload: payload,
+        );
+        if (!posted) return;
+      } else {
+        await _transport.show(
+          id: id,
+          title: title,
+          body: body,
+          payload: payload,
+          channel: NotificationChannelSpec.alerts,
+        );
+      }
+      await store.markDelivered(company.id, dedupeKey, now);
+    }
+
     try {
       final budgets = await budgetRepo.getBudgets(includeInactive: false);
       for (final budget in budgets) {
@@ -755,7 +1052,9 @@ class NotificationService {
           budget,
           asOfDate: now,
         );
-        final periodKey = DateFormat('yyyy-MM-dd').format(progress.periodStartDate);
+        final periodKey = DateFormat(
+          'yyyy-MM-dd',
+        ).format(progress.periodStartDate);
         final warningThreshold = settings.budgetWarningThresholdPercent;
 
         if (progress.percentUsed >= 100.0) {
@@ -770,14 +1069,13 @@ class NotificationService {
           final body = settings.hideSensitiveAmounts
               ? '${progress.categoryName} has exceeded 100% of its budget.'
               : '${progress.categoryName}: ${CurrencyFormatter.formatCompact(progress.spentInCents, currencyCode: company.currencyCode)} spent of ${CurrencyFormatter.formatCompact(progress.effectiveAllocatedInCents, currencyCode: company.currencyCode)} (${progress.percentUsed.round()}%).';
-          await _transport.show(
+          await showBudget(
             id: notificationId(company.id, 'budget_exceeded', budget.id),
+            dedupeKey: dedupeKey,
             title: 'Budget exceeded: ${progress.categoryName}',
             body: body,
-            channel: NotificationChannelSpec.alerts,
             payload: payload,
           );
-          await store.markDelivered(company.id, dedupeKey, now);
         } else if (progress.percentUsed >= warningThreshold) {
           final dedupeKey = 'budget:${budget.id}:$periodKey:$warningThreshold';
           if (await store.hasDelivered(company.id, dedupeKey)) continue;
@@ -790,19 +1088,24 @@ class NotificationService {
           final body = settings.hideSensitiveAmounts
               ? '${progress.categoryName} reached ${progress.percentUsed.round()}% of its budget.'
               : '${progress.categoryName} is at ${progress.percentUsed.round()}% (${CurrencyFormatter.formatCompact(progress.remainingInCents, currencyCode: company.currencyCode)} left).';
-          await _transport.show(
+          await showBudget(
             id: notificationId(company.id, 'budget_warning', budget.id),
+            dedupeKey: dedupeKey,
             title: 'Budget alert: ${progress.categoryName}',
             body: body,
-            channel: NotificationChannelSpec.alerts,
             payload: payload,
           );
-          await store.markDelivered(company.id, dedupeKey, now);
         } else {
           // Spending dropped below threshold (e.g. transaction deleted/edited).
           await store.clearDeliveredPrefix(
             company.id,
             'budget:${budget.id}:$periodKey:',
+          );
+          await _transport.cancel(
+            notificationId(company.id, 'budget_warning', budget.id),
+          );
+          await _transport.cancel(
+            notificationId(company.id, 'budget_exceeded', budget.id),
           );
         }
       }
@@ -813,37 +1116,41 @@ class NotificationService {
 
   Future<void> _planRecurringReminders({
     required AppDatabase db,
-    required NotificationPreferencesStore store,
+    required Map<int, DateTime> previousDates,
     required Company company,
     required NotificationSettings settings,
     required DateTime now,
     required bool allowBackgroundDelivery,
-    required Set<int> nextIds,
+    required _ScheduleOccurrence schedule,
   }) async {
-    final rules = await (db.select(db.expenseRecurringRules)
-          ..where(
-            (t) =>
-                t.profileId.equals(company.id) &
-                t.isActive.equals(true) &
-                t.isDeleted.equals(false),
-          )
-          ..orderBy([(t) => OrderingTerm.asc(t.nextRunDate)])
-          ..limit(8))
-        .get();
+    final query = db.select(db.expenseRecurringRules)
+      ..where(
+        (t) =>
+            t.profileId.equals(company.id) &
+            t.isActive.equals(true) &
+            t.isDeleted.equals(false),
+      )
+      ..orderBy([(t) => OrderingTerm.asc(t.nextRunDate)]);
+    if (_android == null) query.limit(8);
+    final rules = await query.get();
 
     for (final rule in rules) {
-      if (rule.endDate != null && rule.nextRunDate.isAfter(rule.endDate!)) {
+      final interval = RecurringIntervalType.fromString(rule.intervalType);
+      var occurrence = rule.nextRunDate;
+      if (_android != null) {
+        final cutoff = DateTime(now.year, now.month, now.day - 1);
+        while (occurrence.isBefore(cutoff)) {
+          occurrence = RecurringService.advanceDate(
+            occurrence,
+            interval,
+            rule.intervalCount,
+          );
+        }
+      }
+      if (rule.endDate != null && occurrence.isAfter(rule.endDate!)) {
         continue;
       }
-      final runDay = DateTime(
-        rule.nextRunDate.year,
-        rule.nextRunDate.month,
-        rule.nextRunDate.day,
-        settings.recurringReminderHour,
-        settings.recurringReminderMinute,
-      );
-      final dueKey =
-          'recurring:${rule.id}:${DateFormat('yyyy-MM-dd').format(runDay)}';
+      final runAt = occurrence.toLocal();
       final payload = NotificationPayload(
         workspaceId: company.id,
         type: PayprNotificationType.recurringReminder,
@@ -852,84 +1159,90 @@ class NotificationService {
       ).encode();
 
       final template = _decodeRecurringTemplate(rule.templateJson);
-      final amountText = settings.hideSensitiveAmounts || template.amountInCents <= 0
+      final amountText =
+          settings.hideSensitiveAmounts || template.amountInCents <= 0
           ? ''
           : ' (${CurrencyFormatter.formatCompact(template.amountInCents, currencyCode: company.currencyCode)})';
       final title = 'Recurring due: ${template.title}$amountText';
       final body = 'Scheduled in ${company.name}. Tap to review.';
 
-      if (allowBackgroundDelivery &&
-          !now.isBefore(runDay) &&
-          !(await store.hasDelivered(company.id, dueKey))) {
-        await _transport.show(
-          id: notificationId(company.id, 'recurring_now', dueKey),
-          title: title,
-          body: body,
-          channel: NotificationChannelSpec.reminders,
-          payload: payload,
-        );
-        await store.markDelivered(company.id, dueKey, now);
-      } else if (runDay.isAfter(now)) {
-        final scheduledId = notificationId(company.id, 'recurring', rule.id);
-        await _transport.schedule(
-          id: scheduledId,
-          title: title,
-          body: body,
-          scheduledAt: runDay,
-          channel: NotificationChannelSpec.reminders,
-          payload: payload,
-        );
-        nextIds.add(scheduledId);
+      final scheduledId = notificationId(company.id, 'recurring', rule.id);
+      if (!runAt.isAfter(now) &&
+          previousDates[scheduledId] != runAt &&
+          ((_android == null && !allowBackgroundDelivery) ||
+              now.difference(runAt) >= const Duration(days: 1))) {
+        continue;
       }
+      await schedule(
+        id: scheduledId,
+        rule:
+            'recurring_at:${interval.name}:${rule.intervalCount}:${rule.endDate?.toIso8601String()}:${runAt.hour}:${runAt.minute}:${runAt.second}',
+        repeat: 'recurring_${interval.name}',
+        intervalCount: rule.intervalCount,
+        endDate: rule.endDate,
+        title: title,
+        body: body,
+        at: runAt,
+        channel: NotificationChannelSpec.reminders,
+        payload: payload,
+      );
     }
   }
 
   Future<void> _planLedgerDueReminders({
     required AppDatabase db,
-    required NotificationPreferencesStore store,
+    required Map<int, DateTime> previousDates,
     required Company company,
     required NotificationSettings settings,
     required DateTime now,
     required bool allowBackgroundDelivery,
-    required Set<int> nextIds,
+    required _ScheduleOccurrence schedule,
   }) async {
-    final vouchers = await (db.select(db.vouchers)
-          ..where(
-            (t) =>
-                t.companyId.equals(company.id) &
-                t.isDeleted.equals(false) &
-                t.status.isNotValue('draft') &
-                t.dueDate.isNotNull() &
-                (t.type.equals(VoucherType.sales.name) |
-                    t.type.equals(VoucherType.purchase.name)),
-          )
-          ..orderBy([(t) => OrderingTerm.asc(t.dueDate)])
-          ..limit(24))
-        .get();
+    final vouchers =
+        await (db.select(db.vouchers)
+              ..where(
+                (t) =>
+                    t.companyId.equals(company.id) &
+                    t.isDeleted.equals(false) &
+                    t.status.isNotIn(const [
+                      'draft',
+                      'onHold',
+                      'voided',
+                      'cancelled',
+                      'rejected',
+                      'expired',
+                    ]) &
+                    t.dueDate.isBiggerOrEqualValue(
+                      DateTime(now.year, now.month, now.day - 1),
+                    ) &
+                    (t.type.equals(VoucherType.sales.name) |
+                        t.type.equals(VoucherType.purchase.name)),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.dueDate)]))
+            .get();
     if (vouchers.isEmpty) return;
 
-    final allocations = await (db.select(db.voucherAllocations)
-          ..where(
-            (t) =>
-                t.companyId.equals(company.id) & t.isDeleted.equals(false),
-          ))
-        .get();
+    final allocations =
+        await (db.select(db.voucherAllocations)..where(
+              (t) => t.companyId.equals(company.id) & t.isDeleted.equals(false),
+            ))
+            .get();
     final paidByTarget = <String, int>{};
     for (final alloc in allocations) {
       paidByTarget[alloc.targetVoucherId] =
           (paidByTarget[alloc.targetVoucherId] ?? 0) + alloc.amountInCents;
     }
 
-    final parties = await (db.select(db.parties)
-          ..where(
-            (t) => t.companyId.equals(company.id) & t.isDeleted.equals(false),
-          ))
-        .get();
+    final parties =
+        await (db.select(db.parties)..where(
+              (t) => t.companyId.equals(company.id) & t.isDeleted.equals(false),
+            ))
+            .get();
     final partyNames = {for (final p in parties) p.id: p.name};
 
     var scheduledCount = 0;
     for (final voucher in vouchers) {
-      if (scheduledCount >= 12) break;
+      if (_android == null && scheduledCount >= 12) break;
       final dueDate = voucher.dueDate;
       if (dueDate == null) continue;
       final remainingCents =
@@ -937,7 +1250,8 @@ class NotificationService {
       if (remainingCents <= 0) continue;
 
       final isReceivable = voucher.type == VoucherType.sales.name;
-      final partyName = partyNames[voucher.partyId] ??
+      final partyName =
+          partyNames[voucher.partyId] ??
           (isReceivable ? 'Customer' : 'Supplier');
       final dueAt = DateTime(
         dueDate.year,
@@ -946,8 +1260,6 @@ class NotificationService {
         settings.ledgerDueReminderHour,
         settings.ledgerDueReminderMinute,
       );
-      final dueKey =
-          'ledger_due:${voucher.id}:${DateFormat('yyyy-MM-dd').format(dueAt)}';
       final payload = NotificationPayload(
         workspaceId: company.id,
         type: PayprNotificationType.ledgerDueReminder,
@@ -966,30 +1278,23 @@ class NotificationService {
       final body =
           '${voucher.voucherNumber}$amountText in ${company.name}. Tap to review.';
 
-      if (allowBackgroundDelivery &&
-          !now.isBefore(dueAt) &&
-          !(await store.hasDelivered(company.id, dueKey))) {
-        await _transport.show(
-          id: notificationId(company.id, 'ledger_due_now', dueKey),
-          title: title,
-          body: body,
-          channel: NotificationChannelSpec.reminders,
-          payload: payload,
-        );
-        await store.markDelivered(company.id, dueKey, now);
-      } else if (dueAt.isAfter(now)) {
-        final scheduledId = notificationId(company.id, 'ledger_due', voucher.id);
-        await _transport.schedule(
-          id: scheduledId,
-          title: title,
-          body: body,
-          scheduledAt: dueAt,
-          channel: NotificationChannelSpec.reminders,
-          payload: payload,
-        );
-        nextIds.add(scheduledId);
-        scheduledCount++;
+      final scheduledId = notificationId(company.id, 'ledger_due', voucher.id);
+      if (!dueAt.isAfter(now) &&
+          previousDates[scheduledId] != dueAt &&
+          ((_android == null && !allowBackgroundDelivery) ||
+              now.difference(dueAt) >= const Duration(days: 1))) {
+        continue;
       }
+      await schedule(
+        id: scheduledId,
+        rule: 'ledger_due:${dueAt.toIso8601String()}',
+        title: title,
+        body: body,
+        at: dueAt,
+        channel: NotificationChannelSpec.reminders,
+        payload: payload,
+      );
+      scheduledCount++;
     }
   }
 
@@ -997,10 +1302,13 @@ class NotificationService {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
-        final title = (decoded['title'] ??
-                decoded['description'] ??
-                decoded['note'] ??
-                decoded['payee']) as String?;
+        final title =
+            (decoded['narration'] ??
+                    decoded['title'] ??
+                    decoded['description'] ??
+                    decoded['note'] ??
+                    decoded['payee'])
+                as String?;
         final amount = (decoded['amountInCents'] as num?)?.toInt() ?? 0;
         return (
           title: (title != null && title.trim().isNotEmpty)

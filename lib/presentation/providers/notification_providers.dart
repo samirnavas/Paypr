@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/notification_service.dart';
+import '../../core/services/notification_transport.dart';
 import '../../data/local/notification_preferences_store.dart';
 import '../../data/models/notification_settings.dart';
 import 'auth_providers.dart';
@@ -22,6 +25,10 @@ final notificationPermissionProvider = FutureProvider<bool>((ref) async {
   return service.areNotificationsEnabled();
 });
 
+final notificationExactAlarmAccessProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(notificationServiceProvider).hasExactAlarmAccess(),
+);
+
 final notificationSettingsProvider =
     FutureProvider.family<NotificationSettings, String>((
       ref,
@@ -32,112 +39,131 @@ final notificationSettingsProvider =
       return store.loadSettings(workspaceId);
     });
 
-/// Event-driven coordinator that keeps local notifications reconciled with
-/// active session state, workspace isolation, and Drift financial mutations.
+final notificationDiagnosticsProvider =
+    FutureProvider.autoDispose<NotificationDiagnostics>(
+      (ref) => ref
+          .watch(notificationServiceProvider)
+          .diagnostics(db: ref.watch(appDatabaseProvider)),
+    );
+
+/// Subscribes once per session and coalesces local financial changes.
 final notificationCoordinatorProvider = Provider<void>((ref) {
   final service = ref.watch(notificationServiceProvider);
   final session = ref.watch(profileSessionProvider);
   final auth = ref.watch(authControllerProvider);
   if (auth.isLoading) return;
 
-  if (session is UnauthenticatedSessionState || session is SessionErrorState) {
-    Future.microtask(() async {
-      if (ref.mounted) await service.cancelAll();
-    });
+  final userId = ref.watch(activeUserIdProvider);
+  final guest = session is GuestReadySessionState && userId != 'usr_default';
+  final ready = session is ActiveProfileReadySessionState ? session : null;
+  if (ready == null && !guest) {
+    if (session is UnauthenticatedSessionState ||
+        session is NoAccessibleWorkspaceSessionState) {
+      unawaited(service.cancelAll().catchError(_logNotificationError));
+    }
     return;
   }
 
-  if (session is! ActiveProfileReadySessionState) return;
   final company = ref.watch(activeCompanyProvider);
-  if (company.id != session.activeProfile.id) return;
-
-  final transfer = ref.watch(guestTransferProvider);
-  if (transfer != null &&
-      ref.read(guestTransferProvider.notifier).isPendingWorkspace(company.id)) {
+  if (company.id.isEmpty ||
+      (ready != null && company.id != ready.activeProfile.id)) {
     return;
   }
-
+  final transfer = ref.watch(guestTransferProvider);
+  final transferController = ref.read(guestTransferProvider.notifier);
+  final ids = {
+    company.id,
+    ...?ready?.availableProfiles.map((profile) => profile.id),
+  };
+  if (transfer != null) ids.removeWhere(transferController.isPendingWorkspace);
   final db = ref.watch(appDatabaseProvider);
+  final store = NotificationPreferencesStore(db);
   Timer? debounce;
+  var disposed = false;
+  var evaluateBudgets = false;
 
-  void scheduleReconcile({bool evaluateBudgets = false}) {
-    debounce?.cancel();
-    debounce = Timer(const Duration(milliseconds: 350), () {
-      if (!ref.mounted) return;
-      unawaited(
-        service.reconcileWorkspace(
-          db: db,
-          userId: session.userId,
-          company: company,
-          evaluateBudgetAlerts: evaluateBudgets,
-        ),
+  Future<void> reconcile({bool initial = false}) async {
+    if (disposed) return;
+    if (initial) await service.retainWorkspaces(userId, ids);
+    final budgets = evaluateBudgets;
+    evaluateBudgets = false;
+    final configured = await store.configuredWorkspaces();
+    for (final id in ids) {
+      if (disposed) return;
+      if (id != company.id && !configured.contains(id)) continue;
+      final target = await loadNotificationCompany(db, id);
+      if (disposed) return;
+      if (target == null) continue;
+      await service.reconcileWorkspace(
+        db: db,
+        userId: userId,
+        company: target,
+        evaluateBudgetAlerts: budgets,
       );
-    });
+    }
   }
 
-  // Initial scope save & reconciliation for this workspace.
-  Future.microtask(() async {
-    if (!ref.mounted) return;
-    await NotificationService.saveBackgroundScope(
-      userId: session.userId,
-      workspaceId: company.id,
-    );
-    if (!ref.mounted) return;
-    await service.reconcileWorkspace(
-      db: db,
-      userId: session.userId,
-      company: company,
-    );
-  });
-
-  // React to Drift mutations in financial records and notification settings.
-  final budgetSub = db
+  Future.microtask(
+    () => reconcile(initial: true),
+  ).catchError(_logNotificationError);
+  final changes = db
       .tableUpdates(
         TableUpdateQuery.onAllTables([
           db.expenseTransactions,
           db.expenseBudgets,
-        ]),
-      )
-      .listen((_) => scheduleReconcile(evaluateBudgets: true));
-
-  final scheduleSub = db
-      .tableUpdates(
-        TableUpdateQuery.onAllTables([
+          db.expenseCategories,
           db.expenseRecurringRules,
           db.vouchers,
           db.voucherAllocations,
           db.parties,
-          db.userPreferences,
         ]),
       )
-      .listen((_) => scheduleReconcile(evaluateBudgets: false));
-
+      .listen((_) {
+        evaluateBudgets = true;
+        debounce?.cancel();
+        debounce = Timer(const Duration(milliseconds: 350), () {
+          unawaited(reconcile().catchError(_logNotificationError));
+        });
+      });
   ref.onDispose(() {
+    disposed = true;
     debounce?.cancel();
-    budgetSub.cancel();
-    scheduleSub.cancel();
+    changes.cancel();
   });
 });
+
+void _logNotificationError(Object error, StackTrace stack) {
+  debugPrint(
+    'Offline notification reconciliation failed: ${error.runtimeType}',
+  );
+}
 
 Future<void> updateWorkspaceNotificationSettings({
   required WidgetRef ref,
   required String workspaceId,
   required NotificationSettings settings,
 }) async {
-  final db = ref.read(appDatabaseProvider);
-  final store = NotificationPreferencesStore(db);
-  await store.saveSettings(workspaceId, settings);
-  ref.invalidate(notificationSettingsProvider(workspaceId));
-
   final session = ref.read(profileSessionProvider);
-  if (session is ActiveProfileReadySessionState) {
-    final company = ref.read(activeCompanyProvider);
-    if (company.id == workspaceId) {
-      await ref.read(notificationServiceProvider).reconcileWorkspace(
-            db: db,
-            userId: session.userId,
-            company: company,
-          );
-    }
+  final active = ref.read(activeCompanyProvider);
+  final userId = ref.read(activeUserIdProvider);
+  final authorized = session is ActiveProfileReadySessionState
+      ? session.activeProfile.id == workspaceId ||
+            session.availableProfiles.any(
+              (profile) => profile.id == workspaceId,
+            )
+      : session is GuestReadySessionState && active.id == workspaceId;
+  if (!authorized) return;
+
+  final db = ref.read(appDatabaseProvider);
+  final service = ref.read(notificationServiceProvider);
+  final company = await loadNotificationCompany(db, workspaceId);
+  if (!ref.context.mounted || company == null) return;
+  await NotificationPreferencesStore(db).saveSettings(workspaceId, settings);
+  if (ref.context.mounted) {
+    ref.invalidate(notificationSettingsProvider(workspaceId));
+  }
+  await service.reconcileWorkspace(db: db, userId: userId, company: company);
+  if (!kReleaseMode && ref.context.mounted) {
+    ref.invalidate(notificationDiagnosticsProvider);
   }
 }

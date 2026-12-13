@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,6 +29,7 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
   String? _selectedWorkspaceId;
+  bool _runningTest = false;
 
   static const _weekdayNames = <int, String>{
     DateTime.monday: 'Monday',
@@ -38,6 +40,131 @@ class _NotificationSettingsScreenState
     DateTime.saturday: 'Saturday',
     DateTime.sunday: 'Sunday',
   };
+
+  Future<void> _testNotification(bool scheduled) async {
+    setState(() => _runningTest = true);
+    try {
+      await ref
+          .read(notificationServiceProvider)
+          .testNotification(scheduled: scheduled);
+    } finally {
+      if (mounted) {
+        setState(() => _runningTest = false);
+        ref.invalidate(notificationDiagnosticsProvider);
+      }
+    }
+  }
+
+  Widget _diagnostics(BuildContext context) {
+    final diagnostics = ref.watch(notificationDiagnosticsProvider);
+    return diagnostics.when(
+      loading: () => const Center(child: CircularProgressIndicator.adaptive()),
+      error: (_, _) => AdaptiveButton(
+        type: AdaptiveButtonType.secondary,
+        onPressed: () => ref.invalidate(notificationDiagnosticsProvider),
+        child: const Text('Retry notification diagnostics'),
+      ),
+      data: (data) {
+        final localizations = MaterialLocalizations.of(context);
+        String timestamp(DateTime? at, String fallback) => at == null
+            ? fallback
+            : '${localizations.formatShortDate(at)} · ${TimeOfDay.fromDateTime(at).format(context)}';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              title: const Text('Notification permission'),
+              subtitle: Text(data.enabled ? 'Allowed' : 'Blocked'),
+            ),
+            ListTile(
+              title: const Text('Scheduling mode'),
+              subtitle: Text(data.mode),
+            ),
+            ListTile(
+              title: const Text('Device timezone'),
+              subtitle: Text(data.timezone),
+            ),
+            if (data.background case final background?)
+              ListTile(
+                title: const Text('Background power'),
+                subtitle: Text(background),
+                onTap: () => ref
+                    .read(notificationServiceProvider)
+                    .openAndroidPowerSettings(),
+              ),
+            ListTile(
+              title: const Text('Next scheduled notification'),
+              subtitle: Text(timestamp(data.next, 'None reported')),
+            ),
+            ListTile(
+              title: const Text('Pending notifications'),
+              subtitle: Text('${data.count}'),
+            ),
+            ListTile(
+              title: const Text('Last execution'),
+              subtitle: Text(
+                data.last == null
+                    ? 'No delivery status recorded'
+                    : '${data.last} · ${timestamp(data.lastAt, '')}',
+              ),
+            ),
+            if (data.blockedChannels.isNotEmpty)
+              ListTile(
+                title: const Text('Blocked Android channels'),
+                subtitle: Text(data.blockedChannels.join(', ')),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  AdaptiveButton(
+                    type: AdaptiveButtonType.secondary,
+                    onPressed: !data.enabled || _runningTest
+                        ? null
+                        : () => _testNotification(false),
+                    child: const Text('Send test now'),
+                  ),
+                  AdaptiveButton(
+                    type: AdaptiveButtonType.secondary,
+                    onPressed: !data.enabled || _runningTest
+                        ? null
+                        : () => _testNotification(true),
+                    child: const Text('Schedule one-minute test'),
+                  ),
+                  AdaptiveButton(
+                    type: AdaptiveButtonType.text,
+                    onPressed: () =>
+                        ref.invalidate(notificationDiagnosticsProvider),
+                    child: const Text('Refresh status'),
+                  ),
+                  if (data.mode == 'Inexact')
+                    AdaptiveButton(
+                      type: AdaptiveButtonType.secondary,
+                      onPressed: () => ref
+                          .read(notificationServiceProvider)
+                          .requestExactAlarmAccess(),
+                      child: const Text('Allow exact alarms'),
+                    ),
+                  if ((data.mode == 'Inexact' ||
+                          data.mode.startsWith('Exact')) &&
+                      (!data.enabled || data.blockedChannels.isNotEmpty))
+                    AdaptiveButton(
+                      type: AdaptiveButtonType.secondary,
+                      onPressed: () => ref
+                          .read(notificationServiceProvider)
+                          .openAndroidNotificationSettings(),
+                      child: const Text('Open system notification settings'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +189,9 @@ class _NotificationSettingsScreenState
 
     final settingsAsync = ref.watch(notificationSettingsProvider(workspaceId));
     final permissionAsync = ref.watch(notificationPermissionProvider);
+    final needsExactAlarmAccess =
+        kReleaseMode &&
+        ref.watch(notificationExactAlarmAccessProvider).value == false;
 
     return AdaptiveScaffold(
       title: 'Notifications',
@@ -100,13 +230,22 @@ class _NotificationSettingsScreenState
                               .requestPermission();
                           ref.invalidate(notificationPermissionProvider);
                           if (granted && mounted) {
-                            await updateWorkspaceNotificationSettings(
-                              ref: ref,
-                              workspaceId: workspaceId,
-                              settings: settings,
-                            );
+                            ref.invalidate(notificationCoordinatorProvider);
+                            if (!kReleaseMode) {
+                              ref.invalidate(notificationDiagnosticsProvider);
+                            }
                           }
                         },
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (hasPermission && needsExactAlarmAccess) ...[
+                      AdaptiveButton(
+                        type: AdaptiveButtonType.secondary,
+                        onPressed: () => ref
+                            .read(notificationServiceProvider)
+                            .requestExactAlarmAccess(),
+                        child: const Text('Allow exact alarms'),
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -177,7 +316,9 @@ class _NotificationSettingsScreenState
                           onChanged: settings.enabled
                               ? (value) => _save(
                                   workspaceId,
-                                  settings.copyWith(hideSensitiveAmounts: value),
+                                  settings.copyWith(
+                                    hideSensitiveAmounts: value,
+                                  ),
                                 )
                               : null,
                         ),
@@ -276,9 +417,11 @@ class _NotificationSettingsScreenState
                             ),
                           const Divider(height: 1),
                           SwitchListTile.adaptive(
-                            title: const Text('Recurring transaction reminders'),
+                            title: const Text(
+                              'Recurring transaction reminders',
+                            ),
                             subtitle: const Text(
-                              'Notify on scheduled recurring transaction dates',
+                              'Notify at each recurring transaction?s scheduled time',
                             ),
                             value: settings.recurringRemindersEnabled,
                             onChanged: settings.enabled
@@ -290,21 +433,6 @@ class _NotificationSettingsScreenState
                                   )
                                 : null,
                           ),
-                          if (settings.recurringRemindersEnabled)
-                            _timeTile(
-                              context,
-                              isIos: isIos,
-                              enabled: settings.enabled,
-                              title: 'Recurring reminder time',
-                              time: settings.recurringReminderTime,
-                              onPicked: (t) => _save(
-                                workspaceId,
-                                settings.copyWith(
-                                  recurringReminderHour: t.hour,
-                                  recurringReminderMinute: t.minute,
-                                ),
-                              ),
-                            ),
                         ] else ...[
                           SwitchListTile.adaptive(
                             title: const Text(
@@ -411,7 +539,7 @@ class _NotificationSettingsScreenState
                         SwitchListTile.adaptive(
                           title: const Text('Monthly summary'),
                           subtitle: const Text(
-                            'Monthly spending totals and previous-month comparison',
+                            'Monthly totals and comparison on the last day of each month',
                           ),
                           value: settings.monthlySummaryEnabled,
                           onChanged: settings.enabled
@@ -423,51 +551,28 @@ class _NotificationSettingsScreenState
                                 )
                               : null,
                         ),
-                        if (settings.monthlySummaryEnabled) ...[
-                          ListTile(
-                            enabled: settings.enabled,
-                            title: const Text('Monthly summary day'),
-                            trailing: DropdownButton<int>(
-                              value: settings.monthlySummaryDay,
-                              underline: const SizedBox.shrink(),
-                              items: [
-                                for (var day = 1; day <= 28; day++)
-                                  DropdownMenuItem(
-                                    value: day,
-                                    child: Text('Day $day'),
-                                  ),
-                              ],
-                              onChanged: settings.enabled
-                                  ? (val) {
-                                      if (val != null) {
-                                        _save(
-                                          workspaceId,
-                                          settings.copyWith(
-                                            monthlySummaryDay: val,
-                                          ),
-                                        );
-                                      }
-                                    }
-                                  : null,
-                            ),
-                          ),
+                        if (settings.monthlySummaryEnabled)
                           _timeTile(
                             context,
                             isIos: isIos,
                             enabled: settings.enabled,
                             title: 'Monthly summary time',
                             time: settings.monthlySummaryTime,
-                            onPicked: (t) => _save(
+                            onPicked: (time) => _save(
                               workspaceId,
                               settings.copyWith(
-                                monthlySummaryHour: t.hour,
-                                monthlySummaryMinute: t.minute,
+                                monthlySummaryHour: time.hour,
+                                monthlySummaryMinute: time.minute,
                               ),
                             ),
                           ),
-                        ],
                       ],
                     ),
+                    if (!kReleaseMode) ...[
+                      const SizedBox(height: 24),
+                      const AdaptiveSectionHeader(title: 'DIAGNOSTICS'),
+                      _diagnostics(context),
+                    ],
                     const SizedBox(height: 32),
                   ],
                 );
@@ -508,7 +613,11 @@ class _NotificationSettingsScreenState
       onTap: !enabled
           ? null
           : () async {
-              final picked = await _pickTime(context, isIos: isIos, initial: time);
+              final picked = await _pickTime(
+                context,
+                isIos: isIos,
+                initial: time,
+              );
               if (picked != null) onPicked(picked);
             },
     );

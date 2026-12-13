@@ -33,14 +33,11 @@ class NotificationSettings {
   final int weeklySummaryHour;
   final int weeklySummaryMinute;
   final bool monthlySummaryEnabled;
-  final int monthlySummaryDay; // 1..28
   final int monthlySummaryHour;
   final int monthlySummaryMinute;
   final bool budgetAlertsEnabled;
   final int budgetWarningThresholdPercent;
   final bool recurringRemindersEnabled;
-  final int recurringReminderHour;
-  final int recurringReminderMinute;
   final bool ledgerDueRemindersEnabled;
   final int ledgerDueReminderHour;
   final int ledgerDueReminderMinute;
@@ -56,14 +53,11 @@ class NotificationSettings {
     this.weeklySummaryHour = 19,
     this.weeklySummaryMinute = 0,
     this.monthlySummaryEnabled = true,
-    this.monthlySummaryDay = 1,
-    this.monthlySummaryHour = 9,
-    this.monthlySummaryMinute = 0,
+    this.monthlySummaryHour = 23,
+    this.monthlySummaryMinute = 59,
     this.budgetAlertsEnabled = true,
     this.budgetWarningThresholdPercent = 80,
     this.recurringRemindersEnabled = true,
-    this.recurringReminderHour = 9,
-    this.recurringReminderMinute = 0,
     this.ledgerDueRemindersEnabled = true,
     this.ledgerDueReminderHour = 9,
     this.ledgerDueReminderMinute = 0,
@@ -76,8 +70,6 @@ class NotificationSettings {
       TimeOfDay(hour: weeklySummaryHour, minute: weeklySummaryMinute);
   TimeOfDay get monthlySummaryTime =>
       TimeOfDay(hour: monthlySummaryHour, minute: monthlySummaryMinute);
-  TimeOfDay get recurringReminderTime =>
-      TimeOfDay(hour: recurringReminderHour, minute: recurringReminderMinute);
   TimeOfDay get ledgerDueReminderTime =>
       TimeOfDay(hour: ledgerDueReminderHour, minute: ledgerDueReminderMinute);
 
@@ -100,14 +92,11 @@ class NotificationSettings {
     int? weeklySummaryHour,
     int? weeklySummaryMinute,
     bool? monthlySummaryEnabled,
-    int? monthlySummaryDay,
     int? monthlySummaryHour,
     int? monthlySummaryMinute,
     bool? budgetAlertsEnabled,
     int? budgetWarningThresholdPercent,
     bool? recurringRemindersEnabled,
-    int? recurringReminderHour,
-    int? recurringReminderMinute,
     bool? ledgerDueRemindersEnabled,
     int? ledgerDueReminderHour,
     int? ledgerDueReminderMinute,
@@ -124,7 +113,6 @@ class NotificationSettings {
       weeklySummaryMinute: weeklySummaryMinute ?? this.weeklySummaryMinute,
       monthlySummaryEnabled:
           monthlySummaryEnabled ?? this.monthlySummaryEnabled,
-      monthlySummaryDay: monthlySummaryDay ?? this.monthlySummaryDay,
       monthlySummaryHour: monthlySummaryHour ?? this.monthlySummaryHour,
       monthlySummaryMinute: monthlySummaryMinute ?? this.monthlySummaryMinute,
       budgetAlertsEnabled: budgetAlertsEnabled ?? this.budgetAlertsEnabled,
@@ -132,10 +120,6 @@ class NotificationSettings {
           budgetWarningThresholdPercent ?? this.budgetWarningThresholdPercent,
       recurringRemindersEnabled:
           recurringRemindersEnabled ?? this.recurringRemindersEnabled,
-      recurringReminderHour:
-          recurringReminderHour ?? this.recurringReminderHour,
-      recurringReminderMinute:
-          recurringReminderMinute ?? this.recurringReminderMinute,
       ledgerDueRemindersEnabled:
           ledgerDueRemindersEnabled ?? this.ledgerDueRemindersEnabled,
       ledgerDueReminderHour:
@@ -156,14 +140,11 @@ class NotificationSettings {
     'weeklySummaryHour': weeklySummaryHour,
     'weeklySummaryMinute': weeklySummaryMinute,
     'monthlySummaryEnabled': monthlySummaryEnabled,
-    'monthlySummaryDay': monthlySummaryDay,
     'monthlySummaryHour': monthlySummaryHour,
     'monthlySummaryMinute': monthlySummaryMinute,
     'budgetAlertsEnabled': budgetAlertsEnabled,
     'budgetWarningThresholdPercent': budgetWarningThresholdPercent,
     'recurringRemindersEnabled': recurringRemindersEnabled,
-    'recurringReminderHour': recurringReminderHour,
-    'recurringReminderMinute': recurringReminderMinute,
     'ledgerDueRemindersEnabled': ledgerDueRemindersEnabled,
     'ledgerDueReminderHour': ledgerDueReminderHour,
     'ledgerDueReminderMinute': ledgerDueReminderMinute,
@@ -177,8 +158,6 @@ class NotificationSettings {
         (v is num ? v.toInt() : fallback).clamp(0, 59);
     int clampWeekday(Object? v, int fallback) =>
         (v is num ? v.toInt() : fallback).clamp(1, 7);
-    int clampDay(Object? v, int fallback) =>
-        (v is num ? v.toInt() : fallback).clamp(1, 28);
     int clampThreshold(Object? v, int fallback) =>
         (v is num ? v.toInt() : fallback).clamp(50, 100);
 
@@ -195,9 +174,8 @@ class NotificationSettings {
       weeklySummaryHour: clampHour(json['weeklySummaryHour'], 19),
       weeklySummaryMinute: clampMinute(json['weeklySummaryMinute'], 0),
       monthlySummaryEnabled: json['monthlySummaryEnabled'] as bool? ?? true,
-      monthlySummaryDay: clampDay(json['monthlySummaryDay'], 1),
-      monthlySummaryHour: clampHour(json['monthlySummaryHour'], 9),
-      monthlySummaryMinute: clampMinute(json['monthlySummaryMinute'], 0),
+      monthlySummaryHour: clampHour(json['monthlySummaryHour'], 23),
+      monthlySummaryMinute: clampMinute(json['monthlySummaryMinute'], 59),
       budgetAlertsEnabled: json['budgetAlertsEnabled'] as bool? ?? true,
       budgetWarningThresholdPercent: clampThreshold(
         json['budgetWarningThresholdPercent'],
@@ -205,8 +183,6 @@ class NotificationSettings {
       ),
       recurringRemindersEnabled:
           json['recurringRemindersEnabled'] as bool? ?? true,
-      recurringReminderHour: clampHour(json['recurringReminderHour'], 9),
-      recurringReminderMinute: clampMinute(json['recurringReminderMinute'], 0),
       ledgerDueRemindersEnabled:
           json['ledgerDueRemindersEnabled'] as bool? ?? true,
       ledgerDueReminderHour: clampHour(json['ledgerDueReminderHour'], 9),
@@ -241,14 +217,12 @@ class NotificationSettings {
           weeklySummaryHour == other.weeklySummaryHour &&
           weeklySummaryMinute == other.weeklySummaryMinute &&
           monthlySummaryEnabled == other.monthlySummaryEnabled &&
-          monthlySummaryDay == other.monthlySummaryDay &&
           monthlySummaryHour == other.monthlySummaryHour &&
           monthlySummaryMinute == other.monthlySummaryMinute &&
           budgetAlertsEnabled == other.budgetAlertsEnabled &&
-          budgetWarningThresholdPercent == other.budgetWarningThresholdPercent &&
+          budgetWarningThresholdPercent ==
+              other.budgetWarningThresholdPercent &&
           recurringRemindersEnabled == other.recurringRemindersEnabled &&
-          recurringReminderHour == other.recurringReminderHour &&
-          recurringReminderMinute == other.recurringReminderMinute &&
           ledgerDueRemindersEnabled == other.ledgerDueRemindersEnabled &&
           ledgerDueReminderHour == other.ledgerDueReminderHour &&
           ledgerDueReminderMinute == other.ledgerDueReminderMinute &&
@@ -265,14 +239,11 @@ class NotificationSettings {
     weeklySummaryHour,
     weeklySummaryMinute,
     monthlySummaryEnabled,
-    monthlySummaryDay,
     monthlySummaryHour,
     monthlySummaryMinute,
     budgetAlertsEnabled,
     budgetWarningThresholdPercent,
     recurringRemindersEnabled,
-    recurringReminderHour,
-    recurringReminderMinute,
     ledgerDueRemindersEnabled,
     ledgerDueReminderHour,
     ledgerDueReminderMinute,

@@ -7,13 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.BackoffPolicy
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -41,7 +38,6 @@ internal object WidgetBackground {
     private const val contextKey = "widget_background_context"
     private const val dueKey = "recurring_due"
     private const val deadlineKey = "scheduled_deadline"
-    private const val periodicKey = "periodic_notification_check"
     private const val immediate = "paypr.widget.refresh"
     private const val periodicWork = "paypr.notifications.periodic"
     val execution = Mutex()
@@ -102,6 +98,7 @@ internal object WidgetBackground {
         } else {
             null
         }
+        WorkManager.getInstance(context).cancelUniqueWork(periodicWork)
         if (next == null && previous == 0L) return
         val manager = WorkManager.getInstance(context)
         if (next != null && next != running) {
@@ -120,18 +117,6 @@ internal object WidgetBackground {
             manager.cancelUniqueWork(workName(previous))
         }
         prefs.edit().putLong(deadlineKey, next ?: 0L).apply()
-        if (scope(context) != null) {
-            manager.enqueueUniquePeriodicWork(
-                periodicWork,
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<WidgetBackgroundWorker>(6, TimeUnit.HOURS)
-                    .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-                    .setInputData(workDataOf(periodicKey to true))
-                    .build(),
-            )
-        } else {
-            manager.cancelUniqueWork(periodicWork)
-        }
     }
 
     private fun nextMidnight(): Long = Calendar.getInstance().apply {
@@ -143,7 +128,6 @@ internal object WidgetBackground {
     }.timeInMillis
 
     fun deadline(worker: WorkerParameters) = worker.inputData.getLong(deadlineKey, 0L)
-    fun isPeriodic(worker: WorkerParameters) = worker.inputData.getBoolean(periodicKey, false)
 
     private fun workName(deadline: Long) = "paypr.widget.scheduled.$deadline"
 }
@@ -158,9 +142,22 @@ class WidgetClockReceiver : BroadcastReceiver() {
 class WidgetBackgroundWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
     private val deadline = WidgetBackground.deadline(params)
-    private val periodic = WidgetBackground.isPeriodic(params)
+    private val preparationId = NotificationAlarms.preparationId(params.inputData)
 
     override suspend fun doWork(): Result = WidgetBackground.execution.withLock {
+        if (preparationId >= 0) {
+            return@withLock try {
+                withContext(Dispatchers.Main) { runFlutter(false) }
+                Result.success()
+            } catch (_: TimeoutCancellationException) {
+                Result.retry()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("PayprNotifications", "Summary preparation failed", error)
+                Result.retry()
+            }
+        }
         runRefresh()
     }
 
@@ -168,7 +165,7 @@ class WidgetBackgroundWorker(context: Context, params: WorkerParameters) :
         if (WidgetBackground.scope(applicationContext) == null) return Result.success()
         val installed = WidgetBackground.isInstalled(applicationContext)
         val startingDue = WidgetBackground.due(applicationContext)
-        if (!periodic && !installed && startingDue !in 1L..System.currentTimeMillis()) {
+        if (!installed && startingDue !in 1L..System.currentTimeMillis()) {
             WidgetBackground.reschedule(applicationContext, deadline)
             return Result.success()
         }
@@ -200,6 +197,7 @@ class WidgetBackgroundWorker(context: Context, params: WorkerParameters) :
                         try {
                             val flutter = FlutterEngine(applicationContext)
                             engine = flutter
+                            NotificationAlarms.bind(applicationContext, flutter.dartExecutor.binaryMessenger)
                             val channel = MethodChannel(
                                 flutter.dartExecutor.binaryMessenger, WidgetBackground.channel,
                             )
@@ -209,7 +207,9 @@ class WidgetBackgroundWorker(context: Context, params: WorkerParameters) :
                                     return@setMethodCallHandler
                                 }
                                 result.success(null)
-                                channel.invokeMethod("run", installed, object : MethodChannel.Result {
+                                val method = if (preparationId >= 0) "prepareNotification" else "run"
+                                val argument = if (preparationId >= 0) preparationId else installed
+                                channel.invokeMethod(method, argument, object : MethodChannel.Result {
                                     override fun success(value: Any?) {
                                         if (!continuation.isActive) return
                                         val reply = value as? Map<*, *>

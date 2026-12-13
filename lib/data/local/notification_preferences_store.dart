@@ -19,12 +19,20 @@ class NotificationPreferencesStore {
 
   NotificationPreferencesStore(this._db);
 
+  Future<Set<String>> configuredWorkspaces() async {
+    final rows = await (_db.select(
+      _db.userPreferences,
+    )..where((table) => table.key.isIn([settingsKey, scheduledIdsKey]))).get();
+    return rows.map((row) => row.profileId).whereType<String>().toSet();
+  }
+
   Future<NotificationSettings> loadSettings(String workspaceId) async {
-    final row = await (_db.select(_db.userPreferences)
-          ..where(
-            (t) => t.key.equals(settingsKey) & t.profileId.equals(workspaceId),
-          ))
-        .getSingleOrNull();
+    final row =
+        await (_db.select(_db.userPreferences)..where(
+              (t) =>
+                  t.key.equals(settingsKey) & t.profileId.equals(workspaceId),
+            ))
+            .getSingleOrNull();
     return NotificationSettings.decode(row?.value);
   }
 
@@ -32,7 +40,9 @@ class NotificationPreferencesStore {
     String workspaceId,
     NotificationSettings settings,
   ) async {
-    await _db.into(_db.userPreferences).insertOnConflictUpdate(
+    await _db
+        .into(_db.userPreferences)
+        .insertOnConflictUpdate(
           UserPreferencesCompanion(
             key: const Value(settingsKey),
             profileId: Value(workspaceId),
@@ -43,13 +53,13 @@ class NotificationPreferencesStore {
   }
 
   Future<Map<String, DateTime>> loadDeliveredKeys(String workspaceId) async {
-    final row = await (_db.select(_db.userPreferences)
-          ..where(
-            (t) =>
-                t.key.equals(deliveryStateKey) &
-                t.profileId.equals(workspaceId),
-          ))
-        .getSingleOrNull();
+    final row =
+        await (_db.select(_db.userPreferences)..where(
+              (t) =>
+                  t.key.equals(deliveryStateKey) &
+                  t.profileId.equals(workspaceId),
+            ))
+            .getSingleOrNull();
     if (row == null || row.value.isEmpty) return {};
     try {
       final decoded = jsonDecode(row.value);
@@ -92,7 +102,9 @@ class NotificationPreferencesStore {
     final encoded = jsonEncode({
       for (final entry in map.entries) entry.key: entry.value.toIso8601String(),
     });
-    await _db.into(_db.userPreferences).insertOnConflictUpdate(
+    await _db
+        .into(_db.userPreferences)
+        .insertOnConflictUpdate(
           UserPreferencesCompanion(
             key: const Value(deliveryStateKey),
             profileId: Value(workspaceId),
@@ -110,7 +122,9 @@ class NotificationPreferencesStore {
     final encoded = jsonEncode({
       for (final entry in map.entries) entry.key: entry.value.toIso8601String(),
     });
-    await _db.into(_db.userPreferences).insertOnConflictUpdate(
+    await _db
+        .into(_db.userPreferences)
+        .insertOnConflictUpdate(
           UserPreferencesCompanion(
             key: const Value(deliveryStateKey),
             profileId: Value(workspaceId),
@@ -121,42 +135,72 @@ class NotificationPreferencesStore {
   }
 
   Future<Set<int>> loadScheduledIds(String workspaceId) async {
-    final row = await (_db.select(_db.userPreferences)
-          ..where(
-            (t) =>
-                t.key.equals(scheduledIdsKey) & t.profileId.equals(workspaceId),
-          ))
-        .getSingleOrNull();
-    if (row == null || row.value.isEmpty) return {};
+    final data = await _loadSchedule(workspaceId);
+    if (data is Map<String, dynamic>) {
+      return data.keys.map(int.tryParse).whereType<int>().toSet();
+    }
+    return data is List
+        ? data.whereType<num>().map((e) => e.toInt()).toSet()
+        : {};
+  }
+
+  Future<Map<int, DateTime>> loadScheduledDates(String workspaceId) async {
+    final data = await _loadSchedule(workspaceId);
+    if (data is! Map<String, dynamic>) return {};
+    return {
+      for (final entry in data.entries)
+        ?int.tryParse(entry.key): ?DateTime.tryParse(entry.value.toString()),
+    };
+  }
+
+  Future<Object?> _loadSchedule(String workspaceId) async {
+    final row =
+        await (_db.select(_db.userPreferences)..where(
+              (t) =>
+                  t.key.equals(scheduledIdsKey) &
+                  t.profileId.equals(workspaceId),
+            ))
+            .getSingleOrNull();
+    if (row == null || row.value.isEmpty) return null;
     try {
-      final decoded = jsonDecode(row.value);
-      if (decoded is! List) return {};
-      return decoded.whereType<num>().map((e) => e.toInt()).toSet();
+      return jsonDecode(row.value);
     } catch (_) {
-      return {};
+      return null;
     }
   }
 
-  Future<void> saveScheduledIds(String workspaceId, Set<int> ids) async {
-    await _db.into(_db.userPreferences).insertOnConflictUpdate(
+  Future<void> saveScheduledIds(String workspaceId, Set<int> ids) =>
+      _saveSchedule(workspaceId, ids.toList()..sort());
+
+  Future<void> saveScheduledDates(
+    String workspaceId,
+    Map<int, DateTime> dates,
+  ) => _saveSchedule(workspaceId, {
+    for (final entry in dates.entries)
+      entry.key.toString(): entry.value.toIso8601String(),
+  });
+
+  Future<void> _saveSchedule(String workspaceId, Object data) async {
+    await _db
+        .into(_db.userPreferences)
+        .insertOnConflictUpdate(
           UserPreferencesCompanion(
             key: const Value(scheduledIdsKey),
             profileId: Value(workspaceId),
-            value: Value(jsonEncode(ids.toList()..sort())),
+            value: Value(jsonEncode(data)),
             updatedAt: Value(DateTime.now().toUtc()),
           ),
         );
   }
 
   Future<void> clearWorkspaceNotificationData(String workspaceId) async {
-    await (_db.delete(_db.userPreferences)
-          ..where(
-            (t) =>
-                t.profileId.equals(workspaceId) &
-                (t.key.equals(settingsKey) |
-                    t.key.equals(deliveryStateKey) |
-                    t.key.equals(scheduledIdsKey)),
-          ))
+    await (_db.delete(_db.userPreferences)..where(
+          (t) =>
+              t.profileId.equals(workspaceId) &
+              (t.key.equals(settingsKey) |
+                  t.key.equals(deliveryStateKey) |
+                  t.key.equals(scheduledIdsKey)),
+        ))
         .go();
   }
 }

@@ -368,7 +368,10 @@ internal object WidgetEntry {
                         "destination" to destination,
                     )) { message, uncertain ->
                         saving.remove(token)
-                        if (message == null) remember(context, entry, type, wallet, destination)
+                        if (message == null) {
+                            remember(context, entry, type, wallet, destination)
+                            NotificationAlarms.financialDataChanged(context, entry.user, entry.company, type == "expense")
+                        }
                         if (draft(context, id, entry.scope)?.optString("id") == state.optString("id")) {
                             if (message == null) {
                                 store(context, id, entry.scope, null)

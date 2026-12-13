@@ -167,7 +167,13 @@ class _PayprAppState extends ConsumerState<PayprApp> {
         if (WidgetsBinding.instance.lifecycleState ==
             AppLifecycleState.resumed) {
           _startRecurringChecks();
-          unawaited(NotificationService.instance.refreshTimezone());
+          ref.invalidate(notificationPermissionProvider);
+          if (kReleaseMode) {
+            ref.invalidate(notificationExactAlarmAccessProvider);
+          } else {
+            ref.invalidate(notificationDiagnosticsProvider);
+          }
+          ref.invalidate(notificationCoordinatorProvider);
         }
       },
       onHide: _stopRecurringChecks,

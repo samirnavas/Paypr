@@ -2,6 +2,7 @@ package com.paypr.app
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -16,9 +17,14 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
+    private var notificationBridge: MethodChannel? = null
+
     @Suppress("DEPRECATION")
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        notificationBridge = NotificationAlarms.bind(
+            applicationContext, flutterEngine.dartExecutor.binaryMessenger,
+        ) { NotificationAlarms.consumeResponse(intent) }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger, WidgetBackground.channel,
         ).setMethodCallHandler { call, result ->
@@ -76,6 +82,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        NotificationAlarms.consumeResponse(intent)?.let {
+            notificationBridge?.invokeMethod("response", it)
+        }
+    }
+
     private fun widgetPreview(expense: Boolean, dark: Boolean, currency: String): ByteArray {
         val nightMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         val configuration = Configuration(resources.configuration).apply {
@@ -123,6 +137,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun onResume() {
         super.onResume()
+        NotificationAlarms.restore(applicationContext)
 
         val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display
