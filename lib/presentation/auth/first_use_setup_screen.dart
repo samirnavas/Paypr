@@ -116,33 +116,89 @@ class _PayprWelcomeScreenState extends State<PayprWelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (AdaptiveLayout.of(context) == AdaptiveWidth.expanded) {
+      return const PhoneInputScreen(initialMode: AuthMode.login);
+    }
     void startAuthentication() => Navigator.of(context).push(
       createAdaptivePageRoute<void>(
         builder: (_) => const PhoneInputScreen(initialMode: AuthMode.login),
       ),
     );
     final theme = Theme.of(context);
-    final wide = AdaptiveLayout.of(context) == AdaptiveWidth.expanded;
-    final introduction = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const PayprLogo(size: 32),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                'Paypr',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+    final introduction = const PayprIntroduction();
+    final preview = Center(child: WelcomeFeatureCarousel(key: _previewKey));
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: LayoutBuilder(
+              builder: (context, viewport) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: viewport.maxHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 20,
+                      children: [
+                        introduction,
+                        preview,
+                        AdaptiveContentWidth(
+                          maxWidth: 520,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 50),
+                            child: AdaptiveButton(
+                              onPressed: startAuthentication,
+                              child: const Text('Get started'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 24),
+      ),
+    );
+  }
+}
+
+class PayprIntroduction extends StatelessWidget {
+  const PayprIntroduction({super.key, this.showBrandHeader = true});
+
+  final bool showBrandHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showBrandHeader) ...[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const PayprLogo(size: 32),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  'Paypr',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+        ],
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
@@ -167,55 +223,6 @@ class _PayprWelcomeScreenState extends State<PayprWelcomeScreen> {
           ),
         ),
       ],
-    );
-    final preview = Center(child: WelcomeFeatureCarousel(key: _previewKey));
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: wide ? 920 : 520),
-            child: LayoutBuilder(
-              builder: (context, viewport) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: viewport.maxHeight),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 20,
-                      children: [
-                        if (wide)
-                          AdaptiveCardGrid(
-                            maxColumns: 2,
-                            minCardWidth: 330,
-                            spacing: 24,
-                            children: [introduction, preview],
-                          )
-                        else ...[
-                          introduction,
-                          preview,
-                        ],
-                        AdaptiveContentWidth(
-                          maxWidth: wide ? 360 : 520,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 50),
-                            child: AdaptiveButton(
-                              onPressed: startAuthentication,
-                              child: const Text('Get started'),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -14,6 +14,7 @@ import '../../data/models/rbac_model.dart';
 import '../../data/services/recurring_service.dart';
 import '../network/workspace_sync_engine.dart'
     show pendingGuestWorkspaceTransferKey;
+import 'notification_service.dart';
 import 'widget_setup_service.dart';
 import 'widget_sync_service.dart';
 
@@ -72,10 +73,24 @@ class WidgetBackgroundService {
       final scope = jsonDecode(context) as Map<String, dynamic>;
       final user = scope['user'] as String;
       final workspace = scope['workspace'] as String;
-      if (scope['expense'] != true) return {'context': context, 'due': null};
+      if (scope['expense'] != true) {
+        final db = AppDatabase(null, user);
+        try {
+          await _reconcileNotificationsInBackground(
+            db: db,
+            user: user,
+            workspace: workspace,
+            now: DateTime.now(),
+          );
+        } finally {
+          await db.close();
+        }
+        return {'context': context, 'due': null};
+      }
 
       final db = AppDatabase(null, user);
       try {
+        final now = DateTime.now();
         final due = await runExpense(
           db: db,
           user: user,
@@ -83,9 +98,15 @@ class WidgetBackgroundService {
           recurringEnabled: scope['recurring'] == true,
           budgetsEnabled: scope['budgets'] == true,
           widgetInstalled: call.arguments == true,
-          now: DateTime.now(),
+          now: now,
           isCurrent: () async =>
               await HomeWidget.getWidgetData<String>(contextKey) == context,
+        );
+        await _reconcileNotificationsInBackground(
+          db: db,
+          user: user,
+          workspace: workspace,
+          now: now,
         );
         return {'context': context, 'due': due?.millisecondsSinceEpoch};
       } finally {
@@ -93,6 +114,58 @@ class WidgetBackgroundService {
       }
     });
     await _channel.invokeMethod<void>('ready');
+  }
+
+  static Future<void> _reconcileNotificationsInBackground({
+    required AppDatabase db,
+    required String user,
+    required String workspace,
+    required DateTime now,
+  }) async {
+    try {
+      final profile = await (db.select(db.profiles)
+            ..where(
+              (row) =>
+                  row.id.equals(workspace) &
+                  row.isActive.equals(true) &
+                  row.isDeleted.equals(false),
+            ))
+          .getSingleOrNull();
+      if (profile == null) return;
+      final mode =
+          CompanyMode.tryParse(profile.profileType) ?? CompanyMode.ledger;
+      final companyRow = await (db.select(db.companies)
+            ..where((row) => row.id.equals(workspace)))
+          .getSingleOrNull();
+      final company = Company(
+        id: workspace,
+        name: companyRow?.name ?? profile.name,
+        legalName: companyRow?.legalName ?? profile.name,
+        currencyCode: companyRow?.currencyCode ?? profile.currencyCode,
+        mode: mode,
+        enabledModules: companyRow != null
+            ? AppModule.parseSet(companyRow.enabledModulesJson)
+            : (mode == CompanyMode.expenseTracker
+                  ? const {
+                      AppModule.vouchers,
+                      AppModule.recurring,
+                      AppModule.budgets,
+                    }
+                  : AppModule.values.toSet()),
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt,
+      );
+      await NotificationService.instance.reconcileWorkspace(
+        db: db,
+        userId: user,
+        company: company,
+        now: now,
+        allowBackgroundDelivery: true,
+        evaluateBudgetAlerts: true,
+      );
+    } catch (error) {
+      debugPrint('Background notification reconcile failed: $error');
+    }
   }
 
   static Future<DateTime?> runExpense({

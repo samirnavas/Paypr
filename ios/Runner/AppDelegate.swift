@@ -16,6 +16,9 @@ import WidgetKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    if #available(iOS 10.0, *) {
+      UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
+    }
     BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshIdentifier, using: .main) {
       [weak self] task in
       guard let self, let refresh = task as? BGAppRefreshTask else {

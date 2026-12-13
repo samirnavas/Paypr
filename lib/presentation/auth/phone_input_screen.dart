@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/widgets/adaptive_layout.dart';
 import 'welcome_feature_carousel.dart';
+import 'first_use_setup_screen.dart';
 import '../../core/config/app_links.dart';
 import '../../core/constants/strings.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -304,16 +305,61 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final busy = authState.isLoading || _isBootstrapping;
+    final isExpanded = AdaptiveLayout.of(context) == AdaptiveWidth.expanded;
+    final brandHeader = Column(
+      crossAxisAlignment: isExpanded
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisAlignment: isExpanded
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            const PayprLogo(size: 54),
+            Flexible(
+              child: Text(
+                AppStrings.appName,
+                style: theme.textTheme.headlineLarge,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          widget.convertingGuest
+              ? 'Back up your workspaces and keep your data in sync across devices.'
+              : 'Secure Cloud Accounting & Sync',
+          textAlign: isExpanded ? TextAlign.start : TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
 
     return AdaptiveScaffold(
       backgroundColor: colors.surface,
-      body: SafeArea(
-        top: false,
-        child: AdaptiveFormLayout(
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: SafeArea(
+          top: false,
+          child: AdaptiveFormLayout(
           formWidth: 520,
-          supporting: const SingleChildScrollView(
-            padding: EdgeInsets.all(16),
-            child: WelcomeFeatureCarousel(),
+          supporting: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 20,
+              children: [
+                brandHeader,
+                const PayprIntroduction(showBrandHeader: false),
+                const WelcomeFeatureCarousel(),
+              ],
+            ),
           ),
           form: LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(
@@ -328,30 +374,10 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            spacing: 12,
-                            children: [
-                              const PayprLogo(size: 54),
-                              Flexible(
-                                child: Text(
-                                  AppStrings.appName,
-                                  style: theme.textTheme.headlineLarge,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            widget.convertingGuest
-                                ? 'Back up your workspaces and keep your data in sync across devices.'
-                                : 'Secure Cloud Accounting & Sync',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 24),
+                          if (!isExpanded) ...[
+                            brandHeader,
+                            const SizedBox(height: 24),
+                          ],
                           _AuthModeGroup(
                             mode: _authMode,
                             onChanged: busy
@@ -402,6 +428,7 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
               ),
             ),
           ),
+        ),
         ),
       ),
     );

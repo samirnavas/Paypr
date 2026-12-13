@@ -10,6 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/widgets/adaptive_layout.dart';
 import 'core/config/supabase_config.dart';
 import 'core/constants/strings.dart';
+import 'core/services/notification_deep_link_handler.dart';
+import 'core/services/notification_service.dart';
 import 'core/services/widget_sync_service.dart';
 import 'core/services/widget_entry_service.dart';
 import 'core/services/widget_background_service.dart';
@@ -23,6 +25,7 @@ import 'presentation/home/widget_onboarding_gate.dart';
 import 'package:home_widget/home_widget.dart';
 import 'presentation/providers/auth_providers.dart';
 import 'presentation/providers/guest_transfer_provider.dart';
+import 'presentation/providers/notification_providers.dart';
 import 'presentation/providers/company_providers.dart';
 import 'presentation/providers/expense_providers.dart';
 import 'presentation/providers/budget_providers.dart';
@@ -99,6 +102,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
   AppLifecycleListener? _lifecycleListener;
   Timer? _recurringTimer;
   String? _widgetEntryRevision;
+  StreamSubscription<dynamic>? _notificationSub;
 
   Future<void> _refreshWidgetEntries() async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
@@ -163,6 +167,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
         if (WidgetsBinding.instance.lifecycleState ==
             AppLifecycleState.resumed) {
           _startRecurringChecks();
+          unawaited(NotificationService.instance.refreshTimezone());
         }
       },
       onHide: _stopRecurringChecks,
@@ -176,6 +181,31 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       }
 
       if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+        final notifications = NotificationService.instance;
+        unawaited(() async {
+          await notifications.initialize();
+          _notificationSub = notifications.responses.listen((event) {
+            if (!mounted) return;
+            unawaited(
+              NotificationDeepLinkHandler.handle(
+                event: event,
+                ref: ref,
+                navigatorKey: PayprApp.rootNavigatorKey,
+                isMounted: () => mounted,
+              ),
+            );
+          });
+          final launchEvent = await notifications.getLaunchEvent();
+          if (launchEvent != null && mounted) {
+            await NotificationDeepLinkHandler.handle(
+              event: launchEvent,
+              ref: ref,
+              navigatorKey: PayprApp.rootNavigatorKey,
+              isMounted: () => mounted,
+            );
+          }
+        }());
+
         WidgetSyncService.initialize(
           onWidgetClick: (uri) async {
             final companyId = uri.queryParameters['company_id'];
@@ -241,6 +271,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
 
   @override
   void dispose() {
+    _notificationSub?.cancel();
     _stopRecurringChecks();
     _lifecycleListener?.dispose();
     super.dispose();
@@ -281,6 +312,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       ref.listen(widgetSyncProvider, (_, _) {});
       ref.listen(widgetEntryContextProvider, (_, _) {});
       ref.listen(widgetBackgroundPlanProvider, (_, _) {});
+      ref.listen(notificationCoordinatorProvider, (_, _) {});
     }
     ref.listen(nextRecurringRunProvider, (_, _) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {

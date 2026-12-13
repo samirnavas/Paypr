@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,7 +28,15 @@ class WelcomeFeatureCarousel extends StatefulWidget {
 class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
     with SingleTickerProviderStateMixin {
   static const _features = _Feature.values;
-  static const _curve = Cubic(0.2, 0, 0, 1);
+  static const _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const _flipPoint = 0.48;
+
+  static const _deckPoses = <({Offset offset, double angle, double scale})>[
+    (offset: Offset.zero, angle: 0.0, scale: 1.0),
+    (offset: Offset(4, 6), angle: 0.032, scale: 0.96),
+    (offset: Offset(-4, 10), angle: -0.030, scale: 0.92),
+    (offset: Offset(0, 14), angle: 0.012, scale: 0.88),
+  ];
 
   late final _slide = AnimationController(
     vsync: this,
@@ -50,17 +61,20 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
 
   Duration get _duration => AppMotion.duration(context, AppMotion.layout);
 
-  Future<void> _settle(int index, int direction) async {
+  Future<void> _settle(int index, int direction, {Duration? overrideDuration}) async {
     if (_settling) return;
-    final duration = _duration;
-    if (duration != Duration.zero) {
+    final baseDuration = overrideDuration ?? _duration;
+    if (baseDuration != Duration.zero) {
+      final remaining = direction == 0
+          ? _drag.abs().clamp(0.35, 1.0)
+          : (1.0 - _drag.abs()).clamp(0.45, 1.0);
       setState(() {
         _settling = true;
         _target = index == _index ? null : index;
       });
       await _slide.animateTo(
         direction.toDouble(),
-        duration: duration,
+        duration: baseDuration * remaining,
         curve: _curve,
       );
       if (!mounted) return;
@@ -74,15 +88,29 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
     });
   }
 
-  void _select(int index) {
-    if (index == _index) return;
+  Future<void> _select(int index) async {
+    if (index == _index || _settling) return;
     final forward = _wrap(index - _index);
-    _settle(index, forward <= _features.length ~/ 2 ? 1 : -1);
+    final step = forward <= _features.length ~/ 2 ? 1 : -1;
+    final steps = forward <= _features.length ~/ 2
+        ? forward
+        : _features.length - forward;
+    if (_duration == Duration.zero || steps == 1) {
+      await _settle(index, step);
+      return;
+    }
+    final stepDuration = Duration(
+      milliseconds: (_duration.inMilliseconds * 0.65).round(),
+    );
+    for (var i = 0; i < steps; i++) {
+      if (!mounted) return;
+      await _settle(_wrap(_index + step), step, overrideDuration: stepDuration);
+    }
   }
 
   void _updateDrag(DragUpdateDetails details) {
     if (_settling) return;
-    final width = context.size!.width;
+    final width = (context.size?.width ?? 360) * 0.72;
     _drag = (_drag - details.delta.dx * _readingDirection / width).clamp(
       -1.0,
       1.0,
@@ -95,16 +123,154 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
     final velocity = -(details.primaryVelocity ?? 0) * _readingDirection;
     final direction = _drag.abs() >= 0.16
         ? _drag.sign.toInt()
-        : velocity.abs() >= 450
+        : velocity.abs() >= 400
         ? velocity.sign.toInt()
         : 0;
     _settle(_wrap(_index + direction), direction);
   }
 
+  ({Offset offset, double angle, double scale}) _lerpPose(
+    int fromDepth,
+    int toDepth,
+    double t,
+  ) {
+    final a = _deckPoses[fromDepth];
+    final b = _deckPoses[toDepth];
+    return (
+      offset: Offset.lerp(a.offset, b.offset, t)!,
+      angle: lerpDouble(a.angle, b.angle, t)!,
+      scale: lerpDouble(a.scale, b.scale, t)!,
+    );
+  }
+
+  ({Offset offset, double angle, double scale, int zOrder}) _cardStateForDepth(
+    int depth,
+    double progress,
+    double cardWidth,
+  ) {
+    if (progress == 0) {
+      final pose = _deckPoses[depth];
+      return (
+        offset: pose.offset,
+        angle: pose.angle,
+        scale: pose.scale,
+        zOrder: _features.length - depth,
+      );
+    }
+
+    final distance = progress.abs().clamp(0.0, 1.0);
+    final dir = progress >= 0 ? 1 : -1;
+    final visualDir = dir * _readingDirection;
+    final swingSign = -visualDir.toDouble();
+    final swingX = cardWidth * 0.65;
+
+    if (dir == 1) {
+      // Swiping forward: top card swings out, flips behind, and tucks into the back.
+      if (depth == 0) {
+        if (distance <= _flipPoint) {
+          final u = distance / _flipPoint;
+          final arc = math.sin(u * math.pi / 2);
+          return (
+            offset: Offset(swingSign * swingX * arc, -10.0 * arc),
+            angle: swingSign * 0.14 * arc,
+            scale: lerpDouble(1.0, 0.94, arc)!,
+            zOrder: 10,
+          );
+        }
+        final u = (distance - _flipPoint) / (1.0 - _flipPoint);
+        final ease = Curves.easeInOutCubic.transform(u);
+        final backPose = _deckPoses[_features.length - 1];
+        return (
+          offset: Offset.lerp(
+            Offset(swingSign * swingX, -10.0),
+            backPose.offset,
+            ease,
+          )!,
+          angle: lerpDouble(swingSign * 0.14, backPose.angle, ease)!,
+          scale: lerpDouble(0.94, backPose.scale, ease)!,
+          zOrder: 0,
+        );
+      }
+
+      final pose = _lerpPose(
+        depth,
+        depth - 1,
+        Curves.easeInOutCubic.transform(distance),
+      );
+      return (
+        offset: pose.offset,
+        angle: pose.angle,
+        scale: pose.scale,
+        zOrder: _features.length - depth + 1,
+      );
+    }
+
+    // Swiping backward: top card follows the finger and tucks behind the incoming back card.
+    if (depth == 0) {
+      if (distance <= _flipPoint) {
+        final u = distance / _flipPoint;
+        final arc = math.sin(u * math.pi / 2);
+        return (
+          offset: Offset(swingSign * swingX * arc, -8.0 * arc),
+          angle: swingSign * 0.14 * arc,
+          scale: lerpDouble(1.0, 0.95, arc)!,
+          zOrder: 10,
+        );
+      }
+      final u = (distance - _flipPoint) / (1.0 - _flipPoint);
+      final ease = Curves.easeInOutCubic.transform(u);
+      final secondPose = _deckPoses[1];
+      return (
+        offset: Offset.lerp(
+          Offset(swingSign * swingX, -8.0),
+          secondPose.offset,
+          ease,
+        )!,
+        angle: lerpDouble(swingSign * 0.14, secondPose.angle, ease)!,
+        scale: lerpDouble(0.95, secondPose.scale, ease)!,
+        zOrder: _features.length - 1,
+      );
+    }
+
+    if (depth == _features.length - 1) {
+      final backPose = _deckPoses[depth];
+      final peekX = -swingSign * cardWidth * 0.30;
+      if (distance <= _flipPoint) {
+        final u = distance / _flipPoint;
+        final arc = math.sin(u * math.pi / 2);
+        return (
+          offset: Offset.lerp(backPose.offset, Offset(peekX, 4.0), arc)!,
+          angle: lerpDouble(backPose.angle, -swingSign * 0.06, arc)!,
+          scale: lerpDouble(backPose.scale, 0.96, arc)!,
+          zOrder: 1,
+        );
+      }
+      final u = (distance - _flipPoint) / (1.0 - _flipPoint);
+      final ease = Curves.easeInOutCubic.transform(u);
+      final frontPose = _deckPoses[0];
+      return (
+        offset: Offset.lerp(Offset(peekX, 4.0), frontPose.offset, ease)!,
+        angle: lerpDouble(-swingSign * 0.06, frontPose.angle, ease)!,
+        scale: lerpDouble(0.96, frontPose.scale, ease)!,
+        zOrder: 10,
+      );
+    }
+
+    final pose = _lerpPose(
+      depth,
+      depth + 1,
+      Curves.easeInOutCubic.transform(distance),
+    );
+    return (
+      offset: pose.offset,
+      angle: pose.angle,
+      scale: pose.scale,
+      zOrder: _features.length - depth - 1,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isIos = AdaptiveThemeHelper.isIos(context);
     final shape = isIos
         ? const RoundedSuperellipseBorder(
@@ -130,87 +296,71 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
             onHorizontalDragUpdate: _updateDrag,
             onHorizontalDragEnd: _endDrag,
             onHorizontalDragCancel: () => _settle(_index, 0),
-            child: ClipRect(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
-                child: IntrinsicHeight(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 256),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                          child: _BackingCard(
-                            shape: shape,
-                            color: colors.surfaceContainerHigh,
-                            offset: const Offset(-2, 5),
-                            angle: -0.045,
-                          ),
-                        ),
-                        Positioned.fill(
-                          child: _BackingCard(
-                            shape: shape,
-                            color: colors.secondaryContainer,
-                            offset: const Offset(2, 6),
-                            angle: 0.052,
-                          ),
-                        ),
-                        AnimatedBuilder(
-                          animation: _slide,
-                          builder: (context, _) {
-                            final progress = _slide.value;
-                            final distance = progress.abs();
-                            final direction = progress.sign * _readingDirection;
-                            final incoming =
-                                _target ??
-                                _wrap(_index + progress.sign.toInt());
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 22),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cardWidth = constraints.maxWidth;
+                  return IntrinsicHeight(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 256),
+                      child: AnimatedBuilder(
+                        animation: _slide,
+                        builder: (context, _) {
+                          final progress = _slide.value;
+                          final positionedCards = [
+                            for (var index = 0; index < cards.length; index++)
+                              (
+                                index: index,
+                                state: _cardStateForDepth(
+                                  _wrap(index - _index),
+                                  progress,
+                                  cardWidth,
+                                ),
+                              ),
+                          ]..sort(
+                              (a, b) =>
+                                  a.state.zOrder.compareTo(b.state.zOrder),
+                            );
 
-                            return Stack(
-                              fit: StackFit.expand,
-                              clipBehavior: Clip.none,
-                              // Keeping every card in layout reserves the same
-                              // height for each preview, including at large text sizes.
-                              children: [
-                                for (final (index, card) in cards.indexed)
-                                  FractionalTranslation(
-                                    key: ValueKey(index),
-                                    translation: Offset(
-                                      index == _index
-                                          ? -direction * distance * 0.30
-                                          : direction * (1 - distance) * 0.30,
-                                      0,
-                                    ),
-                                    child: Opacity(
-                                      opacity: index == _index
-                                          ? 1 - distance
-                                          : index == incoming
-                                          ? distance
-                                          : 0,
+                          return Stack(
+                            fit: StackFit.expand,
+                            clipBehavior: Clip.none,
+                            // Keeping every card in layout reserves the same
+                            // height for each preview, including at large text sizes.
+                            children: [
+                              for (final entry in positionedCards)
+                                Transform.translate(
+                                  key: ValueKey(entry.index),
+                                  offset: entry.state.offset,
+                                  child: Transform.rotate(
+                                    angle: entry.state.angle,
+                                    child: Transform.scale(
+                                      scale: entry.state.scale,
                                       child: IgnorePointer(
-                                        ignoring: index != _index,
+                                        ignoring: entry.index != _index,
                                         child: ExcludeSemantics(
-                                          excluding: index != _index,
+                                          excluding: entry.index != _index,
                                           child: Semantics(
                                             container: true,
-                                            liveRegion: index == _index,
-                                            label: index == _index
-                                                ? 'Feature ${index + 1} of ${_features.length}'
+                                            liveRegion: entry.index == _index,
+                                            label: entry.index == _index
+                                                ? 'Feature ${entry.index + 1} of ${_features.length}'
                                                 : null,
-                                            child: card,
+                                            child: cards[entry.index],
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                              ],
-                            );
-                          },
-                        ),
-                      ],
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -243,31 +393,6 @@ class _WelcomeFeatureCarouselState extends State<WelcomeFeatureCarousel>
       ),
     );
   }
-}
-
-class _BackingCard extends StatelessWidget {
-  const _BackingCard({
-    required this.shape,
-    required this.color,
-    required this.offset,
-    required this.angle,
-  });
-
-  final ShapeBorder shape;
-  final Color color;
-  final Offset offset;
-  final double angle;
-
-  @override
-  Widget build(BuildContext context) => Transform.translate(
-    offset: offset,
-    child: Transform.rotate(
-      angle: angle,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(shape: shape, color: color),
-      ),
-    ),
-  );
 }
 
 class _PageIndicator extends StatelessWidget {

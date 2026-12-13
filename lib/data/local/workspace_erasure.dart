@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../core/services/expense_receipt_store.dart';
+import '../../core/services/notification_service.dart';
 import 'database.dart';
 
 const erasedWorkspaceKey = 'permanently_erased_workspace';
@@ -121,7 +122,11 @@ Future<void> _deleteCommands(AppDatabase db, [String? id]) async {
 Future<void> eraseLocalWorkspace(
   AppDatabase db,
   String id,
-) => db.transaction(() async {
+) async {
+  try {
+    await NotificationService.instance.cancelWorkspace(db, id);
+  } catch (_) {}
+  await db.transaction(() async {
   if (await isWorkspaceErased(db, id)) return;
   final companyIds = await _companyIds(db, id);
   final sources = await _receiptPaths(db, id: id, companyIds: companyIds);
@@ -156,7 +161,8 @@ Future<void> eraseLocalWorkspace(
           value: '1',
         ),
       );
-});
+  });
+}
 
 bool _belongsToWorkspace(SyncOutboxTableData row, List<String> companyIds) {
   if (const {'companies', 'profiles'}.contains(row.targetTable) &&

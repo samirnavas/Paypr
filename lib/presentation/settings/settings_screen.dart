@@ -1,4 +1,4 @@
-﻿import 'dart:io' show Platform;
+import 'dart:io' show Platform;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -31,6 +31,7 @@ import 'about_screen.dart';
 import 'backup_restore_screen.dart';
 import 'business_accounting_settings_screen.dart';
 import 'help_screen.dart';
+import 'notification_settings_screen.dart';
 import 'team_permissions_screen.dart';
 import 'widget_setup_dialog.dart';
 
@@ -70,6 +71,32 @@ class SettingsScreen extends ConsumerWidget {
               _buildSectionHeader(context, 'APPEARANCE'),
               const SizedBox(height: 8),
               _buildThemeSelectorCard(context, ref, themeMode, isDark, isIos),
+
+              const SizedBox(height: 24),
+              _buildSectionHeader(context, 'NOTIFICATIONS'),
+              const SizedBox(height: 8),
+              _buildCard(
+                context,
+                isDark,
+                isIos,
+                children: [
+                  _buildInfoLink(
+                    context,
+                    isIos: isIos,
+                    icon: isIos
+                        ? CupertinoIcons.bell
+                        : Icons.notifications_outlined,
+                    title: 'Reminders & alerts',
+                    subtitle:
+                        'Daily reminders, summaries, budget alerts & due dates',
+                    onTap: () => Navigator.of(context).push(
+                      createAdaptivePageRoute(
+                        builder: (_) => const NotificationSettingsScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
 
               if (WidgetSetupService.isAvailable) ...[
                 const SizedBox(height: 24),
