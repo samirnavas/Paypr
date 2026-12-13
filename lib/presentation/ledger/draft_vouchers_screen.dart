@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/theme/adaptive_theme.dart';
-import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
@@ -165,7 +165,7 @@ class DraftVouchersScreen extends ConsumerWidget {
       currencyCode: currencyCode,
     );
 
-    showModalBottomSheet<void>(
+    showAdaptiveSheet<void>(
       context: context,
       showDragHandle: false,
       isScrollControlled: true,
@@ -344,12 +344,11 @@ class DraftVouchersScreen extends ConsumerWidget {
                         ),
                         onPressed: () {
                           Navigator.of(sheetContext).pop();
-                          Navigator.of(context).pushReplacement(
-                            createAdaptivePageRoute(
-                              builder: (_) => VoucherComposerScreen(
-                                initialType: draft.type,
-                                existing: draft,
-                              ),
+                          openAdaptiveContextualPage<void>(
+                            context,
+                            builder: (_) => VoucherComposerScreen(
+                              initialType: draft.type,
+                              existing: draft,
                             ),
                           );
                         },

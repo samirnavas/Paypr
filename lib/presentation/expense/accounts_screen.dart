@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_sheet.dart';
+import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/constants/colors.dart';
 import '../../core/constants/mode_strings.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -18,7 +21,6 @@ import '../../core/widgets/adaptive_picker.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/adaptive_segmented_control.dart';
-import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/widgets/empty_state_view.dart';
@@ -94,7 +96,7 @@ class ExpenseAccountsScreen extends ConsumerStatefulWidget {
     final categoriesAsync = ref.read(categoriesProvider);
     final allCats = categoriesAsync.asData?.value ?? [];
 
-    await showModalBottomSheet<void>(
+    await showAdaptiveSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -757,9 +759,10 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     ][_selectedTab];
 
     void openAutomation() {
-      Navigator.of(
+      openAdaptiveContextualPage<void>(
         context,
-      ).push(createAdaptivePageRoute(builder: (_) => const RecurringScreen()));
+        builder: (_) => const RecurringScreen(),
+      );
     }
 
     return AdaptiveScaffold(
@@ -1222,6 +1225,8 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
   // TAB 1: WALLETS VIEW
   // -------------------------------------------------------------
 
+  String? _selectedWalletId;
+
   Widget _buildWalletsTab(
     BuildContext context,
     Company company,
@@ -1232,56 +1237,70 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
 
     return walletsAsync.when(
       data: (wallets) {
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          children: [
-            WalletOverview(
-              wallets: wallets,
-              currency: company.currencyCode,
-              hideBalances: hideBalances,
-              onToggleBalances: ref
-                  .read(hideWalletBalancesProvider.notifier)
-                  .toggle,
-              onAdd: () => showAddWalletDialogStatic(context, ref, company),
-              onTransfer: wallets.length < 2
-                  ? null
-                  : () => _openWalletTransfer(context, company),
-              onActivity: () => _openWalletActivity(context, company),
-            ),
-            const SizedBox(height: 24),
-            const AdaptiveSectionHeader(
-              title: 'Your wallets',
-              padding: EdgeInsets.only(bottom: 12),
-            ),
-            if (wallets.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'Add a wallet to track cash, bank balances, or credit cards.',
+        final selected = wallets
+            .where((wallet) => wallet.id == _selectedWalletId)
+            .firstOrNull;
+        return AdaptiveListDetail(
+          detail: selected == null
+              ? const Center(child: Text('Select a wallet'))
+              : WalletReportScreen(
+                  key: ValueKey(selected.id),
+                  wallet: selected,
+                  embedded: true,
                 ),
-              ),
-            for (final wallet in wallets)
-              _walletRow(
-                context,
-                company,
-                wallet,
-                isDefault: wallet.id == defaultWalletId,
-                hideBalances: hideBalances,
-              ),
-            const SizedBox(height: 12),
-            AdaptiveListRow(
-              title: 'Archived wallets',
-              leading: const Icon(Icons.archive_outlined),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              showDivider: false,
-              onTap: () => Navigator.of(context).push(
-                createAdaptivePageRoute<void>(
-                  builder: (_) =>
-                      ArchivedWalletsScreen(workspaceId: company.id),
+          list: Builder(
+            builder: (context) => ListView(
+              key: const PageStorageKey('wallets-list'),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              children: [
+                WalletOverview(
+                  wallets: wallets,
+                  currency: company.currencyCode,
+                  hideBalances: hideBalances,
+                  onToggleBalances: ref
+                      .read(hideWalletBalancesProvider.notifier)
+                      .toggle,
+                  onAdd: () => showAddWalletDialogStatic(context, ref, company),
+                  onTransfer: wallets.length < 2
+                      ? null
+                      : () => _openWalletTransfer(context, company),
+                  onActivity: () => _openWalletActivity(context, company),
                 ),
-              ),
+                const SizedBox(height: 24),
+                const AdaptiveSectionHeader(
+                  title: 'Your wallets',
+                  padding: EdgeInsets.only(bottom: 12),
+                ),
+                if (wallets.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'Add a wallet to track cash, bank balances, or credit cards.',
+                    ),
+                  ),
+                for (final wallet in wallets)
+                  _walletRow(
+                    context,
+                    company,
+                    wallet,
+                    isDefault: wallet.id == defaultWalletId,
+                    hideBalances: hideBalances,
+                  ),
+                const SizedBox(height: 12),
+                AdaptiveListRow(
+                  title: 'Archived wallets',
+                  leading: const Icon(Icons.archive_outlined),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  showDivider: false,
+                  onTap: () => openAdaptiveContextualPage<void>(
+                    context,
+                    builder: (_) =>
+                        ArchivedWalletsScreen(workspaceId: company.id),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
       loading: () => ListView.builder(
@@ -1419,11 +1438,17 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
         title: wallet.name,
         subtitle: isDefault ? '$label · Default' : label,
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        onTap: () => Navigator.of(context).push(
-          createAdaptivePageRoute<void>(
-            builder: (_) => WalletReportScreen(wallet: wallet),
-          ),
-        ),
+        onTap: () {
+          if (AdaptiveListDetail.isSplit(context)) {
+            setState(() => _selectedWalletId = wallet.id);
+          } else {
+            Navigator.of(context).push(
+              createAdaptivePageRoute<void>(
+                builder: (_) => WalletReportScreen(wallet: wallet),
+              ),
+            );
+          }
+        },
         leading: Container(
           width: 42,
           height: 42,
@@ -1487,265 +1512,373 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
 
     return categoriesAsync.when(
       data: (allCategories) {
-        final filtered = allCategories
-            .where((c) => c.type == _selectedCatType)
-            .toList();
-
-        // Top level categories
-        final topLevel = filtered
-            .where((c) => c.parentAccountId == null)
-            .toList();
-
-        // Child categories grouped by parent
-        final Map<String, List<AccountModel>> subCats = {};
-        for (final c in filtered) {
-          if (c.parentAccountId != null) {
-            subCats.putIfAbsent(c.parentAccountId!, () => []).add(c);
-          }
-        }
-        final canArrange =
-            topLevel.length > 1 ||
-            subCats.values.any((children) => children.length > 1);
-
-        return Column(
-          children: [
-            // Expense / Income Segmented Toggle
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: AdaptiveSegmentedControl<AccountType>(
-                groupValue: _selectedCatType,
-                children: const {
-                  AccountType.expense: Text('Expense Categories'),
-                  AccountType.income: Text('Income Categories'),
-                },
-                onValueChanged: (t) => setState(() => _selectedCatType = t),
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  AdaptiveButton(
-                    type: AdaptiveButtonType.text,
-                    height: 44,
-                    onPressed: !canArrange
-                        ? null
-                        : () {
-                            Navigator.of(context).push(
-                              createAdaptivePageRoute<void>(
-                                builder: (_) => ArrangeCategoriesScreen(
-                                  workspaceId: company.id,
-                                  type: _selectedCatType,
-                                  categories: filtered,
-                                ),
-                              ),
-                            );
-                          },
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [
-                        Icon(Icons.swap_vert_rounded, size: 18),
-                        Text('Arrange'),
-                      ],
-                    ),
-                  ),
-                  AdaptiveButton(
-                    type: AdaptiveButtonType.text,
-                    height: 44,
-                    onPressed: () => Navigator.of(context).push(
-                      createAdaptivePageRoute(
-                        builder: (_) => const ArchivedCategoriesScreen(),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final split = constraints.maxWidth >= AdaptiveLayout.expanded;
+            if (split) {
+              return AdaptiveContentWidth(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [_buildArchiveCategoriesButton(context)],
                       ),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [
-                        Icon(Icons.archive_outlined, size: 18),
-                        Text('View archive'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            Expanded(
-              child: filtered.isEmpty
-                  ? const EmptyStateView(
-                      title: 'No Categories',
-                      subtitle:
-                          'Create a category to organize your transactions.',
-                      icon: Icons.category_outlined,
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                      children: topLevel.map((parent) {
-                        final children = subCats[parent.id] ?? [];
-
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: AdaptiveSurfaceCard(
-                            margin: EdgeInsets.zero,
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                AdaptiveDestructiveDismissible(
-                                  key: Key('cat_dismiss_${parent.id}'),
-                                  confirmDestructive: () async {
-                                    await _deleteCategory(parent);
-                                    return false;
-                                  },
-                                  child: AdaptiveListRow(
-                                    leading: Icon(
-                                      categoryIcon(parent),
-                                      color: primaryColor,
-                                    ),
-                                    title: parent.name,
-                                    subtitle: children.isNotEmpty
-                                        ? '${children.length} subcategories'
-                                        : (parent.description ?? ''),
-                                    showDivider: children.isNotEmpty,
-                                    onTap: () => _editCategory(parent),
-                                    trailing: PopupMenuButton<String>(
-                                      icon: const Icon(
-                                        Icons.more_vert,
-                                        size: 18,
-                                      ),
-                                      onSelected: (val) {
-                                        if (val == 'edit') {
-                                          _editCategory(parent);
-                                        } else if (val == 'delete') {
-                                          _deleteCategory(parent);
-                                        }
-                                      },
-                                      itemBuilder: (ctx) => [
-                                        PopupMenuItem(
-                                          key: Key('edit_cat_${parent.id}'),
-                                          value: 'edit',
-                                          child: const Row(
-                                            children: [
-                                              Icon(
-                                                Icons.edit_outlined,
-                                                size: 18,
-                                              ),
-                                              SizedBox(width: 8),
-                                              Text('Edit'),
-                                            ],
-                                          ),
-                                        ),
-                                        PopupMenuItem(
-                                          key: Key('delete_cat_${parent.id}'),
-                                          value: 'delete',
-                                          child: const Row(
-                                            children: [
-                                              Icon(
-                                                Icons.delete_outline,
-                                                size: 18,
-                                              ),
-                                              SizedBox(width: 8),
-                                              Text('Delete'),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-
-                                // Subcategories if present
-                                if (children.isNotEmpty)
-                                  ...children.map((sub) {
-                                    return AdaptiveDestructiveDismissible(
-                                      key: Key('cat_dismiss_${sub.id}'),
-                                      confirmDestructive: () async {
-                                        await _deleteCategory(sub);
-                                        return false;
-                                      },
-                                      child: AdaptiveListRow(
-                                        padding: const EdgeInsets.only(
-                                          left: 48,
-                                          right: 16,
-                                          top: 4,
-                                          bottom: 4,
-                                        ),
-                                        leading: Icon(
-                                          categoryIcon(sub),
-                                          size: 18,
-                                          color: primaryColor.withValues(
-                                            alpha: 0.8,
-                                          ),
-                                        ),
-                                        title: sub.name,
-                                        showDivider: false,
-                                        onTap: () => _editCategory(sub),
-                                        trailing: PopupMenuButton<String>(
-                                          icon: const Icon(
-                                            Icons.more_vert,
-                                            size: 18,
-                                          ),
-                                          onSelected: (val) {
-                                            if (val == 'edit') {
-                                              _editCategory(sub);
-                                            } else if (val == 'delete') {
-                                              _deleteCategory(sub);
-                                            }
-                                          },
-                                          itemBuilder: (ctx) => [
-                                            PopupMenuItem(
-                                              key: Key('edit_cat_${sub.id}'),
-                                              value: 'edit',
-                                              child: const Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.edit_outlined,
-                                                    size: 18,
-                                                  ),
-                                                  SizedBox(width: 8),
-                                                  Text('Edit'),
-                                                ],
-                                              ),
-                                            ),
-                                            PopupMenuItem(
-                                              key: Key('delete_cat_${sub.id}'),
-                                              value: 'delete',
-                                              child: const Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.delete_outline,
-                                                    size: 18,
-                                                  ),
-                                                  SizedBox(width: 8),
-                                                  Text('Delete'),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  }),
-                              ],
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _buildCategoryTypePane(
+                              context,
+                              company: company,
+                              allCategories: allCategories,
+                              type: AccountType.expense,
+                              primaryColor: primaryColor,
+                              showHeader: true,
                             ),
                           ),
-                        );
-                      }).toList(),
+                          const VerticalDivider(width: 1),
+                          Expanded(
+                            child: _buildCategoryTypePane(
+                              context,
+                              company: company,
+                              allCategories: allCategories,
+                              type: AccountType.income,
+                              primaryColor: primaryColor,
+                              showHeader: true,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-            ),
-          ],
+                  ],
+                ),
+              );
+            }
+
+            final filtered = allCategories
+                .where((c) => c.type == _selectedCatType)
+                .toList();
+
+            return Column(
+              children: [
+                // Expense / Income Segmented Toggle
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: AdaptiveSegmentedControl<AccountType>(
+                    groupValue: _selectedCatType,
+                    children: const {
+                      AccountType.expense: Text('Expense Categories'),
+                      AccountType.income: Text('Income Categories'),
+                    },
+                    onValueChanged: (t) => setState(() => _selectedCatType = t),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildArrangeCategoriesButton(
+                        context,
+                        company: company,
+                        type: _selectedCatType,
+                        filtered: filtered,
+                      ),
+                      _buildArchiveCategoriesButton(context),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: _buildCategoryTypePane(
+                    context,
+                    company: company,
+                    allCategories: allCategories,
+                    type: _selectedCatType,
+                    primaryColor: primaryColor,
+                    showHeader: false,
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
       loading: () => ListView.builder(
         itemCount: 5,
         itemBuilder: (_, index) => const SkeletonListTile(),
       ),
-      error: (e, _) => Center(
+      error: (e, _) => const Center(
         child: Text('Could not load categories. Reopen this screen to retry.'),
       ),
+    );
+  }
+
+  Widget _buildArrangeCategoriesButton(
+    BuildContext context, {
+    required Company company,
+    required AccountType type,
+    required List<AccountModel> filtered,
+  }) {
+    final topLevel = filtered.where((c) => c.parentAccountId == null).toList();
+    final Map<String, List<AccountModel>> subCats = {};
+    for (final c in filtered) {
+      if (c.parentAccountId != null) {
+        subCats.putIfAbsent(c.parentAccountId!, () => []).add(c);
+      }
+    }
+    final canArrange =
+        topLevel.length > 1 ||
+        subCats.values.any((children) => children.length > 1);
+
+    return AdaptiveButton(
+      key: Key('arrange_categories_${type.name}'),
+      type: AdaptiveButtonType.text,
+      height: 44,
+      onPressed: !canArrange
+          ? null
+          : () => openAdaptiveContextualPage<void>(
+              context,
+              builder: (_) => ArrangeCategoriesScreen(
+                workspaceId: company.id,
+                type: type,
+                categories: filtered,
+              ),
+            ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [Icon(Icons.swap_vert_rounded, size: 18), Text('Arrange')],
+      ),
+    );
+  }
+
+  Widget _buildArchiveCategoriesButton(BuildContext context) {
+    return AdaptiveButton(
+      type: AdaptiveButtonType.text,
+      height: 44,
+      onPressed: () => Navigator.of(context).push(
+        createAdaptivePageRoute(
+          builder: (_) => const ArchivedCategoriesScreen(),
+        ),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Icon(Icons.archive_outlined, size: 18),
+          Text('View archive'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryTypePane(
+    BuildContext context, {
+    required Company company,
+    required List<AccountModel> allCategories,
+    required AccountType type,
+    required Color primaryColor,
+    required bool showHeader,
+  }) {
+    final filtered = allCategories.where((c) => c.type == type).toList();
+    final topLevel = filtered.where((c) => c.parentAccountId == null).toList();
+    final Map<String, List<AccountModel>> subCats = {};
+    for (final c in filtered) {
+      if (c.parentAccountId != null) {
+        subCats.putIfAbsent(c.parentAccountId!, () => []).add(c);
+      }
+    }
+
+    final title = type == AccountType.expense
+        ? 'Expense Categories'
+        : 'Income Categories';
+
+    final listContent = filtered.isEmpty
+        ? EmptyStateView(
+            title: showHeader ? 'No $title' : 'No Categories',
+            subtitle: 'Create a category to organize your transactions.',
+            icon: Icons.category_outlined,
+          )
+        : ListView(
+            key: PageStorageKey<String>('categories_${type.name}'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+            children: topLevel.map((parent) {
+              final children = subCats[parent.id] ?? [];
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AdaptiveSurfaceCard(
+                  margin: EdgeInsets.zero,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      AdaptiveDestructiveDismissible(
+                        key: Key('cat_dismiss_${parent.id}'),
+                        confirmDestructive: () async {
+                          await _deleteCategory(parent);
+                          return false;
+                        },
+                        child: AdaptiveListRow(
+                          leading: Icon(
+                            categoryIcon(parent),
+                            color: primaryColor,
+                          ),
+                          title: parent.name,
+                          subtitle: children.isNotEmpty
+                              ? '${children.length} subcategories'
+                              : (parent.description ?? ''),
+                          showDivider: children.isNotEmpty,
+                          onTap: () => _editCategory(parent),
+                          trailing: PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert, size: 18),
+                            onSelected: (val) {
+                              if (val == 'edit') {
+                                _editCategory(parent);
+                              } else if (val == 'delete') {
+                                _deleteCategory(parent);
+                              }
+                            },
+                            itemBuilder: (ctx) => [
+                              PopupMenuItem(
+                                key: Key('edit_cat_${parent.id}'),
+                                value: 'edit',
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.edit_outlined, size: 18),
+                                    SizedBox(width: 8),
+                                    Text('Edit'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                key: Key('delete_cat_${parent.id}'),
+                                value: 'delete',
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.delete_outline, size: 18),
+                                    SizedBox(width: 8),
+                                    Text('Delete'),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // Subcategories if present
+                      if (children.isNotEmpty)
+                        ...children.map((sub) {
+                          return AdaptiveDestructiveDismissible(
+                            key: Key('cat_dismiss_${sub.id}'),
+                            confirmDestructive: () async {
+                              await _deleteCategory(sub);
+                              return false;
+                            },
+                            child: AdaptiveListRow(
+                              padding: const EdgeInsets.only(
+                                left: 48,
+                                right: 16,
+                                top: 4,
+                                bottom: 4,
+                              ),
+                              leading: Icon(
+                                categoryIcon(sub),
+                                size: 18,
+                                color: primaryColor.withValues(alpha: 0.8),
+                              ),
+                              title: sub.name,
+                              showDivider: false,
+                              onTap: () => _editCategory(sub),
+                              trailing: PopupMenuButton<String>(
+                                icon: const Icon(Icons.more_vert, size: 18),
+                                onSelected: (val) {
+                                  if (val == 'edit') {
+                                    _editCategory(sub);
+                                  } else if (val == 'delete') {
+                                    _deleteCategory(sub);
+                                  }
+                                },
+                                itemBuilder: (ctx) => [
+                                  PopupMenuItem(
+                                    key: Key('edit_cat_${sub.id}'),
+                                    value: 'edit',
+                                    child: const Row(
+                                      children: [
+                                        Icon(Icons.edit_outlined, size: 18),
+                                        SizedBox(width: 8),
+                                        Text('Edit'),
+                                      ],
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    key: Key('delete_cat_${sub.id}'),
+                                    value: 'delete',
+                                    child: const Row(
+                                      children: [
+                                        Icon(Icons.delete_outline, size: 18),
+                                        SizedBox(width: 8),
+                                        Text('Delete'),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          );
+
+    if (!showHeader) {
+      return listContent;
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: AdaptiveSectionHeader(
+                  title: title,
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+              _buildArrangeCategoriesButton(
+                context,
+                company: company,
+                type: type,
+                filtered: filtered,
+              ),
+              IconButton(
+                key: Key('add_category_${type.name}'),
+                icon: const Icon(Icons.add_rounded),
+                tooltip: 'Add ${type == AccountType.expense ? 'expense' : 'income'} category',
+                onPressed: () => ExpenseAccountsScreen.showAddCategorySheet(
+                  context,
+                  ref,
+                  categoryType: type,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: listContent),
+      ],
     );
   }
 }

@@ -125,6 +125,75 @@ void main() {
   });
 
   group('HomeShell Routing & Company Switch Widget Tests', () {
+    testWidgets(
+      'Ledger keeps the selected tab and search across window sizes',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1200, 850);
+        addTearDown(tester.view.reset);
+        final profile = UserProfile(
+          id: 'usr_adaptive',
+          name: 'Business user',
+          phoneNumber: '',
+          email: '',
+          companies: [ledgerCompany],
+          activeCompanyId: ledgerCompany.id,
+        );
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            syncEngineProvider.overrideWithValue(_FakeSyncEngine(db: db)),
+            userProfileProvider.overrideWith(
+              () => _TestUserProfileNotifier(profile),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: ThemeData(platform: TargetPlatform.android),
+              home: const HomeShell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final rail = find.byType(NavigationRail);
+        expect(rail, findsOneWidget);
+        await tester.tap(
+          find.descendant(of: rail, matching: find.text('Transactions')),
+        );
+        await tester.pumpAndSettle();
+        final search = find.descendant(
+          of: find.byWidgetPredicate(
+            (widget) =>
+                widget is SearchBar && widget.hintText == 'Search transactions',
+          ),
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(search, 'Invoice 42');
+        await tester.pumpAndSettle();
+        expect(find.text('Select a transaction'), findsOneWidget);
+
+        tester.view.physicalSize = const Size(540, 650);
+        await tester.pumpAndSettle();
+        expect(rail, findsNothing);
+        expect(container.read(dashboardTabProvider), 1);
+        expect(
+          tester.widget<EditableText>(search).controller.text,
+          'Invoice 42',
+        );
+
+        tester.view.physicalSize = const Size(1024, 600);
+        await tester.pumpAndSettle();
+        expect(tester.widget<NavigationRail>(rail).selectedIndex, 1);
+        expect(tester.widget<EditableText>(search).controller.text, 'Invoice 42');
+        expect(find.text('Select a transaction'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       testWidgets(
         'ledger shows balances and opens account and archive options',

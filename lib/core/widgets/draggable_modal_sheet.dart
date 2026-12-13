@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/adaptive_theme.dart';
+import 'adaptive_sheet.dart';
 
 /// An adaptive, fluid draggable modal sheet designed for Material 3 and iOS.
 ///
@@ -12,7 +13,8 @@ import '../theme/adaptive_theme.dart';
 /// - Centered pill drag handle with haptic feedback.
 /// - Automatic keyboard inset handling to prevent overflows.
 class DraggableModalSheet extends StatefulWidget {
-  final Widget Function(BuildContext context, ScrollController scrollController) builder;
+  final Widget Function(BuildContext context, ScrollController scrollController)
+  builder;
   final double initialChildSize;
   final double minChildSize;
   final double maxChildSize;
@@ -62,7 +64,10 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
     if (!_controller.isAttached) return;
     final delta = _controller.pixelsToSize(details.primaryDelta ?? 0);
     _controller.jumpTo(
-      (_controller.size - delta).clamp(widget.minChildSize, widget.maxChildSize),
+      (_controller.size - delta).clamp(
+        widget.minChildSize,
+        widget.maxChildSize,
+      ),
     );
   }
 
@@ -71,11 +76,20 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
       return;
     }
     final size = _controller.size;
-    final stops = {widget.minChildSize, ...snapSizes, widget.maxChildSize}
-        .toList()..sort();
+    final stops = {
+      widget.minChildSize,
+      ...snapSizes,
+      widget.maxChildSize,
+    }.toList()..sort();
     final target = switch (velocity) {
-      > 700 => stops.lastWhere((stop) => stop < size, orElse: () => stops.first),
-      < -700 => stops.firstWhere((stop) => stop > size, orElse: () => stops.last),
+      > 700 => stops.lastWhere(
+        (stop) => stop < size,
+        orElse: () => stops.first,
+      ),
+      < -700 => stops.firstWhere(
+        (stop) => stop > size,
+        orElse: () => stops.last,
+      ),
       _ => stops.reduce((a, b) => (a - size).abs() <= (b - size).abs() ? a : b),
     };
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -91,8 +105,9 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final side = isAdaptiveSideSheet(context);
     final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
-    if (viewInsetsBottom > 0 && _lastViewInsetsBottom == 0) {
+    if (!side && viewInsetsBottom > 0 && _lastViewInsetsBottom == 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
             !_controller.isAttached ||
@@ -115,48 +130,56 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
     _lastViewInsetsBottom = viewInsetsBottom;
 
     final isIos = AdaptiveThemeHelper.isIos(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
-    final containerColor = widget.backgroundColor ??
+    final containerColor =
+        widget.backgroundColor ??
         (isIos
             ? (isDark
-                ? const Color(0xFF1C1C1E)
-                : CupertinoColors.systemBackground)
+                  ? const Color(0xFF1C1C1E)
+                  : CupertinoColors.systemBackground)
             : Theme.of(context).colorScheme.surfaceContainerLow);
 
-    final effectiveSnapSizes = widget.snapSizes ??
+    final effectiveSnapSizes =
+        widget.snapSizes ??
         (widget.initialChildSize < widget.maxChildSize
             ? [widget.initialChildSize, widget.maxChildSize]
             : [widget.initialChildSize]);
 
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: side ? Alignment.topCenter : Alignment.bottomCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: widget.maxWidth ?? 600),
         child: DraggableScrollableSheet(
           controller: _controller,
-          initialChildSize: widget.initialChildSize.clamp(
-            widget.minChildSize,
-            widget.maxChildSize,
-          ),
-          minChildSize: widget.minChildSize,
-          maxChildSize: widget.maxChildSize,
-          snap: true,
-          snapSizes: effectiveSnapSizes,
+          initialChildSize: side
+              ? 1
+              : widget.initialChildSize.clamp(
+                  widget.minChildSize,
+                  widget.maxChildSize,
+                ),
+          minChildSize: side ? 1 : widget.minChildSize,
+          maxChildSize: side ? 1 : widget.maxChildSize,
+          snap: !side,
+          snapSizes: side ? null : effectiveSnapSizes,
           snapAnimationDuration: const Duration(milliseconds: 250),
-          shouldCloseOnMinExtent: widget.shouldCloseOnMinExtent,
+          shouldCloseOnMinExtent: !side && widget.shouldCloseOnMinExtent,
           expand: false,
           builder: (context, scrollController) {
             return Container(
               decoration: BoxDecoration(
                 color: containerColor,
-                borderRadius: widget.borderRadius ??
+                borderRadius:
+                    widget.borderRadius ??
                     const BorderRadius.vertical(top: Radius.circular(28)),
                 boxShadow: widget.showShadow
                     ? [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.35 : 0.15,
+                          ),
                           blurRadius: 18,
                           offset: const Offset(0, -4),
                         ),
@@ -166,7 +189,7 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.showHandle)
+                  if (widget.showHandle && !side)
                     ModalDragHandle(
                       onTap: HapticFeedback.selectionClick,
                       onVerticalDragUpdate: _dragHandle,
@@ -174,11 +197,10 @@ class _DraggableModalSheetState extends State<DraggableModalSheet> {
                         effectiveSnapSizes,
                         details.primaryVelocity ?? 0,
                       ),
-                      onVerticalDragCancel: () => _settleHandle(effectiveSnapSizes, 0),
+                      onVerticalDragCancel: () =>
+                          _settleHandle(effectiveSnapSizes, 0),
                     ),
-                  Expanded(
-                    child: widget.builder(context, scrollController),
-                  ),
+                  Expanded(child: widget.builder(context, scrollController)),
                 ],
               ),
             );
@@ -212,7 +234,8 @@ class ModalDragHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark ||
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
     final handleColor = isDark
@@ -228,7 +251,9 @@ class ModalDragHandle extends StatelessWidget {
       onVerticalDragCancel: onVerticalDragCancel,
       child: Container(
         width: double.infinity,
-        constraints: BoxConstraints(minHeight: onVerticalDragUpdate == null ? 0 : 44),
+        constraints: BoxConstraints(
+          minHeight: onVerticalDragUpdate == null ? 0 : 44,
+        ),
         alignment: Alignment.center,
         padding: margin,
         child: Container(
@@ -247,7 +272,11 @@ class ModalDragHandle extends StatelessWidget {
 /// Convenience helper to open any widget inside a smooth, draggable modal bottom sheet.
 Future<T?> showAdaptiveDraggableModal<T>({
   required BuildContext context,
-  required Widget Function(BuildContext context, ScrollController scrollController) builder,
+  required Widget Function(
+    BuildContext context,
+    ScrollController scrollController,
+  )
+  builder,
   double initialChildSize = 0.55,
   double minChildSize = 0.25,
   double maxChildSize = 0.95,
@@ -261,10 +290,16 @@ Future<T?> showAdaptiveDraggableModal<T>({
   BorderRadiusGeometry? borderRadius,
   DraggableScrollableController? controller,
   double? maxWidth = 600,
+  AdaptiveSheetEdge edge = AdaptiveSheetEdge.right,
+  bool resizable = true,
+  Future<bool> Function()? confirmDismiss,
 }) {
   HapticFeedback.lightImpact();
-  return showModalBottomSheet<T>(
+  return showAdaptiveSheet<T>(
     context: context,
+    edge: edge,
+    resizable: resizable,
+    confirmDismiss: confirmDismiss,
     showDragHandle: false,
     elevation: 0,
     isScrollControlled: true,

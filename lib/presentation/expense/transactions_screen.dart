@@ -1,3 +1,6 @@
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_surface_card.dart';
+import 'expense_reports_screen.dart';
 import '../../core/constants/colors.dart';
 import 'dart:async';
 
@@ -22,7 +25,6 @@ import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_search_field.dart';
 import '../../core/widgets/adaptive_section_header.dart';
-import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
 import '../../core/widgets/spring_morphing_fab.dart';
@@ -48,12 +50,14 @@ import 'widgets/expense_create_empty_state.dart';
 class ExpenseTransactionsScreen extends ConsumerStatefulWidget {
   final VoucherModel? initialTransaction;
   final VoidCallback? onBackToHome;
+  final int? keyboardSearchRequest;
   final bool isActive;
 
   const ExpenseTransactionsScreen({
     super.key,
     this.initialTransaction,
     this.onBackToHome,
+    this.keyboardSearchRequest,
     this.isActive = true,
   });
 
@@ -92,6 +96,7 @@ class _ExpenseTransactionsScreenState
   @override
   void initState() {
     super.initState();
+    if ((widget.keyboardSearchRequest ?? 0) > 0) _focusSearch();
     final initialQuery = ref.read(transactionFiltersProvider).textQuery ?? '';
     _searchController = TextEditingController(text: initialQuery);
     _searchFocusNode = FocusNode();
@@ -119,6 +124,23 @@ class _ExpenseTransactionsScreenState
     _searchController.dispose();
     _fabExtended.dispose();
     super.dispose();
+  }
+
+  String? _selectedTransactionId;
+
+  @override
+  void didUpdateWidget(covariant ExpenseTransactionsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive &&
+        widget.keyboardSearchRequest != oldWidget.keyboardSearchRequest) {
+      _focusSearch();
+    }
+  }
+
+  void _focusSearch() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.isActive) _searchFocusNode.requestFocus();
+    });
   }
 
   bool get _isSearchActive =>
@@ -422,6 +444,7 @@ class _ExpenseTransactionsScreenState
       _searchDebounce?.cancel();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ref.read(activeCompanyProvider).id == next) {
+          setState(() => _selectedTransactionId = null);
           _searchController.clear();
           _searchFocusNode.unfocus();
         }
@@ -460,6 +483,11 @@ class _ExpenseTransactionsScreenState
         widget.onBackToHome == null &&
         (ModalRoute.of(context)?.canPop ?? false);
 
+    final selected = transactionsAsync.value?.rows
+        .where((row) => row.id == _selectedTransactionId)
+        .firstOrNull;
+    final wide = AdaptiveLayout.useRail(context);
+    final sort = ref.watch(transactionSortProvider);
     final Widget innerContent = PopScope(
       canPop: !widget.isActive || !_isSearchActive,
       onPopInvokedWithResult: (didPop, result) {
@@ -518,6 +546,49 @@ class _ExpenseTransactionsScreenState
                               ),
                             ),
                             const SizedBox(width: 10),
+                            if (wide) ...[
+                              PopupMenuButton<ExpenseTransactionSort>(
+                                tooltip: 'Sort transactions',
+                                icon: const Icon(Icons.sort),
+                                initialValue: sort,
+                                onSelected: (value) => ref
+                                    .read(transactionSortProvider.notifier)
+                                    .setSort(value),
+                                itemBuilder: (context) => [
+                                  for (final (sort, label) in const [
+                                    (
+                                      ExpenseTransactionSort.newest,
+                                      'Newest first',
+                                    ),
+                                    (
+                                      ExpenseTransactionSort.oldest,
+                                      'Oldest first',
+                                    ),
+                                    (
+                                      ExpenseTransactionSort.highestAmount,
+                                      'Highest amount',
+                                    ),
+                                    (
+                                      ExpenseTransactionSort.lowestAmount,
+                                      'Lowest amount',
+                                    ),
+                                  ])
+                                    PopupMenuItem(
+                                      value: sort,
+                                      child: Text(label),
+                                    ),
+                                ],
+                              ),
+                              IconButton(
+                                tooltip: 'Export',
+                                icon: const Icon(Icons.download_outlined),
+                                onPressed: () =>
+                                    ExpenseReportsScreen.showFilteredExportSheet(
+                                      context,
+                                      ref,
+                                    ),
+                              ),
+                            ],
                             AdaptiveIconSurfaceButton(
                               key: const Key('transaction_filter_button'),
                               icon: isIos
@@ -655,18 +726,15 @@ class _ExpenseTransactionsScreenState
                     );
                   }
 
-                  // The repository already sorts by transaction date and creation time.
-                  final Map<DateTime, List<VoucherModel>> grouped = {};
+                  // Preserve repository order, including when sorting by amount.
+                  final days = <MapEntry<DateTime, List<VoucherModel>>>[];
                   for (final txn in transactions) {
-                    final dayKey = DateTime(
-                      txn.date.year,
-                      txn.date.month,
-                      txn.date.day,
-                    );
-                    grouped.putIfAbsent(dayKey, () => []).add(txn);
+                    final day = DateUtils.dateOnly(txn.date);
+                    if (days.isEmpty || days.last.key != day) {
+                      days.add(MapEntry(day, []));
+                    }
+                    days.last.value.add(txn);
                   }
-
-                  final days = grouped.entries.toList();
 
                   return SliverPadding(
                     padding: const EdgeInsets.fromLTRB(0, 8, 0, 90),
@@ -849,12 +917,22 @@ class _ExpenseTransactionsScreenState
                                       subtitle: subtitle,
                                       trailing: trailingAmount,
                                       showDivider: !isLast,
-                                      onTap: () =>
+                                      onTap: () {
+                                        if (AdaptiveListDetail.isSplit(
+                                          context,
+                                        )) {
+                                          setState(
+                                            () =>
+                                                _selectedTransactionId = txn.id,
+                                          );
+                                        } else {
                                           TransactionDetailsScreen.show(
                                             this.context,
                                             txn,
                                             ref,
-                                          ),
+                                          );
+                                        }
+                                      },
                                     ),
                                   );
                                 }),
@@ -890,6 +968,17 @@ class _ExpenseTransactionsScreenState
       ),
     );
 
+    final content = AdaptiveListDetail(
+      list: innerContent,
+      detail: selected == null
+          ? const Center(child: Text('Select a transaction'))
+          : TransactionDetailsScreen(
+              key: PageStorageKey(selected.id),
+              transaction: selected,
+              onClose: () => setState(() => _selectedTransactionId = null),
+            ),
+    );
+
     if (isStandalone) {
       return AdaptiveScaffold(
         title: modeStrings.transactionsTab,
@@ -916,12 +1005,12 @@ class _ExpenseTransactionsScreenState
               ),
         body: NotificationListener<UserScrollNotification>(
           onNotification: _handleScroll,
-          child: AdaptivePageEntrance(child: innerContent),
+          child: AdaptivePageEntrance(child: content),
         ),
       );
     }
 
-    return AdaptivePageEntrance(child: innerContent);
+    return AdaptivePageEntrance(child: content);
   }
 }
 

@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../theme/adaptive_theme.dart';
 import 'draggable_modal_sheet.dart';
+import 'adaptive_sheet.dart';
 
 /// Class wrapper for displaying and structuring platform-adaptive form bottom sheets.
 class AdaptiveFormSheet {
@@ -17,6 +17,7 @@ class AdaptiveFormSheet {
     bool isDismissible = true,
     bool enableDrag = true,
     bool useRootNavigator = false,
+    Future<bool> Function()? confirmDismiss,
   }) {
     return showAdaptiveFormSheet<T>(
       context: context,
@@ -27,6 +28,7 @@ class AdaptiveFormSheet {
       isDismissible: isDismissible,
       enableDrag: enableDrag,
       useRootNavigator: useRootNavigator,
+      confirmDismiss: confirmDismiss,
     );
   }
 }
@@ -41,34 +43,14 @@ Future<T?> showAdaptiveFormSheet<T>({
   bool isDismissible = true,
   bool enableDrag = true,
   bool useRootNavigator = false,
+  Future<bool> Function()? confirmDismiss,
 }) {
   final isIos = AdaptiveThemeHelper.isIos(context);
-  if (kIsWeb && MediaQuery.sizeOf(context).width >= 900) {
-    return showDialog<T>(
-      context: context,
-      useRootNavigator: useRootNavigator,
-      barrierDismissible: isDismissible,
-      builder: (dialogContext) => Dialog(
-        constraints: const BoxConstraints(maxWidth: 560),
-        clipBehavior: Clip.antiAlias,
-        child: SizedBox(
-          width: 560,
-          child: _AdaptiveFormSheetWrapper(
-            isIos: false,
-            showHandle: false,
-            title: title,
-            doneLabel: doneLabel,
-            onDone: onDone,
-            child: builder(dialogContext),
-          ),
-        ),
-      ),
-    );
-  }
-
-  return showModalBottomSheet<T>(
+  return showAdaptiveSheet<T>(
     context: context,
     isScrollControlled: true,
+    resizable: true,
+    confirmDismiss: confirmDismiss,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     useRootNavigator: useRootNavigator,
@@ -103,6 +85,7 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final side = isAdaptiveSideSheet(context);
     final mediaQuery = MediaQuery.of(context);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -117,7 +100,7 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
       curve: Curves.easeOut,
       child: Container(
         constraints: BoxConstraints(
-          maxHeight: mediaQuery.size.height * 0.9,
+          maxHeight: side ? double.infinity : mediaQuery.size.height * 0.9,
         ),
         decoration: BoxDecoration(
           color: bgColor,
@@ -135,27 +118,30 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showHandle) const ModalDragHandle(),
+              if (showHandle && !side) const ModalDragHandle(),
 
               // Optional Header
               if (title != null || doneLabel != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (isIos)
+                      if (!side && isIos)
                         CupertinoButton(
                           padding: EdgeInsets.zero,
                           minimumSize: const Size.square(32),
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: () => Navigator.of(context).maybePop(),
                           child: const Text('Cancel'),
                         )
-                      else
+                      else if (!side)
                         IconButton(
                           tooltip: 'Close',
                           icon: const Icon(Icons.close_rounded, size: 20),
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: () => Navigator.of(context).maybePop(),
                         ),
                       if (title != null)
                         Expanded(
@@ -166,7 +152,9 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
                               fontSize: isIos ? 17 : 18,
                               fontWeight: FontWeight.w600,
                               color: isIos
-                                  ? (isDark ? CupertinoColors.white : CupertinoColors.black)
+                                  ? (isDark
+                                        ? CupertinoColors.white
+                                        : CupertinoColors.black)
                                   : theme.colorScheme.onSurface,
                             ),
                           ),
@@ -176,18 +164,24 @@ class _AdaptiveFormSheetWrapper extends StatelessWidget {
                           CupertinoButton(
                             padding: EdgeInsets.zero,
                             minimumSize: const Size.square(32),
-                            onPressed: onDone ?? () => Navigator.of(context).pop(),
+                            onPressed:
+                                onDone ?? () => Navigator.of(context).pop(),
                             child: Text(
                               doneLabel!,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           )
                         else
                           TextButton(
-                            onPressed: onDone ?? () => Navigator.of(context).pop(),
+                            onPressed:
+                                onDone ?? () => Navigator.of(context).pop(),
                             child: Text(
                               doneLabel!,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           )
                       else

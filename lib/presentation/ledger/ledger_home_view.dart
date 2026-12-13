@@ -3,6 +3,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -236,9 +238,8 @@ class LedgerHomeView extends ConsumerWidget {
   }) {
     Navigator.of(context).push(
       createAdaptivePageRoute(
-        builder: (_) => ReceivablesPayablesScreen(
-          initialIsPayables: initialIsPayables,
-        ),
+        builder: (_) =>
+            ReceivablesPayablesScreen(initialIsPayables: initialIsPayables),
       ),
     );
   }
@@ -267,7 +268,9 @@ class LedgerHomeView extends ConsumerWidget {
 
         IconData groupIcon(MonetaryAccountGroup group) => switch (group) {
           MonetaryAccountGroup.cash =>
-            isIos ? CupertinoIcons.money_dollar_circle : Icons.payments_outlined,
+            isIos
+                ? CupertinoIcons.money_dollar_circle
+                : Icons.payments_outlined,
           MonetaryAccountGroup.bank =>
             isIos
                 ? CupertinoIcons.building_2_fill
@@ -305,11 +308,12 @@ class LedgerHomeView extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
+                  if (!isAdaptiveSideSheet(sheetContext))
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
                 ],
               ),
             ),
@@ -453,18 +457,20 @@ class LedgerHomeView extends ConsumerWidget {
                                         if (!group.accounts[i].isActive)
                                           Text(
                                             '· Inactive',
-                                            style: textTheme.bodySmall?.copyWith(
-                                              color: colorScheme.tertiary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: colorScheme.tertiary,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                           ),
                                         if (group.accounts[i].isRestricted)
                                           Text(
                                             '· Restricted',
-                                            style: textTheme.bodySmall?.copyWith(
-                                              color: colorScheme.secondary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: colorScheme.secondary,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                           ),
                                       ],
                                     ),
@@ -549,7 +555,9 @@ class LedgerHomeView extends ConsumerWidget {
 
         IconData groupIcon(MonetaryAccountGroup group) => switch (group) {
           MonetaryAccountGroup.cash =>
-            isIos ? CupertinoIcons.money_dollar_circle : Icons.payments_outlined,
+            isIos
+                ? CupertinoIcons.money_dollar_circle
+                : Icons.payments_outlined,
           MonetaryAccountGroup.bank =>
             isIos
                 ? CupertinoIcons.building_2_fill
@@ -570,7 +578,7 @@ class LedgerHomeView extends ConsumerWidget {
           }
         }
 
-        return ListView(
+        final content = ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           children: [
             // 1. Available Funds Hero Card
@@ -674,7 +682,8 @@ class LedgerHomeView extends ConsumerWidget {
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final count = data.monetaryGroups.length;
-                        final useRow = count <= 2 && constraints.maxWidth >= 300;
+                        final useRow =
+                            count <= 2 && constraints.maxWidth >= 300;
                         if (useRow) {
                           return Row(
                             children: [
@@ -724,111 +733,133 @@ class LedgerHomeView extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
 
-            // 2. Outstanding (To Receive & To Pay)
-            _SectionHeader(
-              title: 'Outstanding',
-              actionLabel: 'Details',
-              onAction: () => _openReceivablesPayables(context),
-            ),
-            const SizedBox(height: 4),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _CreditBentoCard(
-                      title: 'To receive',
-                      amount: money(data.receivablesCents),
-                      subtitle: data.overdueCount > 0 && data.overdueCents > 0
-                          ? 'Overdue ${money(data.overdueCents)}'
-                          : 'Receivables',
-                      subtitleIsAlert:
-                          data.overdueCount > 0 && data.overdueCents > 0,
-                      icon: isIos
-                          ? CupertinoIcons.arrow_down_left
-                          : Icons.south_west_rounded,
-                      backgroundColor: colorScheme.primaryContainer.withValues(
-                        alpha: 0.5,
-                      ),
-                      borderSide: BorderSide(
-                        color: colorScheme.primary.withValues(alpha: 0.3),
-                      ),
-                      iconColor: colorScheme.primary,
-                      onTap: () => _openReceivablesPayables(context),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CreditBentoCard(
-                      title: 'To pay',
-                      amount: money(data.payablesCents),
-                      subtitle: 'Payables',
-                      icon: isIos
-                          ? CupertinoIcons.arrow_up_right
-                          : Icons.north_east_rounded,
-                      backgroundColor: colorScheme.surfaceContainer,
-                      borderSide: BorderSide(
-                        color: colorScheme.outlineVariant.withValues(
-                          alpha: 0.75,
-                        ),
-                      ),
-                      iconColor: colorScheme.onSurfaceVariant,
-                      onTap: () => _openReceivablesPayables(
-                        context,
-                        initialIsPayables: true,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // 3. Financial Position (Assets & Liabilities -> Balance Sheet)
-            _SectionHeader(
-              title: 'Financial position',
-              actionLabel: 'Balance Sheet',
-              onAction: () => _openBalanceSheet(context),
-            ),
-            const SizedBox(height: 4),
-            Material(
-              color: colorScheme.surfaceContainer,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: IntrinsicHeight(
-                child: Row(
+            AdaptiveCardGrid(
+              maxColumns: 2,
+              minCardWidth: 430,
+              spacing: 10,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: _PositionTile(
-                        label: 'Assets',
-                        amount: money(data.assetsCents),
-                        isNegative: data.assetsCents < 0,
-                        onTap: () => _openBalanceSheet(context),
-                      ),
+                    // 2. Outstanding (To Receive & To Pay)
+                    _SectionHeader(
+                      title: 'Outstanding',
+                      actionLabel: 'Details',
+                      onAction: () => _openReceivablesPayables(context),
                     ),
-                    VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      indent: 12,
-                      endIndent: 12,
-                      color: colorScheme.outlineVariant.withValues(alpha: 0.75),
-                    ),
-                    Expanded(
-                      child: _PositionTile(
-                        label: 'Liabilities',
-                        amount: money(data.liabilitiesCents),
-                        isNegative: data.liabilitiesCents < 0,
-                        onTap: () => _openBalanceSheet(context),
+                    const SizedBox(height: 4),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _CreditBentoCard(
+                              title: 'To receive',
+                              amount: money(data.receivablesCents),
+                              subtitle:
+                                  data.overdueCount > 0 && data.overdueCents > 0
+                                  ? 'Overdue ${money(data.overdueCents)}'
+                                  : 'Receivables',
+                              subtitleIsAlert:
+                                  data.overdueCount > 0 &&
+                                  data.overdueCents > 0,
+                              icon: isIos
+                                  ? CupertinoIcons.arrow_down_left
+                                  : Icons.south_west_rounded,
+                              backgroundColor: colorScheme.primaryContainer
+                                  .withValues(alpha: 0.5),
+                              borderSide: BorderSide(
+                                color: colorScheme.primary.withValues(
+                                  alpha: 0.3,
+                                ),
+                              ),
+                              iconColor: colorScheme.primary,
+                              onTap: () => _openReceivablesPayables(context),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _CreditBentoCard(
+                              title: 'To pay',
+                              amount: money(data.payablesCents),
+                              subtitle: 'Payables',
+                              icon: isIos
+                                  ? CupertinoIcons.arrow_up_right
+                                  : Icons.north_east_rounded,
+                              backgroundColor: colorScheme.surfaceContainer,
+                              borderSide: BorderSide(
+                                color: colorScheme.outlineVariant.withValues(
+                                  alpha: 0.75,
+                                ),
+                              ),
+                              iconColor: colorScheme.onSurfaceVariant,
+                              onTap: () => _openReceivablesPayables(
+                                context,
+                                initialIsPayables: true,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 3. Financial Position (Assets & Liabilities -> Balance Sheet)
+                    _SectionHeader(
+                      title: 'Financial position',
+                      actionLabel: 'Balance Sheet',
+                      onAction: () => _openBalanceSheet(context),
+                    ),
+                    const SizedBox(height: 4),
+                    Material(
+                      color: colorScheme.surfaceContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: BorderSide(
+                          color: colorScheme.outlineVariant.withValues(
+                            alpha: 0.75,
+                          ),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: IntrinsicHeight(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _PositionTile(
+                                label: 'Assets',
+                                amount: money(data.assetsCents),
+                                isNegative: data.assetsCents < 0,
+                                onTap: () => _openBalanceSheet(context),
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              indent: 12,
+                              endIndent: 12,
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: 0.75,
+                              ),
+                            ),
+                            Expanded(
+                              child: _PositionTile(
+                                label: 'Liabilities',
+                                amount: money(data.liabilitiesCents),
+                                isNegative: data.liabilitiesCents < 0,
+                                onTap: () => _openBalanceSheet(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
             const SizedBox(height: 10),
 
@@ -1044,10 +1075,8 @@ class LedgerHomeView extends ConsumerWidget {
                         _RecentTransactionRow(
                           journal: group.items[i],
                           voucher: data.vouchersById[group.items[i].voucherId],
-                          summary:
-                              data.summariesByVoucherId[group
-                                  .items[i]
-                                  .voucherId],
+                          summary: data
+                              .summariesByVoucherId[group.items[i].voucherId],
                           currencyCode: company.currencyCode,
                         ),
                       ],
@@ -1057,6 +1086,7 @@ class LedgerHomeView extends ConsumerWidget {
               ],
           ],
         );
+        return AdaptiveContentWidth(maxWidth: 1040, child: content);
       },
     );
   }

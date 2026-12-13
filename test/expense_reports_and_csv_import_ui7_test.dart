@@ -355,6 +355,53 @@ void main() {
       expect(foodTapped, isTrue);
     });
 
+    testWidgets('Unfolded reports stack cards independently in each column', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(760, 900);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        buildAppWithScreen(
+          platform: TargetPlatform.android,
+          child: const ExpenseReportsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Rect card(String title) => tester.getRect(
+        find.ancestor(
+          of: find.text(title),
+          matching: find.byType(AdaptiveSurfaceCard),
+        ),
+      );
+
+      final trend = card('Monthly trend');
+      final categories = card('Spending by category');
+      final income = card('Income vs expense');
+      final wallets = card('Wallet balance history');
+
+      expect(categories.top, trend.top);
+      expect(categories.left, closeTo(trend.right + 16, .5));
+      expect(income.left, categories.left);
+      expect(income.top, closeTo(categories.bottom + 16, .5));
+      expect(wallets.left, trend.left);
+      expect(wallets.top, closeTo(trend.bottom + 16, .5));
+      expect(income.top, lessThan(wallets.top));
+
+      await tester.tap(find.byTooltip('Show line chart'));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(400, 900);
+      await tester.pumpAndSettle();
+      expect(card('Spending by category').left, card('Monthly trend').left);
+      expect(
+        card('Spending by category').top,
+        closeTo(card('Monthly trend').bottom + 16, .5),
+      );
+      expect(find.byTooltip('Show bar chart'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'Reports tab renders on Android with AdaptiveChips and Section Cards',
       (tester) async {

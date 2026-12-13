@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/widgets/adaptive_layout.dart';
 import 'core/config/supabase_config.dart';
 import 'core/constants/strings.dart';
 import 'core/services/widget_sync_service.dart';
@@ -248,20 +249,20 @@ class _PayprAppState extends ConsumerState<PayprApp> {
   @override
   Widget build(BuildContext context) {
     if (kIsWeb) {
-      ref.listen(
-        authControllerProvider.select((state) => state.userId),
-        (previous, next) {
-          if (previous == null || previous == next) return;
-          // Discard browser routes that still hold the old account's data.
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              PayprApp.rootNavigatorKey.currentState?.popUntil(
-                (route) => route.isFirst,
-              );
-            }
-          });
-        },
-      );
+      ref.listen(authControllerProvider.select((state) => state.userId), (
+        previous,
+        next,
+      ) {
+        if (previous == null || previous == next) return;
+        // Discard browser routes that still hold the old account's data.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            PayprApp.rootNavigatorKey.currentState?.popUntil(
+              (route) => route.isFirst,
+            );
+          }
+        });
+      });
     }
     // Profiles load after the first frame; check again when the active workspace
     // becomes ready or the user switches companies.
@@ -312,7 +313,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
                 platform: TargetPlatform.iOS,
                 cupertinoOverrideTheme: cupertinoTheme,
               ),
-          child: child ?? const SizedBox.shrink(),
+          child: AdaptiveViewport(child: child ?? const SizedBox.shrink()),
         ),
         home: const AppRootGate(),
       );
@@ -329,7 +330,7 @@ class _PayprAppState extends ConsumerState<PayprApp> {
       themeMode: themeMode,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: AndroidTheme.systemBars(Theme.of(context).colorScheme),
-        child: child ?? const SizedBox.shrink(),
+        child: AdaptiveViewport(child: child ?? const SizedBox.shrink()),
       ),
       home: const AppRootGate(),
     );

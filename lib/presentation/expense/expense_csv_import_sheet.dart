@@ -7,6 +7,7 @@ import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_controls.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_picker.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
@@ -17,10 +18,7 @@ import '../../data/services/expense_csv_import_service.dart';
 import '../providers/company_providers.dart';
 import '../providers/expense_providers.dart';
 
-enum _ImportStep {
-  mapColumns,
-  preview,
-}
+enum _ImportStep { mapColumns, preview }
 
 /// Interactive modal sheet built on [DraggableModalSheet] that parses CSV transaction files,
 /// configures column mappings via [AdaptiveDropdownField]s, previews rows with [AdaptiveListRow]s,
@@ -45,10 +43,8 @@ class ExpenseCsvImportSheet extends ConsumerStatefulWidget {
       initialChildSize: 0.85,
       maxChildSize: 0.95,
       minChildSize: 0.40,
-      builder: (context, scrollController) => ExpenseCsvImportSheet(
-        csvContent: csvContent,
-        fileName: fileName,
-      ),
+      builder: (context, scrollController) =>
+          ExpenseCsvImportSheet(csvContent: csvContent, fileName: fileName),
     );
   }
 
@@ -150,11 +146,7 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        showAppFeedback(
-          context,
-          'Import failed: $e',
-          isError: true,
-        );
+        showAppFeedback(context, 'Import failed: $e', isError: true);
       }
     }
   }
@@ -164,10 +156,9 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
       const AdaptivePickerItem(value: -1, label: '-- None / Skip --'),
     ];
     for (int i = 0; i < headers.length; i++) {
-      items.add(AdaptivePickerItem(
-        value: i,
-        label: 'Column ${i + 1}: ${headers[i]}',
-      ));
+      items.add(
+        AdaptivePickerItem(value: i, label: 'Column ${i + 1}: ${headers[i]}'),
+      );
     }
     return items;
   }
@@ -204,10 +195,11 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
+              if (!isAdaptiveSideSheet(context))
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
             ],
           ),
         ),
@@ -236,10 +228,7 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
     );
   }
 
-  Widget _buildMappingStep(
-    BuildContext context,
-    ExpenseCsvImportResult res,
-  ) {
+  Widget _buildMappingStep(BuildContext context, ExpenseCsvImportResult res) {
     final pickerItems = _getPickerItems(res.headers);
 
     return ListView(
@@ -252,16 +241,16 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
             children: [
               Text(
                 'Map CSV Headers',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               Text(
                 'Select which column from your CSV file matches each transaction field.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 16),
               AdaptiveDropdownField<int>(
@@ -351,10 +340,7 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
     );
   }
 
-  Widget _buildPreviewStep(
-    BuildContext context,
-    ExpenseCsvImportResult res,
-  ) {
+  Widget _buildPreviewStep(BuildContext context, ExpenseCsvImportResult res) {
     final theme = Theme.of(context);
 
     return Column(
@@ -379,7 +365,9 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
               _StatBadge(
                 label: 'Errors',
                 value: '${res.invalidCount}',
-                color: res.invalidCount > 0 ? theme.colorScheme.error : Colors.grey,
+                color: res.invalidCount > 0
+                    ? theme.colorScheme.error
+                    : Colors.grey,
               ),
             ],
           ),
@@ -407,19 +395,20 @@ class _ExpenseCsvImportSheetState extends ConsumerState<ExpenseCsvImportSheet> {
 
                       final icon = isValid
                           ? (row.type == VoucherType.income
-                              ? Icons.arrow_downward
-                              : row.type == VoucherType.transfer
-                                  ? Icons.swap_horiz
-                                  : Icons.arrow_upward)
+                                ? Icons.arrow_downward
+                                : row.type == VoucherType.transfer
+                                ? Icons.swap_horiz
+                                : Icons.arrow_upward)
                           : Icons.warning_amber_rounded;
 
                       final iconColor = isValid
                           ? (row.type == VoucherType.income
-                              ? Colors.green
-                              : theme.colorScheme.primary)
+                                ? Colors.green
+                                : theme.colorScheme.primary)
                           : theme.colorScheme.error;
 
-                      final title = row.categoryName ??
+                      final title =
+                          row.categoryName ??
                           (row.type == VoucherType.transfer
                               ? 'Transfer'
                               : 'Uncategorized');
@@ -513,13 +502,7 @@ class _StatBadge extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: color,
-              ),
-            ),
+            Text(label, style: TextStyle(fontSize: 11, color: color)),
           ],
         ),
       ),

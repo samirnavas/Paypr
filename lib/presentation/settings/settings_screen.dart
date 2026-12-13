@@ -14,6 +14,7 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_controls.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/liquid_glass_card.dart';
 import '../../data/models/sync_model.dart';
 import '../accounting/bank_reconciliation_screen.dart';
@@ -296,7 +297,11 @@ class SettingsScreen extends ConsumerWidget {
     );
     return embedded
         ? content
-        : AdaptiveScaffold(title: 'Settings', body: content);
+        : AdaptiveScaffold(
+            title: 'Settings',
+            automaticallyImplyLeading: !isAdaptiveSideSheet(context),
+            body: content,
+          );
   }
 
   Widget _buildInfoLink(

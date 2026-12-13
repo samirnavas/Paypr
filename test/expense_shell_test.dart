@@ -154,6 +154,123 @@ void main() {
     );
   }
 
+  void compactViewport(WidgetTester tester) {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(540, 650);
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('Expense navigation and search survive a desktop resize', (
+    tester,
+  ) async {
+    compactViewport(tester);
+    await tester.pumpWidget(buildExpenseShellApp());
+    await tester.pumpAndSettle();
+
+    final pages = find.byType(PageView);
+    final controller = tester.widget<PageView>(pages).controller;
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AdaptiveBottomNav),
+        matching: find.text('Transactions'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final search = find.descendant(
+      of: find.byKey(const Key('transaction_search_field')),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(search, 'Weekly shopping');
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(1366, 900);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      1,
+    );
+    expect(tester.widget<PageView>(pages).controller, same(controller));
+    expect(
+      tester.widget<EditableText>(search).controller.text,
+      'Weekly shopping',
+    );
+    expect(find.byTooltip('Sort transactions'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(540, 650);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AdaptiveBottomNav>(find.byType(AdaptiveBottomNav))
+          .currentIndex,
+      1,
+    );
+    expect(
+      tester.widget<EditableText>(search).controller.text,
+      'Weekly shopping',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unfolded Android places the menu and FAB near the bottom', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(850, 880);
+    addTearDown(tester.view.reset);
+    await expenseRepo.addExpense(
+      categoryAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.foodDiningId}',
+      walletAccountId: '${expenseCompanyId}_${ExpenseTrackerDefaults.walletCashId}',
+      amountInCents: 4500,
+    );
+    await tester.pumpWidget(buildExpenseShellApp());
+    await tester.pumpAndSettle();
+
+    final rail = find.byType(NavigationRail);
+    final menu = find.byTooltip('Open navigation');
+    expect(menu, findsOneWidget);
+    expect(find.descendant(of: rail, matching: menu), findsOneWidget);
+    final home = find.descendant(of: rail, matching: find.text('Home'));
+    expect(tester.getCenter(home).dy, greaterThan(tester.getCenter(rail).dy));
+    expect(
+      tester.getRect(rail).bottom - tester.getRect(menu).bottom,
+      lessThanOrEqualTo(16),
+    );
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpenseSidebarDrawer), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExpenseSidebarDrawer), findsNothing);
+    final fab = find.byKey(const Key('expense_primary_fab'));
+    final add = find.descendant(of: fab, matching: find.text('Add transaction'));
+    expect(add.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(fab).dy, greaterThan(800));
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close'), findsNothing);
+    expect(find.byTooltip('Close panel'), findsNothing);
+    final dragHandle = find.bySemanticsLabel('Drag to dismiss panel');
+    expect(dragHandle, findsOneWidget);
+    await tester.tapAt(const Offset(20, 300));
+    await tester.pumpAndSettle();
+    expect(dragHandle, findsNothing);
+
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Settings'));
+    await tester.pumpAndSettle();
+    final settings = find.byType(SettingsScreen);
+    final sheet = find.ancestor(of: settings, matching: find.byType(BottomSheet));
+    expect(sheet, findsOneWidget);
+    expect(tester.getRect(sheet).right, 850);
+    expect(tester.getRect(sheet).left, greaterThan(0));
+    await tester.tapAt(const Offset(20, 300));
+    await tester.pumpAndSettle();
+    expect(settings, findsNothing);
+    expect(add.hitTestable(), findsOneWidget);
+  });
+
   group('Prompt UI-2 – Expense Shell Tests', () {
     testWidgets('shell shows AdaptiveScaffold on Android and iOS platforms', (tester) async {
       // 1. Android
@@ -184,6 +301,7 @@ void main() {
       testWidgets('swipes and taps select the same tab on ${platform.name}', (
         tester,
       ) async {
+        compactViewport(tester);
         await tester.pumpWidget(buildExpenseShellApp(platform: platform));
         await tester.pumpAndSettle();
 
@@ -457,6 +575,7 @@ void main() {
     });
 
     testWidgets('back navigation from tab 2 goes to tab 0', (tester) async {
+      compactViewport(tester);
       final container = ProviderContainer(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
@@ -680,7 +799,7 @@ void main() {
 
   group('Prompt UI-3 – Expense Home Tab matches Dashboard', () {
     testWidgets('Home pumps with seeded data on both Android and iOS platforms', (tester) async {
-      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.physicalSize = const Size(540, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();

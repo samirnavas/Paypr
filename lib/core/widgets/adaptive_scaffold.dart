@@ -13,6 +13,7 @@ class AdaptiveScaffold extends StatelessWidget {
   final Color? backgroundColor;
   final PreferredSizeWidget? bottomAppBar;
   final Widget? leading;
+  final bool automaticallyImplyLeading;
   final Widget? drawer;
   final DrawerCallback? onDrawerChanged;
   final GlobalKey<ScaffoldState>? scaffoldKey;
@@ -28,6 +29,7 @@ class AdaptiveScaffold extends StatelessWidget {
     this.backgroundColor,
     this.bottomAppBar,
     this.leading,
+    this.automaticallyImplyLeading = true,
     this.drawer,
     this.onDrawerChanged,
     this.scaffoldKey,
@@ -44,9 +46,10 @@ class AdaptiveScaffold extends StatelessWidget {
       final cupertinoScaffold = CupertinoPageScaffold(
         backgroundColor: backgroundColor,
         navigationBar: CupertinoNavigationBar(
+          automaticallyImplyLeading: automaticallyImplyLeading,
           leading:
               leading ??
-              (drawer != null
+              (automaticallyImplyLeading && drawer != null
                   ? Builder(
                       builder: (ctx) => CupertinoButton(
                         padding: EdgeInsets.zero,
@@ -98,6 +101,7 @@ class AdaptiveScaffold extends StatelessWidget {
           key: scaffoldKey,
           backgroundColor: backgroundColor ?? (scheme.surfaceContainerLow),
           appBar: AppBar(
+            automaticallyImplyLeading: automaticallyImplyLeading,
             leading: leading,
             title: titleWidget ?? (title != null ? Text(title!) : null),
             actions: actions,

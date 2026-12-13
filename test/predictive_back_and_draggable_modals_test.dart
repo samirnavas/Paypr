@@ -220,6 +220,9 @@ void main() {
       testWidgets('Currency picker handle resizes and dismisses on $platform', (
         tester,
       ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(500, 650);
+      addTearDown(tester.view.reset);
         String? selected;
         await tester.pumpWidget(MaterialApp(
           theme: ThemeData(platform: platform),
@@ -266,6 +269,9 @@ void main() {
       });
 
       testWidgets('Form sheet handle dismisses on $platform', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(500, 650);
+      addTearDown(tester.view.reset);
         await tester.pumpWidget(MaterialApp(
           theme: ThemeData(platform: platform),
           home: Scaffold(
@@ -292,6 +298,9 @@ void main() {
     }
 
     testWidgets('DraggableModalSheet renders with ModalDragHandle, snapping, and dismiss extent', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(500, 650);
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: AndroidTheme.lightTheme,
@@ -350,6 +359,9 @@ void main() {
     });
 
     testWidgets('PdfExportModal renders inside a DraggableScrollableSheet with ModalDragHandle', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(500, 650);
+      addTearDown(tester.view.reset);
       final tempFile = File('${Directory.systemTemp.path}/test_statement.pdf');
       if (!tempFile.existsSync()) {
         tempFile.writeAsBytesSync(Uint8List.fromList([1, 2, 3]));

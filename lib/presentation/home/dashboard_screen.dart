@@ -4,6 +4,9 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_sheet.dart';
+import '../../core/widgets/adaptive_workspace_body.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/adaptive_bottom_nav.dart';
@@ -122,7 +125,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final selected = ref
         .watch(dashboardTabProvider)
         .clamp(0, _labels.length - 1);
-    final isWide = MediaQuery.sizeOf(context).width >= 900;
+    final width = AdaptiveLayout.of(context);
+    final isWide = width != AdaptiveWidth.compact;
     final searchingParties =
         selected == 2 &&
         (ref.watch(isPartySearchActiveProvider) ||
@@ -171,6 +175,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       }
     }
 
+    final destinations = [
+      for (var i = 0; i < _labels.length; i++)
+        NavigationDestination(icon: Icon(_material[i]), label: _labels[i]),
+    ];
+    final iosItems = [
+      for (var i = 0; i < _labels.length; i++)
+        BottomNavigationBarItem(icon: Icon(_cupertino[i]), label: _labels[i]),
+    ];
+
     final screens = <Widget>[
       LedgerHomeView(
         key: ValueKey((companyId, 0)),
@@ -186,6 +199,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ChartOfAccountsScreen(key: ValueKey((companyId, 3)), embedded: true),
       ReportingHubScreen(key: ValueKey((companyId, 4)), embedded: true),
     ];
+
+    Future<void> addTransactionOrEntity() async {
+      if (selected == 2) {
+        AddPartyDialog.show(context);
+        return;
+      }
+      final type = await showTransactionTypeSheet(context);
+      if (!context.mounted || type == null) return;
+      await openAdaptiveContextualPage<void>(
+        context,
+        builder: (_) => type == VoucherType.journal
+            ? const ManualJournalScreen()
+            : VoucherComposerScreen(initialType: type),
+      );
+    }
 
     return PopScope(
       canPop: !_drawerOpen && selected == 0 && !searchingParties,
@@ -206,12 +234,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: AdaptiveScaffold(
         scaffoldKey: _scaffoldKey,
         drawer: const DashboardSidebarDrawer(),
+        automaticallyImplyLeading: !isWide,
         onDrawerChanged: (open) => setState(() => _drawerOpen = open),
         titleWidget: const Material(
           type: MaterialType.transparency,
           child: ActiveProfileIndicatorPill(),
         ),
         actions: [
+          if (isIos && isWide && company.isLedger && selected <= 2)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              onPressed: addTransactionOrEntity,
+              child: Icon(
+                CupertinoIcons.add,
+                semanticLabel: selected == 2 ? 'Add entity' : 'Add transaction',
+              ),
+            ),
           if (isIos)
             Semantics(
               label: sync == SyncStatus.error || sync == SyncStatus.partial
@@ -259,7 +297,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             },
           ),
         ],
-        floatingActionButton: company.isLedger && selected <= 2
+        floatingActionButton: !isIos && company.isLedger && selected <= 2
             ? SpringMorphingFab(
                 key: const Key('ledger_primary_fab'),
                 isExtended:
@@ -271,25 +309,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 foregroundColor: Theme.of(
                   context,
                 ).colorScheme.onPrimaryContainer,
-                onPressed: () async {
-                  if (selected == 2) {
-                    showModalBottomSheet<String>(
-                      context: context,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (_) => const AddPartyDialog(),
-                    );
-                    return;
-                  }
-                  final type = await showTransactionTypeSheet(context);
-                  if (!context.mounted || type == null) return;
-                  await Navigator.of(context).push(createAdaptivePageRoute(
-                    builder: (_) => type == VoucherType.journal
-                        ? const ManualJournalScreen()
-                        : VoucherComposerScreen(initialType: type),
-                  ));
-                },
+                onPressed: addTransactionOrEntity,
               )
             : null,
         bottomNavigationBar: isWide
@@ -297,20 +317,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             : AdaptiveBottomNav(
                 currentIndex: selected,
                 onTap: slideToTab,
-                destinations: [
-                  for (var i = 0; i < _labels.length; i++)
-                    NavigationDestination(
-                      icon: Icon(_material[i]),
-                      label: _labels[i],
-                    ),
-                ],
-                iosItems: [
-                  for (var i = 0; i < _labels.length; i++)
-                    BottomNavigationBarItem(
-                      icon: Icon(_cupertino[i]),
-                      label: _labels[i],
-                    ),
-                ],
+                destinations: destinations,
+                iosItems: iosItems,
               ),
         body: WidgetOnboardingGate(
           dashboardVisible:
@@ -318,46 +326,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               !_drawerOpen &&
               !searchingParties &&
               _navTransition == null,
-          child: Row(
-            children: [
-              if (isWide)
-                NavigationRail(
-                  selectedIndex: selected,
-                  onDestinationSelected: slideToTab,
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (var i = 0; i < _labels.length; i++)
-                      NavigationRailDestination(
-                        icon: Icon(_material[i]),
-                        label: Text(_labels[i]),
-                      ),
-                  ],
-                ),
-              if (isWide) const VerticalDivider(width: 1),
-              Expanded(
-                child: AbsorbPointer(
-                  absorbing: _navTransition != null,
-                  child: PageView(
-                    controller: _pageController,
-                    onPageChanged: (index) {
-                      if (_navTransition != null) return;
-                      final selectedIndex = ref
-                          .read(dashboardTabProvider)
-                          .clamp(0, _labels.length - 1);
-                      if (index != selectedIndex) selectTab(index);
-                    },
-                    children: [
-                      for (final screen in screens)
-                        NotificationListener<UserScrollNotification>(
-                          key: screen.key,
-                          onNotification: _handleScroll,
-                          child: screen,
-                        ),
-                    ],
-                  ),
-                ),
+          child: AdaptiveWorkspaceBody(
+            navigationMenuBuilder: (_) => const DashboardSidebarDrawer(),
+            destinations: destinations,
+            iosItems: iosItems,
+            selectedIndex: selected,
+            onSelected: slideToTab,
+            content: AbsorbPointer(
+              absorbing: _navTransition != null,
+              child: PageView(
+                controller: _pageController,
+                physics: isWide ? const NeverScrollableScrollPhysics() : null,
+                onPageChanged: (index) {
+                  if (_navTransition != null) return;
+                  final selectedIndex = ref
+                      .read(dashboardTabProvider)
+                      .clamp(0, _labels.length - 1);
+                  if (index != selectedIndex) selectTab(index);
+                },
+                children: [
+                  for (final screen in screens)
+                    NotificationListener<UserScrollNotification>(
+                      key: screen.key,
+                      onNotification: _handleScroll,
+                      child: screen,
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

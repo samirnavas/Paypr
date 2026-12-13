@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/adaptive_layout.dart';
 import '../../../core/utils/currency_formatter.dart';
 
 typedef CategoryBreakdownTileData = ({
@@ -29,29 +30,17 @@ class CategoryBreakdownGrid extends StatelessWidget {
       (colors.tertiaryContainer, colors.onTertiaryContainer),
     ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final minimumWidth = MediaQuery.textScalerOf(context).scale(78);
-        final columns = ((constraints.maxWidth + gap) / (minimumWidth + gap))
-            .floor()
-            .clamp(1, 3);
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final (index, tile) in tiles.indexed)
-              SizedBox(
-                width: width,
-                child: _CategoryBreakdownTile(
-                  tile: tile,
-                  currencyCode: currencyCode,
-                  colors: accents[index % accents.length],
-                ),
-              ),
-          ],
-        );
-      },
+    return AdaptiveCardGrid(
+      minCardWidth: MediaQuery.textScalerOf(context).scale(78),
+      spacing: gap,
+      children: [
+        for (final (index, tile) in tiles.indexed)
+          _CategoryBreakdownTile(
+            tile: tile,
+            currencyCode: currencyCode,
+            colors: accents[index % accents.length],
+          ),
+      ],
     );
   }
 }
@@ -100,7 +89,9 @@ class _CategoryBreakdownTile extends StatelessWidget {
                   tile.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(color: foreground),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: foreground,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Row(

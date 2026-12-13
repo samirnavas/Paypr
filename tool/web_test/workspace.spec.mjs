@@ -19,21 +19,27 @@ test('guest workspace persists across tabs and opens offline', async ({ page, co
   await page.getByRole('checkbox', { name: 'Groceries & Food' }).click();
   await page.getByText('Save Expense', { exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-  await page.getByRole('button', { name: /^Transactions Tab/ }).click();
+  await expect(page.getByRole('banner', { name: /^Overview/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Transactions(?: Transactions)?(?: Tab|$)/ }).click();
   const savedExpense = (tab) =>
-    tab.getByRole('row', { name: /Groceries & Food.*5\.25/ });
+    tab.getByRole('button', { name: /Groceries & Food.*5\.25/ });
   await expect(savedExpense(page)).toHaveCount(1);
-  const search = page.getByRole('textbox', { name: 'Search transactions' });
+  const search = page.getByRole('searchbox', { name: /Search expenses/ });
   await search.click();
-  await page.keyboard.type('unmatched search', { delay: 30 });
-  await expect(page.getByRole('group', { name: /No matching transactions/ })).toHaveCount(1);
+  await search.fill('unmatched search');
+  await expect(savedExpense(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 420, height: 850 });
+  await expect(search).toHaveValue('unmatched search');
+  await expect(savedExpense(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(search).toHaveValue('unmatched search');
+  await expect(savedExpense(page)).toHaveCount(0);
 
   const second = await context.newPage();
   await second.goto('/');
   await enableSemantics(second);
-  await expect(second.getByRole('heading', { name: 'Overview' })).toBeVisible();
-  await second.getByRole('button', { name: /^Transactions Tab/ }).click();
+  await expect(second.getByRole('banner', { name: /^Overview/ })).toBeVisible();
+  await second.getByRole('button', { name: /^Transactions(?: Transactions)?(?: Tab|$)/ }).click();
   await expect(savedExpense(second)).toHaveCount(1);
   await second.close();
 
@@ -52,8 +58,8 @@ test('guest workspace persists across tabs and opens offline', async ({ page, co
   try {
     await page.reload();
     await enableSemantics(page);
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-    await page.getByRole('button', { name: /^Transactions Tab/ }).click();
+    await expect(page.getByRole('banner', { name: /^Overview/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Transactions(?: Transactions)?(?: Tab|$)/ }).click();
     await expect(savedExpense(page)).toHaveCount(1);
     for (const [format, expected] of [['CSV', '"Total Expense","5.25"'], ['PDF', '%PDF-']]) {
       await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -68,5 +74,5 @@ test('guest workspace persists across tabs and opens offline', async ({ page, co
   }
 
   await page.setViewportSize({ width: 420, height: 850 });
-  await expect(page.getByRole('button', { name: /^Reports Tab 6 of 7/ })).toHaveCount(0);
+  await expect(savedExpense(page)).toBeVisible();
 });

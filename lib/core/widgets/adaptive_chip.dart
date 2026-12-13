@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'adaptive_layout.dart';
 import 'package:flutter/services.dart';
 import '../theme/adaptive_theme.dart';
 
@@ -154,44 +155,51 @@ class AdaptiveChipRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      padding: padding,
-      child: Row(
-        children: items.map((item) {
-          final isSelected = isMultiSelect
-              ? (selectedValues!.contains(item.value))
-              : (selectedValue == item.value);
+    final children = items.map((item) {
+      final isSelected = isMultiSelect
+          ? (selectedValues!.contains(item.value))
+          : (selectedValue == item.value);
 
-          return Padding(
-            padding: EdgeInsets.only(right: spacing),
-            child: AdaptiveChip(
-              label: item.label,
-              icon: item.icon,
-              isSelected: isSelected,
-              selectedColor: selectedColor,
-              onSelected: (selected) {
-                if (isMultiSelect) {
-                  final newSet = Set<T>.from(selectedValues!);
-                  if (selected) {
-                    newSet.add(item.value);
-                  } else {
-                    newSet.remove(item.value);
-                  }
-                  onMultiSelected!(newSet);
-                } else {
-                  if (selected) {
-                    onSelected?.call(item.value);
-                  } else if (selectedValue == item.value) {
-                    onSelected?.call(null);
-                  }
-                }
-              },
+      return Padding(
+        padding: EdgeInsets.only(right: spacing),
+        child: AdaptiveChip(
+          label: item.label,
+          icon: item.icon,
+          isSelected: isSelected,
+          selectedColor: selectedColor,
+          onSelected: (selected) {
+            if (isMultiSelect) {
+              final newSet = Set<T>.from(selectedValues!);
+              if (selected) {
+                newSet.add(item.value);
+              } else {
+                newSet.remove(item.value);
+              }
+              onMultiSelected!(newSet);
+            } else {
+              if (selected) {
+                onSelected?.call(item.value);
+              } else if (selectedValue == item.value) {
+                onSelected?.call(null);
+              }
+            }
+          },
+        ),
+      );
+    }).toList();
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.maxWidth >= AdaptiveLayout.medium
+          ? Padding(
+              padding: padding,
+              child: Wrap(runSpacing: 8, children: children),
+            )
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: padding,
+              child: Row(children: children),
             ),
-          );
-        }).toList(),
-      ),
     );
   }
 }

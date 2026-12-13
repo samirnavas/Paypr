@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
 import '../../data/models/party_model.dart';
 import '../providers/ledger_providers.dart';
@@ -16,6 +17,24 @@ class AddPartyDialog extends ConsumerStatefulWidget {
   final PartyType? initialType;
 
   const AddPartyDialog({super.key, this.partyToEdit, this.initialType});
+
+  static Future<String?> show(
+    BuildContext context, {
+    Party? partyToEdit,
+    PartyType? initialType,
+  }) {
+    return showAdaptiveSheet<String>(
+      context: context,
+      showDragHandle: false,
+      elevation: 0,
+      isScrollControlled: true,
+      useSafeArea: true,
+      fitSideToContent: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) =>
+          AddPartyDialog(partyToEdit: partyToEdit, initialType: initialType),
+    );
+  }
 
   @override
   ConsumerState<AddPartyDialog> createState() => _AddPartyDialogState();
@@ -72,6 +91,7 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
   }
 
   void _expandSheet() {
+    if (!mounted || isAdaptiveSideSheet(context)) return;
     if (_sheetController.isAttached) {
       const targetSize = 0.90;
       if (_sheetController.size < targetSize - 0.05) {
@@ -249,6 +269,7 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final side = isAdaptiveSideSheet(context);
     final isIos = AdaptiveThemeHelper.isIos(context);
     final isDark =
         Theme.of(context).brightness == Brightness.dark ||
@@ -276,54 +297,22 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
               : CupertinoColors.systemBackground)
         : Theme.of(context).colorScheme.surfaceContainerHighest;
 
-    return PopScope(
-      canPop: _isClean,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        final shouldDiscard = await showDiscardChangesDialog(context);
-        if (shouldDiscard && context.mounted) {
-          Navigator.of(context).pop();
-        }
-      },
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: DraggableScrollableSheet(
-            controller: _sheetController,
-            initialChildSize: 0.48,
-            minChildSize: 0.28,
-            maxChildSize: 0.90,
-            snap: true,
-            snapSizes: const [0.48, 0.90],
-            snapAnimationDuration: const Duration(milliseconds: 250),
-            shouldCloseOnMinExtent: true,
-            expand: false,
-            builder: (context, scrollController) {
-              return Container(
-                decoration: BoxDecoration(
-                  color: containerColor,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28.0),
-                  ),
-                ),
-                padding: EdgeInsets.only(
-                  left: 20,
-                  right: 20,
-                  top: 8,
-                  bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-                ),
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Top Drag Handle
-                      const ModalDragHandle(
-                        margin: EdgeInsets.only(bottom: 12.0),
-                      ),
+    Widget buildForm(ScrollController? scrollController) {
+      return SingleChildScrollView(
+        controller: scrollController,
+        physics: const ClampingScrollPhysics(),
+        padding: side
+            ? const EdgeInsets.fromLTRB(20, 20, 20, 12)
+            : EdgeInsets.zero,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top Drag Handle
+            if (!side)
+              const ModalDragHandle(
+                margin: EdgeInsets.only(bottom: 12.0),
+              ),
 
                       // Header Title
                       Text(
@@ -439,14 +428,56 @@ class _AddPartyDialogState extends ConsumerState<AddPartyDialog> {
                               : 'Save & Open Ledger',
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+          ],
         ),
-      ),
+      );
+    }
+
+    return PopScope(
+      canPop: _isClean,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldDiscard = await showDiscardChangesDialog(context);
+        if (shouldDiscard && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: side
+          ? buildForm(null)
+          : Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: DraggableScrollableSheet(
+                  controller: _sheetController,
+                  initialChildSize: 0.48,
+                  minChildSize: 0.28,
+                  maxChildSize: 0.90,
+                  snap: true,
+                  snapSizes: const [0.48, 0.90],
+                  snapAnimationDuration: const Duration(milliseconds: 250),
+                  shouldCloseOnMinExtent: true,
+                  expand: false,
+                  builder: (context, scrollController) {
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: containerColor,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(28.0),
+                        ),
+                      ),
+                      padding: EdgeInsets.only(
+                        left: 20,
+                        right: 20,
+                        top: 8,
+                        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                      ),
+                      child: buildForm(scrollController),
+                    );
+                  },
+                ),
+              ),
+            ),
     );
   }
 }

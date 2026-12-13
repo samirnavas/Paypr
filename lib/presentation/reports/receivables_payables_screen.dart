@@ -1,3 +1,5 @@
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import 'dart:io';
 import 'package:flutter/cupertino.dart';
@@ -11,7 +13,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
-import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
@@ -98,6 +99,8 @@ class _ReceivablesPayablesScreenState
     }
   }
 
+  String? _selectedVoucherId;
+
   @override
   Widget build(BuildContext context) {
     final isIos = AdaptiveThemeHelper.isIos(context);
@@ -144,8 +147,10 @@ class _ReceivablesPayablesScreenState
                       false: Text('Receivables (Customers)'),
                       true: Text('Payables (Vendors)'),
                     },
-                    onValueChanged: (value) =>
-                        setState(() => _isPayables = value),
+                    onValueChanged: (value) => setState(() {
+                      _isPayables = value;
+                      _selectedVoucherId = null;
+                    }),
                   ),
                 ],
               ),
@@ -187,73 +192,119 @@ class _ReceivablesPayablesScreenState
                   }
                 }
 
-                return AppPullToRefresh(
-                  onRefresh: () async {
-                    ref.invalidate(receivablesVouchersProvider);
-                    ref.invalidate(payablesVouchersProvider);
-                    ref.invalidate(partyListProvider);
-                    ref.invalidate(businessSummaryProvider);
-                    await ref
-                        .read(syncControllerProvider.notifier)
-                        .triggerSync();
-                  },
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 20,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1100),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                final selected = filtered
+                    .where((voucher) => voucher.id == _selectedVoucherId)
+                    .firstOrNull;
+                Party? partyFor(VoucherModel voucher) => partiesList
+                    .where((party) => party.id == voucher.partyId)
+                    .firstOrNull;
+                return AdaptiveListDetail(
+                  detail: selected == null
+                      ? Center(
+                          child: Text(
+                            _isPayables ? 'Select a bill' : 'Select an invoice',
+                          ),
+                        )
+                      : ListView(
+                          key: PageStorageKey((company.id, selected.id)),
+                          primary: false,
+                          padding: const EdgeInsets.all(16),
                           children: [
-                            _buildKpiSummary(
+                            _buildInvoiceItemCard(
                               context,
+                              voucher: selected,
+                              summary: summaries[selected.id],
+                              party: partyFor(selected),
+                              company: company,
                               isIos: isIos,
-                              totalOutstanding: totalOutstandingCents,
-                              overdueAmount: overdueCents,
-                              totalInvoices: vouchers.length,
-                              isPayables: _isPayables,
                             ),
-                            const SizedBox(height: 20),
-
-                            _buildAgingFilters(context),
-                            const SizedBox(height: 16),
-
-                            if (filtered.isEmpty)
-                              _buildEmptyState(context, isIos: isIos)
-                            else
-                              ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 12),
-                                itemBuilder: (context, index) {
-                                  final voucher = filtered[index];
-                                  Party? party;
-                                  if (voucher.partyId != null) {
-                                    for (final p in partiesList) {
-                                      if (p.id == voucher.partyId) {
-                                        party = p;
-                                        break;
-                                      }
-                                    }
-                                  }
-                                  return _buildInvoiceItemCard(
-                                    context,
-                                    voucher: voucher,
-                                    summary: summaries[voucher.id],
-                                    party: party,
-                                    company: company,
-                                    isIos: isIos,
-                                  );
-                                },
+                            if (selected.dueDate != null)
+                              ListTile(
+                                title: const Text('Due date'),
+                                subtitle: Text(
+                                  DateFormatter.formatFull(selected.dueDate!),
+                                ),
                               ),
-                            const SizedBox(height: 40),
+                            if (selected.narration?.trim().isNotEmpty ?? false)
+                              ListTile(
+                                title: const Text('Note'),
+                                subtitle: Text(selected.narration!),
+                              ),
                           ],
+                        ),
+                  list: AppPullToRefresh(
+                    onRefresh: () async {
+                      ref.invalidate(receivablesVouchersProvider);
+                      ref.invalidate(payablesVouchersProvider);
+                      ref.invalidate(partyListProvider);
+                      ref.invalidate(businessSummaryProvider);
+                      await ref
+                          .read(syncControllerProvider.notifier)
+                          .triggerSync();
+                    },
+                    child: SingleChildScrollView(
+                      key: PageStorageKey((
+                        company.id,
+                        _isPayables,
+                        'aging-list',
+                      )),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 20,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1100),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildKpiSummary(
+                                context,
+                                isIos: isIos,
+                                totalOutstanding: totalOutstandingCents,
+                                overdueAmount: overdueCents,
+                                totalInvoices: vouchers.length,
+                                isPayables: _isPayables,
+                              ),
+                              const SizedBox(height: 20),
+
+                              Builder(builder: _buildAgingFilters),
+                              const SizedBox(height: 16),
+
+                              if (filtered.isEmpty)
+                                _buildEmptyState(context, isIos: isIos)
+                              else
+                                ListView.separated(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  itemCount: filtered.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(height: 12),
+                                  itemBuilder: (context, index) {
+                                    final voucher = filtered[index];
+                                    final split = AdaptiveListDetail.isSplit(
+                                      context,
+                                    );
+                                    return _buildInvoiceItemCard(
+                                      context,
+                                      voucher: voucher,
+                                      summary: summaries[voucher.id],
+                                      party: partyFor(voucher),
+                                      onSelect: split
+                                          ? () => setState(
+                                              () => _selectedVoucherId =
+                                                  voucher.id,
+                                            )
+                                          : null,
+                                      company: company,
+                                      isIos: isIos,
+                                    );
+                                  },
+                                ),
+                              const SizedBox(height: 40),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -413,26 +464,28 @@ class _ReceivablesPayablesScreenState
   }
 
   Widget _buildAgingFilters(BuildContext context) {
+    final chips = <Widget>[
+      for (final bucket in AgingBucket.values)
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: FilterChip(
+            label: Text(
+              bucket == AgingBucket.all && _isPayables
+                  ? 'All Bills'
+                  : bucket.label,
+            ),
+            selected: _selectedBucket == bucket,
+            onSelected: (_) => setState(() => _selectedBucket = bucket),
+            shape: const StadiumBorder(),
+          ),
+        ),
+    ];
+    if (AdaptiveListDetail.isSplit(context)) {
+      return Wrap(runSpacing: 4, children: chips);
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final bucket in AgingBucket.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                label: Text(
-                  bucket == AgingBucket.all && _isPayables
-                      ? 'All Bills'
-                      : bucket.label,
-                ),
-                selected: _selectedBucket == bucket,
-                onSelected: (_) => setState(() => _selectedBucket = bucket),
-                shape: const StadiumBorder(),
-              ),
-            ),
-        ],
-      ),
+      child: Row(children: chips),
     );
   }
 
@@ -443,6 +496,7 @@ class _ReceivablesPayablesScreenState
     required Party? party,
     required Company company,
     required bool isIos,
+    VoidCallback? onSelect,
   }) {
     final colors = Theme.of(context).colorScheme;
     final daysPastDue = _calculateDaysPastDue(voucher);
@@ -554,18 +608,19 @@ class _ReceivablesPayablesScreenState
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          const Divider(height: 1),
-          const SizedBox(height: 10),
+          if (onSelect == null) ...[
+            const SizedBox(height: 14),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
 
-          // One-Click Action Buttons: Settle / Remind / Remittance Advice / View PDF
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  createAdaptivePageRoute(
+            // One-Click Action Buttons: Settle / Remind / Remittance Advice / View PDF
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: () => openAdaptiveContextualPage<void>(
+                    context,
                     builder: (_) => VoucherComposerScreen(
                       initialType: _isPayables
                           ? VoucherType.payment
@@ -574,81 +629,92 @@ class _ReceivablesPayablesScreenState
                       initialAllocateVoucherId: voucher.id,
                     ),
                   ),
-                ),
-                icon: const Icon(Icons.payments_outlined, size: 16),
-                label: const Text(
-                  'Settle',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-              ),
-              // 1. One-click Payment Reminder (WhatsApp/SMS/Share)
-              TextButton.icon(
-                onPressed: () => _sendPaymentReminder(
-                  context,
-                  voucher,
-                  party,
-                  company,
-                  outstandingCents: outstandingCents,
-                ),
-                icon: Icon(
-                  isIos
-                      ? CupertinoIcons.bell_fill
-                      : Icons.notifications_active_rounded,
-                  size: 16,
-                  color: colors.primary,
-                ),
-                label: Text(
-                  _isPayables ? 'Remittance Notice' : 'Send Reminder',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                  icon: const Icon(Icons.payments_outlined, size: 16),
+                  label: const Text(
+                    'Settle',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                   ),
                 ),
-              ),
+                // 1. One-click Payment Reminder (WhatsApp/SMS/Share)
+                TextButton.icon(
+                  onPressed: () => _sendPaymentReminder(
+                    context,
+                    voucher,
+                    party,
+                    company,
+                    outstandingCents: outstandingCents,
+                  ),
+                  icon: Icon(
+                    isIos
+                        ? CupertinoIcons.bell_fill
+                        : Icons.notifications_active_rounded,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+                  label: Text(
+                    _isPayables ? 'Remittance Notice' : 'Send Reminder',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
 
-              // 2. One-click Remittance Advice / Receipt Export
-              TextButton.icon(
-                onPressed: () =>
-                    _generateRemittanceAdvice(context, voucher, party, company),
-                icon: Icon(
-                  isIos
-                      ? CupertinoIcons.doc_plaintext
-                      : Icons.receipt_long_rounded,
-                  size: 16,
-                  color: colors.secondary,
+                // 2. One-click Remittance Advice / Receipt Export
+                TextButton.icon(
+                  onPressed: () => _generateRemittanceAdvice(
+                    context,
+                    voucher,
+                    party,
+                    company,
+                  ),
+                  icon: Icon(
+                    isIos
+                        ? CupertinoIcons.doc_plaintext
+                        : Icons.receipt_long_rounded,
+                    size: 16,
+                    color: colors.secondary,
+                  ),
+                  label: const Text(
+                    'Advice / Receipt',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
                 ),
-                label: const Text(
-                  'Advice / Receipt',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
 
-              // 3. View Full Invoice PDF
-              IconButton(
-                tooltip: 'Preview Invoice PDF',
-                icon: Icon(
-                  isIos
-                      ? CupertinoIcons.doc_text_viewfinder
-                      : Icons.picture_as_pdf_outlined,
-                  size: 20,
+                // 3. View Full Invoice PDF
+                IconButton(
+                  tooltip: 'Preview Invoice PDF',
+                  icon: Icon(
+                    isIos
+                        ? CupertinoIcons.doc_text_viewfinder
+                        : Icons.picture_as_pdf_outlined,
+                    size: 20,
+                  ),
+                  onPressed: () =>
+                      _previewInvoicePdf(context, voucher, party, company),
                 ),
-                onPressed: () =>
-                    _previewInvoicePdf(context, voucher, party, company),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
 
+    final selectableContent = onSelect == null
+        ? cardContent
+        : InkWell(
+            onTap: onSelect,
+            borderRadius: BorderRadius.circular(20),
+            child: cardContent,
+          );
     if (isIos) {
       return LiquidGlassCard(
         borderRadius: 20,
         padding: EdgeInsets.zero,
         color: colors.surfaceContainer.withValues(alpha: 0.8),
         borderColor: colors.outlineVariant.withValues(alpha: 0.65),
-        child: cardContent,
+        child: selectableContent,
       );
     }
 
@@ -659,7 +725,7 @@ class _ReceivablesPayablesScreenState
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: colors.outlineVariant),
       ),
-      child: cardContent,
+      child: selectableContent,
     );
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
@@ -26,6 +27,7 @@ class CompanySwitcherSheet extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context) {
     return showAdaptiveDraggableModal(
       context: context,
+      edge: AdaptiveSheetEdge.left,
       initialChildSize: 0.6,
       minChildSize: 0.35,
       maxChildSize: 0.85,
@@ -183,7 +185,7 @@ class _CompanySwitcherSheetState extends ConsumerState<CompanySwitcherSheet> {
       );
     } else {
       final colorScheme = Theme.of(context).colorScheme;
-      showModalBottomSheet(
+      showAdaptiveSheet(
         context: context,
         showDragHandle: true,
         backgroundColor: colorScheme.surfaceContainerHighest,

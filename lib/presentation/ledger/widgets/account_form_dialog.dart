@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -27,12 +28,16 @@ Future<AccountModel?> showAccountFormDialog({
   onSave,
   Future<void> Function(String accountId)? onDelete,
 }) {
+  final key = GlobalKey<_AccountFormDialogState>();
   return showAdaptiveDraggableModal<AccountModel?>(
     context: context,
+    confirmDismiss: () async =>
+        await key.currentState?.confirmDismiss() ?? true,
     initialChildSize: 0.78,
     minChildSize: 0.45,
     maxChildSize: 0.95,
     builder: (_, scrollController) => _AccountFormDialog(
+      key: key,
       scrollController: scrollController,
       companyId: companyId,
       currencyCode: currencyCode,
@@ -49,6 +54,7 @@ Future<AccountModel?> showAccountFormDialog({
 
 class _AccountFormDialog extends StatefulWidget {
   const _AccountFormDialog({
+    super.key,
     required this.scrollController,
     required this.companyId,
     required this.currencyCode,
@@ -97,6 +103,26 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
   bool _codeManuallyEdited = false;
   bool _busy = false;
   String? _error;
+  late final Record _initialValues;
+
+  Record get _values => (
+    _type,
+    _subType.id,
+    _codeCtrl.text,
+    _nameCtrl.text,
+    _descriptionCtrl.text,
+    _openingCtrl.text,
+    _openingDate,
+    _openingIsDebit,
+    _parentId,
+    _isActive,
+  );
+
+  Future<bool> confirmDismiss() async {
+    if (_busy) return false;
+    return _values == _initialValues ||
+        await confirmAdaptiveSheetDiscard(context);
+  }
 
   @override
   void initState() {
@@ -141,6 +167,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
     _parentId = existing?.parentAccountId;
     _isActive = existing?.isActive ?? true;
     _codeManuallyEdited = existing != null;
+    _initialValues = _values;
   }
 
   @override
@@ -339,13 +366,14 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                       visualDensity: VisualDensity.compact,
                     ),
                   ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).pop(null),
-                  icon: const Icon(Icons.close),
-                ),
+                if (!isAdaptiveSideSheet(context))
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.close),
+                  ),
               ],
             ),
           ),
@@ -356,195 +384,201 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
               children: [
-              DropdownButtonFormField<AccountType>(
-                initialValue: _type,
-                decoration: const InputDecoration(
-                  labelText: 'Account group',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  for (final t in AccountType.values)
-                    DropdownMenuItem(value: t, child: Text(t.displayName)),
-                ],
-                onChanged: (_busy || isSystem || widget.lockType)
-                    ? null
-                    : (v) {
-                        if (v != null) _onTypeChanged(v);
-                      },
-              ),
-              if (existing == null) ...[
-                const SizedBox(height: 12),
-                DropdownButtonFormField<AccountSubTypeOption>(
-                  key: ValueKey(_type),
-                  initialValue: _subType,
-                  isExpanded: true,
+                DropdownButtonFormField<AccountType>(
+                  initialValue: _type,
                   decoration: const InputDecoration(
-                    labelText: 'Account type',
+                    labelText: 'Account group',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
                   items: [
-                    for (final s in subTypes)
-                      DropdownMenuItem(value: s, child: Text(s.label)),
+                    for (final t in AccountType.values)
+                      DropdownMenuItem(value: t, child: Text(t.displayName)),
                   ],
-                  onChanged: _busy
+                  onChanged: (_busy || isSystem || widget.lockType)
                       ? null
                       : (v) {
-                          if (v != null) _onSubTypeChanged(v);
+                          if (v != null) _onTypeChanged(v);
                         },
                 ),
-              ],
-              const SizedBox(height: 12),
-              TextField(
-                controller: _nameCtrl,
-                enabled: !_busy,
-                autofocus: existing == null,
-                decoration: const InputDecoration(
-                  labelText: 'Account name *',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _descriptionCtrl,
-                enabled: !_busy,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Description (optional)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey((_type, _parentId)),
-                initialValue: _parentId ?? '',
-                decoration: const InputDecoration(
-                  labelText: 'Parent account (optional)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                isExpanded: true,
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('None')),
-                  for (final account in widget.accounts.where(
-                    (account) =>
-                        account.type == _type &&
-                        account.id != existing?.id &&
-                        (account.isActive || account.id == _parentId),
-                  ))
-                    DropdownMenuItem(
-                      value: account.id,
-                      child: Text(
-                        account.name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (_busy || isSystem)
-                    ? null
-                    : (v) => setState(() => _parentId = v == '' ? null : v),
-              ),
-              if (existing == null && !isEquityOffsetSelf) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _openingCtrl,
-                        enabled: !_busy,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Opening balance (optional)',
-                          hintText: '0.00',
-                          prefixText:
-                              '${CurrencyFormatter.getSymbol(widget.currencyCode)} ',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _pickOpeningDate,
-                      icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                      label: Text(DateFormatter.formatShortDate(_openingDate)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: true, label: Text('Debit')),
-                        ButtonSegment(value: false, label: Text('Credit')),
-                      ],
-                      selected: {_openingIsDebit},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (s) => setState(() => _openingIsDebit = s.first),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'If > 0, posts a balanced entry against Opening Balance Equity.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              if (existing != null && !isSystem) ...[
-                const SizedBox(height: 8),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Active'),
-                  subtitle: Text(
-                    _isActive
-                        ? 'Available for new transactions'
-                        : 'Archived — hidden from new entries, history preserved',
-                  ),
-                  value: _isActive,
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(() => _isActive = v),
-                ),
-              ],
-              const SizedBox(height: 8),
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
-                initiallyExpanded: existing != null,
-                title: const Text('Advanced'),
-                subtitle: Text(
-                  'Account code: ${_codeCtrl.text}',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                children: [
-                  TextField(
-                    controller: _codeCtrl,
-                    enabled: !_busy,
+                if (existing == null) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<AccountSubTypeOption>(
+                    key: ValueKey(_type),
+                    initialValue: _subType,
+                    isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Account code',
+                      labelText: 'Account type',
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    onChanged: (_) => setState(() => _codeManuallyEdited = true),
+                    items: [
+                      for (final s in subTypes)
+                        DropdownMenuItem(value: s, child: Text(s.label)),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (v) {
+                            if (v != null) _onSubTypeChanged(v);
+                          },
                   ),
                 ],
-              ),
-              if (_error != null) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _nameCtrl,
+                  enabled: !_busy,
+                  autofocus: existing == null,
+                  decoration: const InputDecoration(
+                    labelText: 'Account name *',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _descriptionCtrl,
+                  enabled: !_busy,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Description (optional)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey((_type, _parentId)),
+                  initialValue: _parentId ?? '',
+                  decoration: const InputDecoration(
+                    labelText: 'Parent account (optional)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  isExpanded: true,
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('None')),
+                    for (final account in widget.accounts.where(
+                      (account) =>
+                          account.type == _type &&
+                          account.id != existing?.id &&
+                          (account.isActive || account.id == _parentId),
+                    ))
+                      DropdownMenuItem(
+                        value: account.id,
+                        child: Text(
+                          account.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (_busy || isSystem)
+                      ? null
+                      : (v) => setState(() => _parentId = v == '' ? null : v),
+                ),
+                if (existing == null && !isEquityOffsetSelf) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _openingCtrl,
+                          enabled: !_busy,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Opening balance (optional)',
+                            hintText: '0.00',
+                            prefixText:
+                                '${CurrencyFormatter.getSymbol(widget.currencyCode)} ',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _pickOpeningDate,
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 16,
+                        ),
+                        label: Text(
+                          DateFormatter.formatShortDate(_openingDate),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: true, label: Text('Debit')),
+                          ButtonSegment(value: false, label: Text('Credit')),
+                        ],
+                        selected: {_openingIsDebit},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (s) => setState(() => _openingIsDebit = s.first),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'If > 0, posts a balanced entry against Opening Balance Equity.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (existing != null && !isSystem) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Active'),
+                    subtitle: Text(
+                      _isActive
+                          ? 'Available for new transactions'
+                          : 'Archived — hidden from new entries, history preserved',
+                    ),
+                    value: _isActive,
+                    onChanged: _busy
+                        ? null
+                        : (v) => setState(() => _isActive = v),
+                  ),
+                ],
                 const SizedBox(height: 8),
-                Text(_error!, style: TextStyle(color: colorScheme.error)),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
+                  initiallyExpanded: existing != null,
+                  title: const Text('Advanced'),
+                  subtitle: Text(
+                    'Account code: ${_codeCtrl.text}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  children: [
+                    TextField(
+                      controller: _codeCtrl,
+                      enabled: !_busy,
+                      decoration: const InputDecoration(
+                        labelText: 'Account code',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) =>
+                          setState(() => _codeManuallyEdited = true),
+                    ),
+                  ],
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!, style: TextStyle(color: colorScheme.error)),
+                ],
               ],
-            ],
             ),
           ),
           const Divider(height: 1),
@@ -566,7 +600,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => Navigator.of(context).pop(null),
+                        : () => Navigator.of(context).maybePop(),
                     child: const Text('Cancel'),
                   ),
                   const SizedBox(width: 8),

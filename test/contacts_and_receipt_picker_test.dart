@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paypr/core/widgets/draggable_modal_sheet.dart';
 import 'package:paypr/data/models/transaction_model.dart';
 import 'package:paypr/presentation/home/add_party_dialog.dart';
 import 'package:paypr/presentation/ledger/add_entry_bottom_sheet.dart';
@@ -20,6 +21,43 @@ void main() {
         expect(find.text('Contact / Business Name'), findsOneWidget);
         expect(find.text('Phone number (optional)'), findsOneWidget);
         expect(find.text('Save & Open Ledger'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AddPartyDialog uses compact bottom-right side sheet for reachability when unfolded',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1000, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => AddPartyDialog.show(context),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ModalDragHandle), findsNothing);
+        final sheetRect = tester.getRect(find.byType(BottomSheet));
+        expect(sheetRect.right, 1000);
+        expect(sheetRect.bottom, 1600);
+        expect(sheetRect.height, lessThan(800));
+        expect(sheetRect.top, greaterThan(800));
       },
     );
 

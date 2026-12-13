@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/strings.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../core/utils/adaptive_page_route.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/widgets/paypr_logo.dart';
 import '../../../data/models/company_model.dart';
 import '../../home/company_switcher_sheet.dart';
@@ -300,10 +301,9 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                       onTap: () {
                         HapticFeedback.lightImpact();
                         Navigator.pop(context);
-                        Navigator.of(context).push(
-                          createAdaptivePageRoute(
-                            builder: (context) => const RecurringScreen(),
-                          ),
+                        openAdaptiveContextualPage<void>(
+                          context,
+                          builder: (context) => const RecurringScreen(),
                         );
                       },
                     ),
@@ -358,10 +358,9 @@ class ExpenseSidebarDrawer extends ConsumerWidget {
                     onTap: () {
                       HapticFeedback.lightImpact();
                       Navigator.pop(context);
-                      Navigator.of(context).push(
-                        createAdaptivePageRoute(
-                          builder: (context) => const SettingsScreen(),
-                        ),
+                      openAdaptiveContextualPage<void>(
+                        context,
+                        builder: (_) => const SettingsScreen(),
                       );
                     },
                   ),

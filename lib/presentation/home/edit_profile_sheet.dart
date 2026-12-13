@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/app_feedback.dart';
-import '../../core/theme/adaptive_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/company_model.dart';
@@ -14,6 +13,7 @@ Future<void> showEditProfileSheet(BuildContext context, Company profile) async {
   final key = GlobalKey<_EditProfileFormState>();
   Widget panel(BuildContext sheetContext) => LayoutBuilder(
     builder: (context, constraints) {
+      final side = isAdaptiveSideSheet(context);
       final keyboard = MediaQuery.viewInsetsOf(context).bottom;
       final height = ((constraints.maxHeight - keyboard) * 0.92).clamp(
         0.0,
@@ -27,7 +27,7 @@ Future<void> showEditProfileSheet(BuildContext context, Company profile) async {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: SizedBox(
-              height: height,
+              height: side ? constraints.maxHeight : height,
               child: Material(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: const BorderRadius.vertical(
@@ -45,11 +45,13 @@ Future<void> showEditProfileSheet(BuildContext context, Company profile) async {
                         ),
                         child: Row(
                           children: [
-                            IconButton(
-                              tooltip: 'Cancel',
-                              onPressed: () => Navigator.of(sheetContext).pop(),
-                              icon: const Icon(Icons.close),
-                            ),
+                            if (!side)
+                              IconButton(
+                                tooltip: 'Cancel',
+                                onPressed: () =>
+                                    Navigator.of(sheetContext).maybePop(),
+                                icon: const Icon(Icons.close),
+                              ),
                             Expanded(
                               child: Text(
                                 profile.isExpense
@@ -81,17 +83,16 @@ Future<void> showEditProfileSheet(BuildContext context, Company profile) async {
       );
     },
   );
-  if (AdaptiveThemeHelper.isIos(context)) {
-    await showCupertinoModalPopup<void>(context: context, builder: panel);
-  } else {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: panel,
-    );
-  }
+  await showAdaptiveSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    resizable: true,
+    confirmDismiss: () async =>
+        await key.currentState?.confirmDismiss() ?? true,
+    backgroundColor: Colors.transparent,
+    builder: panel,
+  );
 }
 
 class _EditProfileForm extends ConsumerStatefulWidget {
@@ -115,6 +116,26 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   late Company _savedProfile;
   bool _saving = false;
   String? _error;
+  late final Record _initialValues;
+  Record get _values => (
+    _name.text,
+    _legal.text,
+    _phone.text,
+    _email.text,
+    _details.address.text,
+    _details.gstin.text,
+    _details.bankName.text,
+    _details.bankAccountNumber.text,
+    _details.bankIfsc.text,
+    _details.upiId.text,
+    _appearance,
+  );
+
+  Future<bool> confirmDismiss() async {
+    if (_saving) return false;
+    return _values == _initialValues ||
+        await confirmAdaptiveSheetDiscard(context);
+  }
 
   @override
   void initState() {
@@ -131,6 +152,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     _details = WorkspaceDetailsControllers(p);
     _phone = TextEditingController(text: p.phoneNumber);
     _email = TextEditingController(text: p.email);
+    _initialValues = _values;
   }
 
   @override

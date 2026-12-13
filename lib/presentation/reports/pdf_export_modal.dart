@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/adaptive_button.dart';
@@ -54,7 +55,7 @@ class PdfExportModal extends StatefulWidget {
     Company? company,
     Party? party,
   }) {
-    return showModalBottomSheet<void>(
+    return showAdaptiveSheet<void>(
       context: context,
       showDragHandle: false,
       elevation: 0,
@@ -337,7 +338,7 @@ class _PdfExportModalState extends State<PdfExportModal> {
     );
     final ifscController = TextEditingController(text: _customization.bankIfsc);
 
-    showModalBottomSheet(
+    showAdaptiveSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -723,14 +724,17 @@ class _PdfExportModalState extends State<PdfExportModal> {
                                       ).colorScheme.primary,
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      'Native Share',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.primary,
+                                    Flexible(
+                                      child: Text(
+                                        'Native Share',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                   ],
@@ -756,12 +760,15 @@ class _PdfExportModalState extends State<PdfExportModal> {
                                       color: Colors.white,
                                     ),
                                     const SizedBox(width: 6),
-                                    const Text(
-                                      'Save File',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
+                                    const Flexible(
+                                      child: Text(
+                                        'Save File',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                   ],

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import '../../core/widgets/adaptive_layout.dart';
+import 'welcome_feature_carousel.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -284,208 +286,206 @@ class _ProfileOnboardingScreenState
         type: MaterialType.transparency,
         child: SafeArea(
           top: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (isIos)
-                            CupertinoSlidingSegmentedControl<ProfileType>(
-                              groupValue: selectedType,
-                              disabledChildren: disabledTypes,
-                              backgroundColor: colors.surfaceContainerHigh,
-                              thumbColor: colors.surfaceContainerLowest,
-                              children: modeOptions.map(
-                                (type, content) => MapEntry(
-                                  type,
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                      horizontal: 4,
-                                    ),
-                                    child: content,
+          child: AdaptiveFormLayout(
+            supporting: const SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: WelcomeFeatureCarousel(),
+            ),
+            form: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isIos)
+                          CupertinoSlidingSegmentedControl<ProfileType>(
+                            groupValue: selectedType,
+                            disabledChildren: disabledTypes,
+                            backgroundColor: colors.surfaceContainerHigh,
+                            thumbColor: colors.surfaceContainerLowest,
+                            children: modeOptions.map(
+                              (type, content) => MapEntry(
+                                type,
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 4,
                                   ),
+                                  child: content,
                                 ),
                               ),
-                              onValueChanged: (type) {
-                                if (type != null) selectType(type);
-                              },
-                            )
-                          else
-                            SetupModeSwitcher<ProfileType>(
-                              selected: selectedType,
-                              disabled: disabledTypes,
-                              options: modeOptions,
-                              onChanged: selectType,
                             ),
-                          const SizedBox(height: 8),
-                          LayoutBuilder(
-                            builder: (context, constraints) => Center(
-                              child: SvgPicture.asset(
-                                isExpense
-                                    ? 'assets/icons/workspace_personal.svg'
-                                    : 'assets/icons/workspace_ledger.svg',
-                                width: (constraints.maxWidth * 0.44).clamp(
-                                  140.0,
-                                  180.0,
-                                ),
-                                fit: BoxFit.contain,
-                                excludeFromSemantics: true,
-                                colorMapper: IllustrationColorMapper(colors),
-                              ),
-                            ),
+                            onValueChanged: (type) {
+                              if (type != null) selectType(type);
+                            },
+                          )
+                        else
+                          SetupModeSwitcher<ProfileType>(
+                            selected: selectedType,
+                            disabled: disabledTypes,
+                            options: modeOptions,
+                            onChanged: selectType,
                           ),
-                          Text(
-                            isExpense
-                                ? 'See where your money goes'
-                                : "Keep track of what you're owed",
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isExpense
-                                ? 'Track spending and income, organize wallets, and set budgets in one place.'
-                                : 'Track customer and supplier balances, transactions, and statements in one place.',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Workspace type is fixed after creation.',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          TextField(
-                            controller: _nameController,
-                            enabled: !_isCreating,
-                            textCapitalization: TextCapitalization.words,
-                            textInputAction: isExpense
-                                ? TextInputAction.done
-                                : TextInputAction.next,
-                            onSubmitted: isExpense
-                                ? (_) => _handleCreate()
-                                : null,
-                            decoration: fieldDecoration(
-                              isExpense ? 'Workspace name' : 'Business name',
+                        const SizedBox(height: 8),
+                        LayoutBuilder(
+                          builder: (context, constraints) => Center(
+                            child: SvgPicture.asset(
                               isExpense
-                                  ? (isIos
-                                        ? CupertinoIcons.person
-                                        : Icons.person_outline_rounded)
-                                  : (isIos
-                                        ? CupertinoIcons.building_2_fill
-                                        : Icons.business_outlined),
-                              hint: isExpense
-                                  ? 'e.g. Household Budget'
-                                  : 'e.g. Apex Traders Ltd.',
+                                  ? 'assets/icons/workspace_personal.svg'
+                                  : 'assets/icons/workspace_ledger.svg',
+                              width: (constraints.maxWidth * 0.44).clamp(
+                                140.0,
+                                180.0,
+                              ),
+                              fit: BoxFit.contain,
+                              excludeFromSemantics: true,
+                              colorMapper: IllustrationColorMapper(colors),
                             ),
+                          ),
+                        ),
+                        Text(
+                          isExpense
+                              ? 'See where your money goes'
+                              : "Keep track of what you're owed",
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          isExpense
+                              ? 'Track spending and income, organize wallets, and set budgets in one place.'
+                              : 'Track customer and supplier balances, transactions, and statements in one place.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Workspace type is fixed after creation.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        TextField(
+                          controller: _nameController,
+                          enabled: !_isCreating,
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: isExpense
+                              ? TextInputAction.done
+                              : TextInputAction.next,
+                          onSubmitted: isExpense
+                              ? (_) => _handleCreate()
+                              : null,
+                          decoration: fieldDecoration(
+                            isExpense ? 'Workspace name' : 'Business name',
+                            isExpense
+                                ? (isIos
+                                      ? CupertinoIcons.person
+                                      : Icons.person_outline_rounded)
+                                : (isIos
+                                      ? CupertinoIcons.building_2_fill
+                                      : Icons.business_outlined),
+                            hint: isExpense
+                                ? 'e.g. Household Budget'
+                                : 'e.g. Apex Traders Ltd.',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          key: const Key('workspace_currency_picker'),
+                          borderRadius: BorderRadius.circular(isIos ? 12 : 16),
+                          onTap: _isCreating ? null : _selectCurrency,
+                          child: InputDecorator(
+                            decoration: fieldDecoration(
+                              isExpense ? 'Currency' : 'Primary currency',
+                              isIos
+                                  ? CupertinoIcons.globe
+                                  : Icons.language_rounded,
+                              suffixIcon: isIos
+                                  ? CupertinoIcons.chevron_down
+                                  : Icons.expand_more_rounded,
+                            ),
+                            child: Text(
+                              CurrencyFormatter.workspaceCurrencyLabel(
+                                _selectedCurrency,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        WorkspaceAppearancePicker(
+                          value: _appearance,
+                          defaultIcon: isExpense
+                              ? WorkspaceProfileIcon.wallet
+                              : WorkspaceProfileIcon.business,
+                          onChanged: _isCreating
+                              ? null
+                              : (value) => setState(() => _appearance = value),
+                        ),
+                        if (!isExpense) ...[
+                          const SizedBox(height: 24),
+                          Text(
+                            'Business details',
+                            style: theme.textTheme.titleSmall,
                           ),
                           const SizedBox(height: 12),
-                          InkWell(
-                            key: const Key('workspace_currency_picker'),
-                            borderRadius: BorderRadius.circular(
-                              isIos ? 12 : 16,
-                            ),
-                            onTap: _isCreating ? null : _selectCurrency,
-                            child: InputDecorator(
-                              decoration: fieldDecoration(
-                                isExpense ? 'Currency' : 'Primary currency',
-                                isIos
-                                    ? CupertinoIcons.globe
-                                    : Icons.language_rounded,
-                                suffixIcon: isIos
-                                    ? CupertinoIcons.chevron_down
-                                    : Icons.expand_more_rounded,
-                              ),
+                          WorkspaceDetailsFields(
+                            details: _details,
+                            enabled: !_isCreating,
+                            legalName: _legalNameController,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                ColoredBox(
+                  color: colors.surface,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_errorMessage case final String error)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Semantics(
+                              liveRegion: true,
                               child: Text(
-                                CurrencyFormatter.workspaceCurrencyLabel(
-                                  _selectedCurrency,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          WorkspaceAppearancePicker(
-                            value: _appearance,
-                            defaultIcon: isExpense
-                                ? WorkspaceProfileIcon.wallet
-                                : WorkspaceProfileIcon.business,
-                            onChanged: _isCreating
-                                ? null
-                                : (value) =>
-                                      setState(() => _appearance = value),
-                          ),
-                          if (!isExpense) ...[
-                            const SizedBox(height: 24),
-                            Text(
-                              'Business details',
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: 12),
-                            WorkspaceDetailsFields(
-                              details: _details,
-                              enabled: !_isCreating,
-                              legalName: _legalNameController,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  ColoredBox(
-                    color: colors.surface,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_errorMessage case final String error)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  error,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.error,
-                                  ),
+                                error,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.error,
                                 ),
                               ),
                             ),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 54),
-                            child: AdaptiveButton(
-                              height: null,
-                              isFullWidth: true,
-                              isLoading: _isCreating,
-                              onPressed: _handleCreate,
-                              child: const Text('Create workspace'),
-                            ),
                           ),
-                        ],
-                      ),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 54),
+                          child: AdaptiveButton(
+                            height: null,
+                            isFullWidth: true,
+                            isLoading: _isCreating,
+                            onPressed: _handleCreate,
+                            child: const Text('Create workspace'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

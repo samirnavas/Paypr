@@ -1,3 +1,4 @@
+import '../../core/widgets/adaptive_sheet.dart';
 import '../providers/company_providers.dart';
 import 'widgets/ledger_date_filter.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
@@ -39,8 +40,15 @@ import 'widgets/party_transaction_voucher_sheet.dart';
 
 class PartyLedgerScreen extends ConsumerStatefulWidget {
   final String partyId;
+  final bool embedded;
+  final VoidCallback? onDeleted;
 
-  const PartyLedgerScreen({super.key, required this.partyId});
+  const PartyLedgerScreen({
+    super.key,
+    required this.partyId,
+    this.embedded = false,
+    this.onDeleted,
+  });
 
   @override
   ConsumerState<PartyLedgerScreen> createState() => _PartyLedgerScreenState();
@@ -83,14 +91,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
 
   void _openEditParty(BuildContext context, Party party) {
     HapticFeedback.lightImpact();
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: false,
-      elevation: 0,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => AddPartyDialog(partyToEdit: party),
-    );
+    AddPartyDialog.show(context, partyToEdit: party);
   }
 
   Future<void> _handleDeleteParty(
@@ -130,7 +131,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       try {
         await ref.read(ledgerActionControllerProvider).deleteParty(party.id);
         if (context.mounted) {
-          Navigator.of(context).pop();
+          if (widget.embedded) {
+            widget.onDeleted?.call();
+          } else {
+            Navigator.of(context).pop();
+          }
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('${party.name} archived.'),
@@ -158,7 +163,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
     LedgerEntry entry,
   ) {
     HapticFeedback.lightImpact();
-    showModalBottomSheet(
+    showAdaptiveSheet(
       context: context,
       showDragHandle: false,
       elevation: 0,
@@ -239,6 +244,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
       child: partyAsync.when(
         loading: () => AdaptiveScaffold(
           title: 'Entity details',
+          automaticallyImplyLeading: !widget.embedded,
           body: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             itemCount: 6,
@@ -247,6 +253,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
         ),
         error: (err, _) => AdaptiveScaffold(
           title: 'Entity details',
+          automaticallyImplyLeading: !widget.embedded,
           body: Center(
             child: Text(
               'Could not load this party. Reopen the ledger to retry.',
@@ -256,6 +263,7 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
         data: (party) {
           return AdaptiveScaffold(
             title: party.name,
+            automaticallyImplyLeading: !widget.embedded,
             actions: [
               barAction(
                 tooltip: 'Filter dates',
@@ -568,12 +576,11 @@ class _PartyLedgerScreenState extends ConsumerState<PartyLedgerScreen> {
                                 includeOther: false,
                               );
                               if (type == null || !context.mounted) return;
-                              await Navigator.of(context).push(
-                                createAdaptivePageRoute(
-                                  builder: (_) => VoucherComposerScreen(
-                                    initialType: type,
-                                    initialPartyId: party.id,
-                                  ),
+                              await openAdaptiveContextualPage<void>(
+                                context,
+                                builder: (_) => VoucherComposerScreen(
+                                  initialType: type,
+                                  initialPartyId: party.id,
                                 ),
                               );
                             },
@@ -627,16 +634,18 @@ class _PartyObligationsStripState
     final summaries =
         ref.watch(voucherSettlementSummariesProvider).asData?.value ??
         const <String, VoucherSettlementSummary>{};
-    final obligations = vouchers
-        .where(
-          (v) =>
-              v.partyId == widget.partyId &&
-              v.status == VoucherStatus.posted &&
-              (v.type == VoucherType.sales || v.type == VoucherType.purchase) &&
-              v.paymentMode == PaymentMode.credit,
-        )
-        .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final obligations =
+        vouchers
+            .where(
+              (v) =>
+                  v.partyId == widget.partyId &&
+                  v.status == VoucherStatus.posted &&
+                  (v.type == VoucherType.sales ||
+                      v.type == VoucherType.purchase) &&
+                  v.paymentMode == PaymentMode.credit,
+            )
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
 
     if (obligations.isEmpty) return const SizedBox.shrink();
 
@@ -648,8 +657,7 @@ class _PartyObligationsStripState
         CurrencyFormatter.format(cents, currencyCode: widget.currencyCode);
 
     final openCount = obligations.where((v) {
-      final rem =
-          summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
+      final rem = summaries[v.id]?.outstandingInCents ?? v.totalAmountInCents;
       return rem > 0;
     }).length;
 
@@ -719,9 +727,7 @@ class _PartyObligationsStripState
                             : (settled > 0 ? 'Partial' : 'Open'));
                   final statusColor = remaining <= 0
                       ? colorScheme.primary
-                      : (isOverdue
-                            ? colorScheme.error
-                            : colorScheme.tertiary);
+                      : (isOverdue ? colorScheme.error : colorScheme.tertiary);
                   final actionLabel = v.type == VoucherType.sales
                       ? 'To Receive'
                       : 'To Pay';

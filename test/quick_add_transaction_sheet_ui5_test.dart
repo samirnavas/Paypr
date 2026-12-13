@@ -581,7 +581,7 @@ void main() {
       expect(txns.first.referenceNumber, 'INV-1002');
     });
 
-    testWidgets('6. Dirty-back confirm: PopScope and discard dialog', (
+    testWidgets('6. Outside tap confirms discard on the unfolded layout', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 1400);
@@ -616,10 +616,9 @@ void main() {
 
       expect(find.byType(QuickAddTransactionSheet), findsOneWidget);
 
-      // When clean, close button pops immediately
-      final closeBtn = find.byIcon(Icons.close_rounded);
-      expect(closeBtn, findsOneWidget);
-      await tester.tap(closeBtn);
+      // An outside tap dismisses a clean side sheet immediately.
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
+      await tester.tapAt(const Offset(20, 300));
       await tester.pumpAndSettle();
 
       expect(sheetDismissed, isTrue);
@@ -635,8 +634,7 @@ void main() {
       await tester.enterText(amountField, '9');
       await tester.pumpAndSettle();
 
-      // Now tap close button
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tapAt(const Offset(20, 300));
       await tester.pumpAndSettle();
 
       // Confirm dialog appears
@@ -649,8 +647,7 @@ void main() {
       expect(find.byType(QuickAddTransactionSheet), findsOneWidget);
       expect(sheetDismissed, isFalse);
 
-      // Tap close again and tap Discard
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tapAt(const Offset(20, 300));
       await tester.pumpAndSettle();
 
       expect(find.text('Discard unsaved changes?'), findsOneWidget);

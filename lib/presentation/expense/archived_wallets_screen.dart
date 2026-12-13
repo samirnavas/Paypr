@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../data/models/account_model.dart';
 import '../providers/company_providers.dart';
@@ -55,6 +56,7 @@ class ArchivedWalletsScreen extends ConsumerWidget {
         workspaceId;
     return AdaptiveScaffold(
       title: 'Archived wallets',
+      automaticallyImplyLeading: !isAdaptiveSideSheet(context),
       body: !matches
           ? const Center(
               child: Text('Archived wallets unavailable in this workspace.'),

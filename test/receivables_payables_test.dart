@@ -87,50 +87,59 @@ void main() {
       ),
     ];
 
-    testWidgets('ReceivablesPayablesScreen renders KPI metrics and invoice cards', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 900));
+    testWidgets(
+      'ReceivablesPayablesScreen renders KPI metrics and invoice cards',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1200, 900);
+        addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            activeCompanyProvider.overrideWithValue(testCompany),
-            receivablesVouchersProvider.overrideWith((ref) async => mockVouchers),
-            payablesVouchersProvider.overrideWith((ref) async => <VoucherModel>[]),
-          ],
-          child: const MaterialApp(
-            home: ReceivablesPayablesScreen(),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              activeCompanyProvider.overrideWithValue(testCompany),
+              receivablesVouchersProvider.overrideWith(
+                (ref) async => mockVouchers,
+              ),
+              payablesVouchersProvider.overrideWith(
+                (ref) async => <VoucherModel>[],
+              ),
+            ],
+            child: const MaterialApp(home: ReceivablesPayablesScreen()),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
+        await tester.pumpAndSettle();
 
-      // Verify title & tabs
-      expect(find.text('Accounts Receivable'), findsWidgets);
-      expect(find.text('Receivables (Customers)'), findsOneWidget);
-      expect(find.text('Payables (Vendors)'), findsOneWidget);
+        // Verify title & tabs
+        expect(find.text('Accounts Receivable'), findsWidgets);
+        expect(find.text('Receivables (Customers)'), findsOneWidget);
+        expect(find.text('Payables (Vendors)'), findsOneWidget);
 
-      // Verify total outstanding: ₹15,000 + ₹25,000 + ₹40,000 + ₹60,000 = ₹140,000.00
-      expect(find.textContaining('1,40,000'), findsWidgets);
+        // Verify total outstanding: ₹15,000 + ₹25,000 + ₹40,000 + ₹60,000 = ₹140,000.00
+        expect(find.textContaining('1,40,000'), findsWidgets);
 
-      // Verify invoice numbers and customer names rendered
-      expect(find.text('Beta Retailers'), findsOneWidget);
-      expect(find.text('Gamma Enterprises'), findsOneWidget);
-      expect(find.text('Delta Traders'), findsOneWidget);
-      expect(find.text('Omega Solutions'), findsOneWidget);
+        // Verify invoice numbers and customer names rendered
+        expect(find.text('Beta Retailers'), findsOneWidget);
+        expect(find.text('Gamma Enterprises'), findsOneWidget);
+        expect(find.text('Delta Traders'), findsOneWidget);
+        expect(find.text('Omega Solutions'), findsOneWidget);
 
-      // Verify One-Click Action buttons exist
-      expect(find.text('Send Reminder'), findsNWidgets(4));
-      expect(find.text('Advice / Receipt'), findsNWidgets(4));
+        expect(find.text('Select an invoice'), findsOneWidget);
+        await tester.tap(find.text('Beta Retailers'));
+        await tester.pumpAndSettle();
+        expect(find.text('Send Reminder'), findsOneWidget);
+        expect(find.text('Advice / Receipt'), findsOneWidget);
 
-      // Test aging bucket filtering
-      await tester.tap(find.text('90+ Days (Overdue)'));
-      await tester.pumpAndSettle();
+        // Test aging bucket filtering
+        await tester.tap(find.text('90+ Days (Overdue)'));
+        await tester.pumpAndSettle();
 
-      // Only Omega Solutions is 90+ days old
-      expect(find.text('Omega Solutions'), findsOneWidget);
-      expect(find.text('Beta Retailers'), findsNothing);
-    });
+        // Only Omega Solutions is 90+ days old
+        expect(find.text('Omega Solutions'), findsOneWidget);
+        expect(find.text('Beta Retailers'), findsNothing);
+      },
+    );
 
     test('Payment reminder message includes company UPI ID and bank remittance details', () {
       final voucher = mockVouchers.first;

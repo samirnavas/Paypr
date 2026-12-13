@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import '../../core/widgets/adaptive_layout.dart';
 import '../../core/theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +37,11 @@ final _chart = FutureProvider.autoDispose((ref) async {
             !DefaultAccounts.isOptionalSystemAccount(companyId, account.id) ||
             historical.contains(account.id),
       )
-      .where((account) => account.id != '${companyId}_${DefaultAccounts.openingBalanceEquityId}')
+      .where(
+        (account) =>
+            account.id !=
+            '${companyId}_${DefaultAccounts.openingBalanceEquityId}',
+      )
       .toList();
   return (accounts: visible, openings: openings);
 });
@@ -55,6 +60,7 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
   String _query = "";
   bool _showArchived = false;
   bool _showCodes = false;
+  String? _selectedAccountId;
 
   String _groupTitle(AccountType type) => switch (type) {
     AccountType.asset => 'Assets',
@@ -93,29 +99,30 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
                 currencyCode: company.currencyCode,
                 accounts: chart.accounts,
                 existing: existing,
-                onSave: (
-                  account, {
-                  int openingBalanceInCents = 0,
-                  DateTime? openingDate,
-                  bool? openingIsDebit,
-                }) async {
-                  if (ref.read(activeCompanyIdProvider) != company.id) {
-                    throw StateError('Workspace changed.');
-                  }
-                  if (existing == null) {
-                    await ledger.addAccount(account);
-                    if (openingBalanceInCents > 0) {
-                      await ledger.postAccountOpeningBalance(
-                        accountId: account.id,
-                        amountInCents: openingBalanceInCents,
-                        date: openingDate ?? DateTime.now(),
-                        isDebit: openingIsDebit,
-                      );
-                    }
-                  } else {
-                    await ledger.updateAccount(account);
-                  }
-                },
+                onSave:
+                    (
+                      account, {
+                      int openingBalanceInCents = 0,
+                      DateTime? openingDate,
+                      bool? openingIsDebit,
+                    }) async {
+                      if (ref.read(activeCompanyIdProvider) != company.id) {
+                        throw StateError('Workspace changed.');
+                      }
+                      if (existing == null) {
+                        await ledger.addAccount(account);
+                        if (openingBalanceInCents > 0) {
+                          await ledger.postAccountOpeningBalance(
+                            accountId: account.id,
+                            amountInCents: openingBalanceInCents,
+                            date: openingDate ?? DateTime.now(),
+                            isDebit: openingIsDebit,
+                          );
+                        }
+                      } else {
+                        await ledger.updateAccount(account);
+                      }
+                    },
                 onDelete: existing == null || existing.isSystem
                     ? null
                     : (accountId) async {
@@ -165,7 +172,9 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
             }
 
             final isIos = AdaptiveThemeHelper.isIos(context);
-            final archivedCount = chart.accounts.where((a) => !a.isActive).length;
+            final archivedCount = chart.accounts
+                .where((a) => !a.isActive)
+                .length;
             final matches = chart.accounts.where((a) {
               if (!_showArchived && !a.isActive) return false;
               if (_query.isEmpty) return true;
@@ -175,293 +184,350 @@ class _ChartOfAccountsScreenState extends ConsumerState<ChartOfAccountsScreen> {
             }).toList();
             void search(String value) =>
                 setState(() => _query = value.trim().toLowerCase());
-            return CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                SliverFloatingHeader(
-                  child: Material(
-                    color:
-                        Scaffold.maybeOf(context)?.widget.backgroundColor ??
-                        Theme.of(context).scaffoldBackgroundColor,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AdaptiveSearchField(
-                            hint: 'Search accounts',
-                            onChanged: search,
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (editable)
-                                FilledButton.icon(
-                                  onPressed: () => edit(),
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('Add account'),
-                                ),
-                              FilterChip(
-                                selected: _showCodes,
-                                label: const Text('Show account codes'),
-                                onSelected: (v) =>
-                                    setState(() => _showCodes = v),
-                              ),
-                              if (archivedCount > 0)
+            final selected = matches
+                .where((account) => account.id == _selectedAccountId)
+                .firstOrNull;
+            return AdaptiveListDetail(
+              detail: selected == null
+                  ? const Center(child: Text('Select an account'))
+                  : selected.type == AccountType.asset
+                  ? AccountDetailView(
+                      key: PageStorageKey(selected.id),
+                      account: selected,
+                      editable: editable,
+                      onChanged: () {
+                        ref.invalidate(_chart);
+                        ref.invalidate(accountsListProvider);
+                      },
+                    )
+                  : AccountLedgerScreen(
+                      key: ValueKey(selected.id),
+                      accountId: selected.id,
+                      accountName: selected.name,
+                      embedded: true,
+                    ),
+              list: CustomScrollView(
+                key: PageStorageKey((company.id, 'chart-of-accounts')),
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverFloatingHeader(
+                    child: Material(
+                      color:
+                          Scaffold.maybeOf(context)?.widget.backgroundColor ??
+                          Theme.of(context).scaffoldBackgroundColor,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AdaptiveSearchField(
+                              hint: 'Search accounts',
+                              onChanged: search,
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (editable)
+                                  FilledButton.icon(
+                                    onPressed: () => edit(),
+                                    icon: const Icon(Icons.add),
+                                    label: const Text('Add account'),
+                                  ),
                                 FilterChip(
-                                  selected: _showArchived,
-                                  label: Text('Show archived ($archivedCount)'),
+                                  selected: _showCodes,
+                                  label: const Text('Show account codes'),
                                   onSelected: (v) =>
-                                      setState(() => _showArchived = v),
+                                      setState(() => _showCodes = v),
                                 ),
-                            ],
-                          ),
-                        ],
+                                if (archivedCount > 0)
+                                  FilterChip(
+                                    selected: _showArchived,
+                                    label: Text(
+                                      'Show archived ($archivedCount)',
+                                    ),
+                                    onSelected: (v) =>
+                                        setState(() => _showArchived = v),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                if (_query.isNotEmpty && matches.isEmpty)
-                  const ListTile(title: Text("No matching accounts")),
-                for (final type in AccountType.values)
-                  if (_query.isEmpty || matches.any((a) => a.type == type)) ...[
-                    Builder(
-                      builder: (context) {
-                        final groupAccounts = matches
-                            .where((a) => a.type == type)
-                            .toList();
-                        final groupTotal = groupAccounts.fold<int>(
-                          0,
-                          (sum, a) => sum + a.currentBalanceInCents,
-                        );
-                        return ExpansionTile(
-                          key: ValueKey((type, _query, _showArchived)),
-                          initiallyExpanded:
-                              _query.isNotEmpty || type == AccountType.asset,
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${_groupTitle(type)} (${groupAccounts.length})',
-                                  style: textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                money(groupTotal),
-                                style: textTheme.labelLarge?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          children: [
-                            for (final account in groupAccounts)
-                              ListTile(
-                                dense: true,
-                                title: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        account.name,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    if (account.isSystem) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme
-                                              .surfaceContainerHighest,
-                                          borderRadius: BorderRadius.circular(
-                                            6,
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        if (_query.isNotEmpty && matches.isEmpty)
+                          const ListTile(title: Text("No matching accounts")),
+                        for (final type in AccountType.values)
+                          if (_query.isEmpty ||
+                              matches.any((a) => a.type == type)) ...[
+                            Builder(
+                              builder: (context) {
+                                final groupAccounts = matches
+                                    .where((a) => a.type == type)
+                                    .toList();
+                                final groupTotal = groupAccounts.fold<int>(
+                                  0,
+                                  (sum, a) => sum + a.currentBalanceInCents,
+                                );
+                                return ExpansionTile(
+                                  key: ValueKey((type, _query, _showArchived)),
+                                  initiallyExpanded:
+                                      _query.isNotEmpty ||
+                                      type == AccountType.asset,
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${_groupTitle(type)} (${groupAccounts.length})',
+                                          style: textTheme.titleSmall?.copyWith(
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              isIos
-                                                  ? CupertinoIcons.lock
-                                                  : Icons.lock_outline,
-                                              size: 11,
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                            const SizedBox(width: 3),
-                                            Text(
-                                              'System',
-                                              style: textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    color: colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
-                                            ),
+                                      ),
+                                      Text(
+                                        money(groupTotal),
+                                        style: textTheme.labelLarge?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
                                           ],
                                         ),
                                       ),
                                     ],
-                                    if (!account.isActive) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.errorContainer
-                                              .withValues(alpha: 0.6),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          'Archived',
-                                          style: textTheme.labelSmall?.copyWith(
-                                            color: colorScheme.onErrorContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                subtitle: switch (account.id) {
-                                  final id
-                                      when id ==
-                                              "${company.id}_${DefaultAccounts.arId}" &&
-                                          dashboard != null &&
-                                          dashboard.customerAdvances != 0 =>
-                                    Text(
-                                      "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
-                                    ),
-                                  final id
-                                      when id ==
-                                              "${company.id}_${DefaultAccounts.apId}" &&
-                                          dashboard != null &&
-                                          dashboard.supplierAdvances != 0 =>
-                                    Text(
-                                      "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
-                                    ),
-                                  _ => () {
-                                    final desc = account.description?.trim();
-                                    if (_showCodes) {
-                                      return Text(
-                                        desc != null && desc.isNotEmpty
-                                            ? '${account.code} · $desc'
-                                            : account.code,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      );
-                                    }
-                                    if (desc != null && desc.isNotEmpty) {
-                                      return Text(
-                                        desc,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      );
-                                    }
-                                    return null;
-                                  }(),
-                                },
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                  ),
                                   children: [
-                                    Text(
-                                      money(account.currentBalanceInCents),
-                                      style: const TextStyle(
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                    if (editable)
-                                      IconButton(
-                                        tooltip: "Edit ${account.name}",
-                                        icon: Icon(
-                                          isIos
-                                              ? CupertinoIcons.pencil
-                                              : Icons.edit_outlined,
+                                    for (final account in groupAccounts)
+                                      ListTile(
+                                        dense: true,
+                                        title: Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                account.name,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (account.isSystem) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: colorScheme
+                                                      .surfaceContainerHighest,
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      isIos
+                                                          ? CupertinoIcons.lock
+                                                          : Icons.lock_outline,
+                                                      size: 11,
+                                                      color: colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                    const SizedBox(width: 3),
+                                                    Text(
+                                                      'System',
+                                                      style: textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: colorScheme
+                                                                .onSurfaceVariant,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                            if (!account.isActive) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: colorScheme
+                                                      .errorContainer
+                                                      .withValues(alpha: 0.6),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  'Archived',
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color: colorScheme
+                                                            .onErrorContainer,
+                                                      ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
-                                        onPressed: () => edit(account),
+                                        subtitle: switch (account.id) {
+                                          final id
+                                              when id ==
+                                                      "${company.id}_${DefaultAccounts.arId}" &&
+                                                  dashboard != null &&
+                                                  dashboard.customerAdvances !=
+                                                      0 =>
+                                            Text(
+                                              "Receivables ${money(dashboard.receivablesCents)} \nCustomer advances ${money(dashboard.customerAdvances)}",
+                                            ),
+                                          final id
+                                              when id ==
+                                                      "${company.id}_${DefaultAccounts.apId}" &&
+                                                  dashboard != null &&
+                                                  dashboard.supplierAdvances !=
+                                                      0 =>
+                                            Text(
+                                              "Payables ${money(dashboard.payablesCents)} \nSupplier advances ${money(dashboard.supplierAdvances)}",
+                                            ),
+                                          _ => () {
+                                            final desc = account.description
+                                                ?.trim();
+                                            if (_showCodes) {
+                                              return Text(
+                                                desc != null && desc.isNotEmpty
+                                                    ? '${account.code} · $desc'
+                                                    : account.code,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              );
+                                            }
+                                            if (desc != null &&
+                                                desc.isNotEmpty) {
+                                              return Text(
+                                                desc,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              );
+                                            }
+                                            return null;
+                                          }(),
+                                        },
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              money(
+                                                account.currentBalanceInCents,
+                                              ),
+                                              style: const TextStyle(
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                            if (editable)
+                                              IconButton(
+                                                tooltip: "Edit ${account.name}",
+                                                icon: Icon(
+                                                  isIos
+                                                      ? CupertinoIcons.pencil
+                                                      : Icons.edit_outlined,
+                                                ),
+                                                onPressed: () => edit(account),
+                                              ),
+                                          ],
+                                        ),
+                                        onTap: () async {
+                                          if (AdaptiveListDetail.isSplit(
+                                            context,
+                                          )) {
+                                            setState(
+                                              () => _selectedAccountId =
+                                                  account.id,
+                                            );
+                                            return;
+                                          }
+                                          if (account.type ==
+                                              AccountType.asset) {
+                                            final changed =
+                                                await showAccountDetailSheet(
+                                                  context: context,
+                                                  account: account,
+                                                  editable: editable,
+                                                );
+                                            if (changed == true &&
+                                                context.mounted) {
+                                              ref.invalidate(_chart);
+                                              ref.invalidate(
+                                                accountsListProvider,
+                                              );
+                                            }
+                                          } else {
+                                            await Navigator.of(context).push(
+                                              createAdaptivePageRoute(
+                                                builder: (_) =>
+                                                    AccountLedgerScreen(
+                                                      accountId: account.id,
+                                                      accountName: account.name,
+                                                    ),
+                                              ),
+                                            );
+                                          }
+                                        },
                                       ),
                                   ],
-                                ),
-                                onTap: () async {
-                                  if (account.type == AccountType.asset) {
-                                    final changed = await showAccountDetailSheet(
-                                      context: context,
-                                      account: account,
-                                      editable: editable,
-                                    );
-                                    if (changed == true && context.mounted) {
-                                      ref.invalidate(_chart);
-                                      ref.invalidate(accountsListProvider);
-                                    }
-                                  } else {
-                                    await Navigator.of(context).push(
-                                      createAdaptivePageRoute(
-                                        builder: (_) => AccountLedgerScreen(
-                                          accountId: account.id,
-                                          accountName: account.name,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
+                                );
+                              },
+                            ),
                           ],
-                        );
-                      },
+                        const Divider(height: 32),
+                        ListTile(
+                          title: const Text('Opening balances'),
+                          trailing: editable
+                              ? TextButton(
+                                  onPressed: () => importOpening(),
+                                  child: const Text('Import CSV'),
+                                )
+                              : null,
+                        ),
+                        if (chart.openings.isEmpty)
+                          const ListTile(
+                            subtitle: Text('No opening balances posted.'),
+                          ),
+                        for (final journal in chart.openings)
+                          ListTile(
+                            title: Text(DateFormatter.formatFull(journal.date)),
+                            subtitle: Text(
+                              journal.status == 'voided'
+                                  ? 'Adjusted'
+                                  : money(journal.totalDebit),
+                            ),
+                            trailing: editable && journal.status == 'posted'
+                                ? TextButton(
+                                    onPressed: () => importOpening(journal),
+                                    child: const Text('Adjust'),
+                                  )
+                                : null,
+                          ),
+                      ]),
                     ),
-                  ],
-                const Divider(height: 32),
-                ListTile(
-                  title: const Text('Opening balances'),
-                  trailing: editable
-                      ? TextButton(
-                          onPressed: () => importOpening(),
-                          child: const Text('Import CSV'),
-                        )
-                      : null,
-                ),
-                if (chart.openings.isEmpty)
-                  const ListTile(subtitle: Text('No opening balances posted.')),
-                for (final journal in chart.openings)
-                  ListTile(
-                    title: Text(DateFormatter.formatFull(journal.date)),
-                    subtitle: Text(
-                      journal.status == 'voided'
-                          ? 'Adjusted'
-                          : money(journal.totalDebit),
-                    ),
-                    trailing: editable && journal.status == 'posted'
-                        ? TextButton(
-                            onPressed: () => importOpening(journal),
-                            child: const Text('Adjust'),
-                          )
-                        : null,
                   ),
-                    ]),
-                  ),
-                ),
-              ],
+                ],
+              ),
             );
           },
         );

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/modules/module_catalog.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
@@ -329,28 +331,42 @@ class _CreateCompanyFlowState extends ConsumerState<CreateCompanyFlow> {
         Theme.of(context).brightness == Brightness.dark ||
         CupertinoTheme.of(context).brightness == Brightness.dark;
 
+    final wide = AdaptiveLayout.of(context) == AdaptiveWidth.expanded;
     return AdaptiveScaffold(
       title: widget.isOnboarding ? 'Create your first company' : 'New Company',
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 650),
-            child: Column(
-              children: [
-                _buildProgressHeader(isIos, isDark),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 16,
-                    ),
-                    child: _buildCurrentStep(isIos, isDark),
+        child: AdaptiveFormLayout(
+          formWidth: 650,
+          supporting: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: AdaptiveSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _selectedMode == CompanyMode.ledger ? 'Ledger' : 'Expense',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                ),
-                _buildBottomActionBar(isIos, isDark),
-              ],
+                  const SizedBox(height: 8),
+                  _buildProgressHeader(isIos, isDark),
+                ],
+              ),
             ),
+          ),
+          form: Column(
+            children: [
+              if (!wide) _buildProgressHeader(isIos, isDark),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
+                  child: _buildCurrentStep(isIos, isDark),
+                ),
+              ),
+              _buildBottomActionBar(isIos, isDark),
+            ],
           ),
         ),
       ),

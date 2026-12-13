@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/services/expense_receipt_store.dart';
 import '../../../core/theme/adaptive_theme.dart';
 
@@ -103,7 +104,7 @@ Future<void> showEntryAttachmentPicker({
       ),
     );
   } else {
-    showModalBottomSheet<void>(
+    showAdaptiveSheet<void>(
       context: context,
       showDragHandle: true,
       enableDrag: true,
@@ -126,20 +127,21 @@ Future<void> showEntryAttachmentPicker({
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
-              if (!kIsWeb) ListTile(
-                leading: Icon(
-                  Icons.camera_alt_rounded,
-                  color: Theme.of(context).colorScheme.primary,
+              if (!kIsWeb)
+                ListTile(
+                  leading: Icon(
+                    Icons.camera_alt_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text(
+                    'Take Photo',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    pickImage(ImageSource.camera);
+                  },
                 ),
-                title: const Text(
-                  'Take Photo',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  pickImage(ImageSource.camera);
-                },
-              ),
               ListTile(
                 leading: Icon(
                   Icons.photo_library_rounded,

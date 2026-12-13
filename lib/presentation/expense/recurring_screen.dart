@@ -6,7 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/constants/colors.dart';
 import '../../core/theme/adaptive_theme.dart';
-import '../../core/utils/adaptive_page_route.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_controls.dart';
@@ -37,11 +37,12 @@ import 'widgets/expense_create_empty_state.dart';
 class RecurringScreen extends ConsumerStatefulWidget {
   const RecurringScreen({super.key});
 
-  /// Pushes the screen using [createAdaptivePageRoute].
+  /// Opens Automation in a contextual sheet on wide screens, or pushes a route.
   static Future<void> push(BuildContext context) {
-    return Navigator.of(
+    return openAdaptiveContextualPage<void>(
       context,
-    ).push(createAdaptivePageRoute(builder: (_) => const RecurringScreen()));
+      builder: (_) => const RecurringScreen(),
+    );
   }
 
   /// Opens the add automation modal sheet from anywhere with a [WidgetRef].

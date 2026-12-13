@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/draggable_modal_sheet.dart';
@@ -19,6 +20,7 @@ class SyncSettingsSheet extends ConsumerWidget {
   static Future<void> show(BuildContext context) {
     return showAdaptiveDraggableModal(
       context: context,
+      edge: AdaptiveSheetEdge.left,
       initialChildSize: 0.65,
       minChildSize: 0.35,
       maxChildSize: 0.9,
@@ -212,8 +214,10 @@ class SyncSettingsSheet extends ConsumerWidget {
               syncStatus == SyncStatus.partial)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(ref.read(syncControllerProvider.notifier).workspaceIssue ??
-                  "Check your connection and try again. Pending changes are saved on this device."),
+              child: Text(
+                ref.read(syncControllerProvider.notifier).workspaceIssue ??
+                    "Check your connection and try again. Pending changes are saved on this device.",
+              ),
             ),
           AdaptiveButton(
             isFullWidth: true,

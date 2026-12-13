@@ -1,3 +1,4 @@
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/app_pull_to_refresh.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_icon_surface_button.dart';
+import '../../core/widgets/adaptive_layout.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
@@ -55,13 +57,7 @@ class ManageEntitiesScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(12),
             child: AdaptiveButton(
-              onPressed: () => showModalBottomSheet<String>(
-                context: context,
-                isScrollControlled: true,
-                useSafeArea: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) => const AddPartyDialog(),
-              ),
+              onPressed: () => AddPartyDialog.show(context),
               child: const Text('Add Entity'),
             ),
           ),
@@ -85,6 +81,7 @@ class PartyListTab extends ConsumerStatefulWidget {
 class _PartyListTabState extends ConsumerState<PartyListTab> {
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
+  String? _selectedPartyId;
 
   @override
   void initState() {
@@ -186,7 +183,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
         ),
       );
     } else {
-      showModalBottomSheet(
+      showAdaptiveSheet(
         context: context,
         showDragHandle: true,
         enableDrag: true,
@@ -280,14 +277,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
   }
 
   void _openEditParty(Party party) {
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: false,
-      elevation: 0,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => AddPartyDialog(partyToEdit: party),
-    );
+    AddPartyDialog.show(context, partyToEdit: party);
   }
 
   Future<bool> _handleDeleteParty(Party party) async {
@@ -338,7 +328,9 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not archive this entity. Try again.')),
+            SnackBar(
+              content: Text('Could not archive this entity. Try again.'),
+            ),
           );
         }
         return false;
@@ -397,7 +389,7 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       );
     } else {
       final colorScheme = Theme.of(context).colorScheme;
-      showModalBottomSheet(
+      showAdaptiveSheet(
         context: context,
         showDragHandle: true,
         backgroundColor: colorScheme.surfaceContainerHighest,
@@ -539,7 +531,11 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
       );
     }
 
-    return Material(
+    final selected = listState.asData?.value
+        .where((p) => p.id == _selectedPartyId)
+        .firstOrNull;
+
+    final listContent = Material(
       type: MaterialType.transparency,
       child: AppPullToRefresh(
         onRefresh: () async {
@@ -810,14 +806,18 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
 
                         void openLedger() {
                           HapticFeedback.lightImpact();
-                          Navigator.of(context).push(
-                            createAdaptivePageRoute(
-                              builder: (context) =>
-                                  PartyLedgerScreen(partyId: party.id),
-                              transitionType:
-                                  SharedAxisTransitionType.horizontal,
-                            ),
-                          );
+                          if (AdaptiveListDetail.isSplit(context)) {
+                            setState(() => _selectedPartyId = party.id);
+                          } else {
+                            Navigator.of(context).push(
+                              createAdaptivePageRoute(
+                                builder: (context) =>
+                                    PartyLedgerScreen(partyId: party.id),
+                                transitionType:
+                                    SharedAxisTransitionType.horizontal,
+                              ),
+                            );
+                          }
                         }
 
                         return AdaptiveDestructiveDismissible(
@@ -847,6 +847,18 @@ class _PartyListTabState extends ConsumerState<PartyListTab> {
           ],
         ),
       ),
+    );
+
+    return AdaptiveListDetail(
+      list: listContent,
+      detail: selected == null
+          ? const Center(child: Text('Select an entity'))
+          : PartyLedgerScreen(
+              key: ValueKey(selected.id),
+              partyId: selected.id,
+              embedded: true,
+              onDeleted: () => setState(() => _selectedPartyId = null),
+            ),
     );
   }
 }

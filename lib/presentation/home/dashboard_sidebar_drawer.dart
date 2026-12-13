@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/strings.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../data/models/company_mode.dart';
 import '../providers/company_providers.dart';
 import '../reports/reporting_hub_screen.dart';
@@ -500,10 +501,9 @@ class DashboardSidebarDrawer extends ConsumerWidget {
                     onTap: () {
                       HapticFeedback.lightImpact();
                       Navigator.pop(context);
-                      Navigator.of(context).push(
-                        createAdaptivePageRoute(
-                          builder: (context) => const SettingsScreen(),
-                        ),
+                      openAdaptiveContextualPage<void>(
+                        context,
+                        builder: (_) => const SettingsScreen(),
                       );
                     },
                   ),

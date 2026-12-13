@@ -2,12 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
 import '../../core/widgets/adaptive_section_header.dart';
-import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/widgets/amount_text.dart';
 import '../../core/widgets/empty_state_view.dart';
 import '../../core/widgets/skeleton_list_tile.dart';
@@ -31,7 +31,13 @@ final _walletTransactionsProvider = StreamProvider.autoDispose
     });
 
 class WalletReportScreen extends ConsumerStatefulWidget {
-  const WalletReportScreen({super.key, required this.wallet});
+  const WalletReportScreen({
+    super.key,
+    required this.wallet,
+    this.embedded = false,
+  });
+
+  final bool embedded;
 
   final AccountModel wallet;
 
@@ -76,6 +82,7 @@ class _WalletReportScreenState extends ConsumerState<WalletReportScreen> {
 
     return AdaptiveScaffold(
       title: currentWallet?.name ?? wallet.name,
+      automaticallyImplyLeading: !widget.embedded,
       body: Material(
         type: MaterialType.transparency,
         child: walletState.hasValue && currentWallet == null
@@ -92,6 +99,8 @@ class _WalletReportScreenState extends ConsumerState<WalletReportScreen> {
                   child: Text('Could not load wallet transactions'),
                 ),
                 data: (items) => ListView.builder(
+                  key: PageStorageKey((wallet.id, 'wallet-detail')),
+                  primary: false,
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   itemCount: items.isEmpty ? 2 : items.length + 1,
                   itemBuilder: (context, index) {

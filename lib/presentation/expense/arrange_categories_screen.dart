@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/adaptive_button.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_scaffold.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/widgets/adaptive_section_header.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../data/models/account_model.dart';
@@ -32,6 +33,7 @@ class _ArrangeCategoriesScreenState
   final _groups = <String?, List<AccountModel>>{};
   bool _changed = false;
   bool _saving = false;
+  bool _checkingDismiss = false;
 
   @override
   void initState() {
@@ -111,37 +113,51 @@ class _ArrangeCategoriesScreenState
   @override
   Widget build(BuildContext context) {
     final names = {for (final item in widget.categories) item.id: item.name};
-    return AdaptiveScaffold(
-      title: 'Arrange categories',
-      actions: [
-        AdaptiveButton(
-          type: AdaptiveButtonType.text,
-          onPressed: _changed && !_saving ? _save : null,
-          isLoading: _saving,
-          child: const Text('Save'),
-        ),
-      ],
-      body: CustomScrollView(
-        slivers: [
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Text(
-                'Drag the handles to set the order in Add Transaction.',
+    return PopScope<void>(
+      canPop: !_changed && !_saving,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving || _checkingDismiss) return;
+        _checkingDismiss = true;
+        try {
+          final discard = await confirmAdaptiveSheetDiscard(context);
+          if (discard && context.mounted) Navigator.of(context).pop();
+        } finally {
+          _checkingDismiss = false;
+        }
+      },
+      child: AdaptiveScaffold(
+        automaticallyImplyLeading: !isAdaptiveSideSheet(context),
+        title: 'Arrange categories',
+        actions: [
+          AdaptiveButton(
+            type: AdaptiveButtonType.text,
+            onPressed: _changed && !_saving ? _save : null,
+            isLoading: _saving,
+            child: const Text('Save'),
+          ),
+        ],
+        body: CustomScrollView(
+          slivers: [
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Text(
+                  'Drag the handles to set the order in Add Transaction.',
+                ),
               ),
             ),
-          ),
-          if (_groups.containsKey(null))
-            _buildGroup(
-              null,
-              widget.type == AccountType.income
-                  ? 'Income categories'
-                  : 'Expense categories',
-            ),
-          for (final parentId in _groups.keys.whereType<String>())
-            _buildGroup(parentId, names[parentId] ?? 'Subcategories'),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
+            if (_groups.containsKey(null))
+              _buildGroup(
+                null,
+                widget.type == AccountType.income
+                    ? 'Income categories'
+                    : 'Expense categories',
+              ),
+            for (final parentId in _groups.keys.whereType<String>())
+              _buildGroup(parentId, names[parentId] ?? 'Subcategories'),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
+        ),
       ),
     );
   }

@@ -227,12 +227,17 @@ void main() {
         buildTestScope(child: const ExpenseAccountsScreen(initialTab: 2)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Arrange'));
+      await tester.tap(find.byKey(const Key('arrange_categories_expense')));
       await tester.pumpAndSettle();
 
-      final handle = find.byTooltip('Reorder B Priority Example');
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      expect(tester.getRect(sheet).right, 1000);
+      Finder inSheet(Finder matching) => find.descendant(of: sheet, matching: matching);
+
+      final handle = inSheet(find.byTooltip('Reorder B Priority Example'));
       final from = tester.getCenter(handle);
-      final target = tester.getTopLeft(find.text('A Priority Example')).dy;
+      final target = tester.getTopLeft(inSheet(find.text('A Priority Example'))).dy;
       final gesture = await tester.startGesture(from);
       await gesture.moveBy(const Offset(0, -20));
       await tester.pump();
@@ -241,10 +246,15 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(
-        tester.getTopLeft(find.text(second.name)).dy,
-        lessThan(tester.getTopLeft(find.text(first.name)).dy),
+        tester.getTopLeft(inSheet(find.text(second.name))).dy,
+        lessThan(tester.getTopLeft(inSheet(find.text(first.name))).dy),
       );
-      await tester.tap(find.text('Save'));
+      await tester.tapAt(const Offset(20, 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard unsaved changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      await tester.tap(inSheet(find.text('Save')));
       await tester.pumpAndSettle();
 
       expect(
@@ -255,9 +265,12 @@ void main() {
         tester.element(find.byType(ExpenseAccountsScreen)),
       );
       await tester.pumpAndSettle();
+      final secondChip = tester.getTopLeft(find.byKey(Key('cat_chip_${second.id}')));
+      final firstChip = tester.getTopLeft(find.byKey(Key('cat_chip_${first.id}')));
       expect(
-        tester.getTopLeft(find.byKey(Key('cat_chip_${second.id}'))).dx,
-        lessThan(tester.getTopLeft(find.byKey(Key('cat_chip_${first.id}'))).dx),
+        secondChip.dy < firstChip.dy ||
+            (secondChip.dy == firstChip.dy && secondChip.dx < firstChip.dx),
+        isTrue,
       );
       final more = find.byKey(const Key('cat_chip_more'));
       await tester.ensureVisible(more);
@@ -513,6 +526,38 @@ void main() {
         expect(find.byTooltip('Show balances'), findsOneWidget);
       },
     );
+
+    testWidgets('Archived wallets opens a contextual sheet when unfolded', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(850, 980);
+      addTearDown(tester.view.reset);
+      final wallet = (await expenseRepo.getWallets()).first;
+      await expenseRepo.updateWallet(id: wallet.id, isActive: false);
+
+      await tester.pumpWidget(
+        buildTestScope(child: const ExpenseAccountsScreen(initialTab: 1)),
+      );
+      await tester.pumpAndSettle();
+      final archive = find.text('Archived wallets');
+      await tester.ensureVisible(archive);
+      await tester.tap(archive);
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      expect(tester.getRect(sheet).right, 850);
+      final archivedWallet = find.descendant(of: sheet, matching: find.text(wallet.name));
+      await tester.tap(archivedWallet);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect((await expenseRepo.getWalletById(wallet.id)).isActive, isTrue);
+
+      await tester.tapAt(const Offset(20, 300));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.text('Your wallets'), findsOneWidget);
+    });
 
     testWidgets(
       'Wallet details show the balance and archiving preserves it',
@@ -791,6 +836,41 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'Categories tab splits expense and income side-by-side when unfolded',
+      (tester) async {
+        await expenseRepo.createCategory(
+          name: 'Split Groceries',
+          type: AccountType.expense,
+        );
+        await expenseRepo.createCategory(
+          name: 'Split Salary',
+          type: AccountType.income,
+        );
+
+        tester.view.physicalSize = const Size(1000, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          buildTestScope(child: const ExpenseAccountsScreen(initialTab: 2)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Expense Categories'), findsOneWidget);
+        expect(find.text('Income Categories'), findsOneWidget);
+        expect(find.text('Split Groceries'), findsOneWidget);
+        expect(find.text('Split Salary'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Split Groceries')).dx,
+          lessThan(tester.getTopLeft(find.text('Split Salary')).dx),
+        );
+        expect(find.byKey(const Key('add_category_expense')), findsOneWidget);
+        expect(find.byKey(const Key('add_category_income')), findsOneWidget);
+      },
+    );
   });
 
   group('Prompt UI-6 - Budgets Screen & Thresholds', () {
@@ -1009,6 +1089,34 @@ void main() {
   });
 
   group('Prompt UI-6 - Recurring Transactions Screen', () {
+    testWidgets('Automation opens in a contextual sheet when unfolded', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        buildTestScope(
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => RecurringScreen.push(context),
+              child: const Text('View automations'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('View automations'));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      expect(tester.getRect(sheet).right, 1000);
+      expect(find.text('Automation'), findsOneWidget);
+    });
+
     testWidgets('Automation empty state centers its actions and opens templates', (
       tester,
     ) async {

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/theme/adaptive_theme.dart';
 import '../../../data/models/party_model.dart';
 
@@ -61,7 +62,7 @@ void showPartyContextMenu({
     );
   } else {
     final colorScheme = Theme.of(context).colorScheme;
-    showModalBottomSheet(
+    showAdaptiveSheet(
       context: context,
       showDragHandle: true,
       backgroundColor: colorScheme.surfaceContainerHighest,
@@ -76,7 +77,10 @@ void showPartyContextMenu({
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -108,13 +112,17 @@ void showPartyContextMenu({
                 child: Column(
                   children: [
                     ListTile(
-                      leading: Icon(isIos ? CupertinoIcons.pencil : Icons.edit_outlined),
+                      leading: Icon(
+                        isIos ? CupertinoIcons.pencil : Icons.edit_outlined,
+                      ),
                       title: const Text(
                         'Edit Details',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(16),
+                        ),
                       ),
                       onTap: () {
                         Navigator.of(ctx).pop();
@@ -141,7 +149,9 @@ void showPartyContextMenu({
                         ),
                       ),
                       shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
+                        borderRadius: BorderRadius.vertical(
+                          bottom: Radius.circular(16),
+                        ),
                       ),
                       onTap: () {
                         Navigator.of(ctx).pop();

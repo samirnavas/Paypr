@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -80,59 +81,68 @@ class ReportingHubScreen extends ConsumerWidget {
     Widget reportTile(String id) =>
         _buildReportCard(context, byId[id]!, isIos, isDark);
     final body = AdaptivePageEntrance(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (dashData != null) ...[
-            MonthlyIncomeExpenseChart(months: dashData.monthly, money: money),
-            const SizedBox(height: 12),
+      child: AdaptiveContentWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (dashData != null) ...[
+              MonthlyIncomeExpenseChart(months: dashData.monthly, money: money),
+              const SizedBox(height: 12),
+            ],
+            for (final (title, ids) in [
+              (
+                "Financial Statements",
+                [
+                  "rpt_pnl",
+                  "rpt_balance_sheet",
+                  "rpt_trial_balance",
+                  "rpt_cash_flow",
+                ],
+              ),
+              (
+                "Account Reports",
+                [
+                  "rpt_general_ledger",
+                  "rpt_cash_bank_book",
+                  "rpt_account_group_summary",
+                  "rpt_income_expense",
+                ],
+              ),
+              (
+                "Outstanding Reports",
+                [
+                  "rpt_receivables_aging",
+                  "rpt_payables_aging",
+                  "rpt_party_balances",
+                  "rpt_outstanding_bills",
+                ],
+              ),
+              (
+                "Transaction Registers",
+                [
+                  "rpt_day_book",
+                  "rpt_journal_register",
+                  "rpt_receipt_register",
+                  "rpt_payment_register",
+                ],
+              ),
+              ("Audit", ["rpt_transaction_audit"]),
+            ])
+              ExpansionTile(
+                initiallyExpanded: title == 'Financial Statements',
+                childrenPadding: const EdgeInsets.only(top: 4, bottom: 4),
+                title: Text(title),
+                key: PageStorageKey(title),
+                children: [
+                  AdaptiveCardGrid(
+                    minCardWidth: 320,
+                    spacing: 8,
+                    children: [for (final id in ids) reportTile(id)],
+                  ),
+                ],
+              ),
           ],
-          for (final (title, ids) in [
-            (
-              "Financial Statements",
-              [
-                "rpt_pnl",
-                "rpt_balance_sheet",
-                "rpt_trial_balance",
-                "rpt_cash_flow",
-              ],
-            ),
-            (
-              "Account Reports",
-              [
-                "rpt_general_ledger",
-                "rpt_cash_bank_book",
-                "rpt_account_group_summary",
-                "rpt_income_expense",
-              ],
-            ),
-            (
-              "Outstanding Reports",
-              [
-                "rpt_receivables_aging",
-                "rpt_payables_aging",
-                "rpt_party_balances",
-                "rpt_outstanding_bills",
-              ],
-            ),
-            (
-              "Transaction Registers",
-              [
-                "rpt_day_book",
-                "rpt_journal_register",
-                "rpt_receipt_register",
-                "rpt_payment_register",
-              ],
-            ),
-            ("Audit", ["rpt_transaction_audit"]),
-          ])
-            ExpansionTile(
-              initiallyExpanded: title == 'Financial Statements',
-              childrenPadding: const EdgeInsets.only(top: 4, bottom: 4),
-              title: Text(title),
-              children: [for (final id in ids) reportTile(id)],
-            ),
-        ],
+        ),
       ),
     );
     return embedded
@@ -264,10 +274,7 @@ class ReportingHubScreen extends ConsumerWidget {
         child: cardContent,
       );
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: card,
-    );
+    return Padding(padding: const EdgeInsets.only(bottom: 10), child: card);
   }
 
   IconData _getIconData(String code, bool isIos) {

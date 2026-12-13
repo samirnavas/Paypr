@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show HitTestResult, RenderEditable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
@@ -235,7 +236,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
         : 'No entity (direct expense)';
     var query = '';
 
-    await showModalBottomSheet<void>(
+    await showAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -278,13 +279,9 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
                           icon: const Icon(Icons.add, size: 18),
                           label: const Text('Add Entity'),
                           onPressed: () async {
-                            final id = await showModalBottomSheet<String>(
-                              context: sheetContext,
-                              isScrollControlled: true,
-                              useSafeArea: true,
-                              backgroundColor: Colors.transparent,
-                              builder: (_) =>
-                                  AddPartyDialog(initialType: _newEntityType),
+                            final id = await AddPartyDialog.show(
+                              sheetContext,
+                              initialType: _newEntityType,
                             );
                             if (id != null && mounted) {
                               setState(() => _partyId = id);
@@ -431,7 +428,7 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
   }) async {
     var query = '';
 
-    await showModalBottomSheet<void>(
+    await showAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -664,7 +661,10 @@ class _VoucherComposerScreenState extends ConsumerState<VoucherComposerScreen> {
       }
     }
 
-    final partyName = parties.where((party) => party.id == _partyId).firstOrNull?.name;
+    final partyName = parties
+        .where((party) => party.id == _partyId)
+        .firstOrNull
+        ?.name;
     final now = DateTime.now();
     final existing = widget.existing;
     final isReplacingPosted =

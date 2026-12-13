@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
+import 'welcome_feature_carousel.dart';
 import '../../core/config/app_links.dart';
 import '../../core/constants/strings.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -307,92 +309,94 @@ class _PhoneInputScreenState extends ConsumerState<PhoneInputScreen>
       backgroundColor: colors.surface,
       body: SafeArea(
         top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: 12,
-                              children: [
-                                const PayprLogo(size: 54),
-                                Flexible(
-                                  child: Text(
-                                    AppStrings.appName,
-                                    style: theme.textTheme.headlineLarge,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              widget.convertingGuest
-                                  ? 'Back up your workspaces and keep your data in sync across devices.'
-                                  : 'Secure Cloud Accounting & Sync',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            _AuthModeGroup(
-                              mode: _authMode,
-                              onChanged: busy
-                                  ? null
-                                  : (mode) {
-                                      HapticFeedback.lightImpact();
-                                      setState(() {
-                                        _authMode = mode;
-                                        _errorMessage = null;
-                                        _notice = null;
-                                        _passwordController.clear();
-                                        _confirmPasswordController.clear();
-                                      });
-                                    },
-                            ),
-                            const SizedBox(height: 24),
-                            AutofillGroup(
-                              onDisposeAction: AutofillContextAction.cancel,
-                              child: _buildForm(context, busy: busy),
-                            ),
-                          ],
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 20),
-                          child: Column(
+        child: AdaptiveFormLayout(
+          formWidth: 520,
+          supporting: const SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: WelcomeFeatureCarousel(),
+          ),
+          form: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            spacing: 12,
                             children: [
-                              if (!widget.convertingGuest)
-                                TextButton(
-                                  onPressed: busy ? null : _continueAsGuest,
-                                  child: const Text(
-                                    'Continue as guest for offline access',
-                                    textAlign: TextAlign.center,
-                                  ),
+                              const PayprLogo(size: 54),
+                              Flexible(
+                                child: Text(
+                                  AppStrings.appName,
+                                  style: theme.textTheme.headlineLarge,
                                 ),
-                              const SizedBox(height: 8),
-                              _LegalNoticeText(
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                                linkColor: colors.primary,
                               ),
                             ],
                           ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.convertingGuest
+                                ? 'Back up your workspaces and keep your data in sync across devices.'
+                                : 'Secure Cloud Accounting & Sync',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          _AuthModeGroup(
+                            mode: _authMode,
+                            onChanged: busy
+                                ? null
+                                : (mode) {
+                                    HapticFeedback.lightImpact();
+                                    setState(() {
+                                      _authMode = mode;
+                                      _errorMessage = null;
+                                      _notice = null;
+                                      _passwordController.clear();
+                                      _confirmPasswordController.clear();
+                                    });
+                                  },
+                          ),
+                          const SizedBox(height: 24),
+                          AutofillGroup(
+                            onDisposeAction: AutofillContextAction.cancel,
+                            child: _buildForm(context, busy: busy),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 20),
+                        child: Column(
+                          children: [
+                            if (!widget.convertingGuest)
+                              TextButton(
+                                onPressed: busy ? null : _continueAsGuest,
+                                child: const Text(
+                                  'Continue as guest for offline access',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            _LegalNoticeText(
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                              linkColor: colors.primary,
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),

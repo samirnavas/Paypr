@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/theme/adaptive_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/adaptive_button.dart';
@@ -86,26 +86,11 @@ class QuickAddTransactionSheet extends ConsumerStatefulWidget {
     _isSheetOpen = true;
     HapticFeedback.lightImpact();
     try {
-      if (kIsWeb && MediaQuery.sizeOf(context).width >= 900) {
-        return await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (dialogContext) => Dialog(
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              width: 600,
-              height: MediaQuery.sizeOf(dialogContext).height * .85,
-              child: QuickAddTransactionSheet(
-                initialVoucher: initialVoucher,
-                initialType: initialType,
-              ),
-            ),
-          ),
-        );
-      }
-      return await showModalBottomSheet<bool>(
+      return await showAdaptiveSheet<bool>(
         context: context,
         showDragHandle: false,
+        resizable: true,
+        sideWidth: 560,
         enableDrag: false,
         isDismissible: false,
         elevation: 0,
@@ -590,6 +575,50 @@ class _QuickAddTransactionSheetState
         .where((c) => c.id == _selectedCategoryId)
         .firstOrNull;
 
+    final chips = <Widget>[
+      ...displayed.map((cat) {
+        final isSelected = _selectedCategoryId == cat.id;
+        return Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: AdaptiveChip(
+            key: Key('cat_chip_${cat.id}'),
+            label: cat.name,
+            isSelected: isSelected,
+            selectedColor: themeColor,
+            icon: Icon(categoryIcon(cat), size: 16),
+            onSelected: (selected) {
+              if (selected) {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _selectedCategoryId = cat.id;
+                  _errorMessage = null;
+                });
+              }
+            },
+          ),
+        );
+      }),
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: AdaptiveChip(
+          key: Key(overflow.isEmpty ? 'cat_chip_add' : 'cat_chip_more'),
+          label: overflow.isEmpty
+              ? 'Add category'
+              : selectedOverflow == null
+              ? 'More'
+              : 'More · ${selectedOverflow.name}',
+          isSelected: selectedOverflow != null,
+          selectedColor: themeColor,
+          icon: Icon(
+            overflow.isEmpty ? Icons.add_rounded : Icons.more_horiz,
+            size: 16,
+          ),
+          onSelected: (_) => overflow.isEmpty
+              ? _addCategory(context)
+              : _openCategoryPicker(context, overflow),
+        ),
+      ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -602,56 +631,15 @@ class _QuickAddTransactionSheetState
           ),
         ),
         const SizedBox(height: 6),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            children: [
-              ...displayed.map((cat) {
-                final isSelected = _selectedCategoryId == cat.id;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: AdaptiveChip(
-                    key: Key('cat_chip_${cat.id}'),
-                    label: cat.name,
-                    isSelected: isSelected,
-                    selectedColor: themeColor,
-                    icon: Icon(categoryIcon(cat), size: 16),
-                    onSelected: (selected) {
-                      if (selected) {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _selectedCategoryId = cat.id;
-                          _errorMessage = null;
-                        });
-                      }
-                    },
-                  ),
-                );
-              }),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: AdaptiveChip(
-                  key: Key(overflow.isEmpty ? 'cat_chip_add' : 'cat_chip_more'),
-                  label: overflow.isEmpty
-                      ? 'Add category'
-                      : selectedOverflow == null
-                      ? 'More'
-                      : 'More · ${selectedOverflow.name}',
-                  isSelected: selectedOverflow != null,
-                  selectedColor: themeColor,
-                  icon: Icon(
-                    overflow.isEmpty ? Icons.add_rounded : Icons.more_horiz,
-                    size: 16,
-                  ),
-                  onSelected: (_) => overflow.isEmpty
-                      ? _addCategory(context)
-                      : _openCategoryPicker(context, overflow),
-                ),
-              ),
-            ],
+        if (isAdaptiveSideSheet(context))
+          Wrap(runSpacing: 6, children: chips)
+        else
+          SingleChildScrollView(
+            key: const PageStorageKey('quick-add-categories'),
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(children: chips),
           ),
-        ),
       ],
     );
   }
@@ -845,6 +833,7 @@ class _QuickAddTransactionSheetState
       BuildContext sheetContext,
       ScrollController? scrollController,
     ) {
+      final side = isAdaptiveSideSheet(sheetContext);
       if (!workspaceMatches) {
         return ListView(
           controller: scrollController,
@@ -853,11 +842,13 @@ class _QuickAddTransactionSheetState
               title: Text(
                 'Return to ${_workspace.name} to continue this draft.',
               ),
-              trailing: IconButton(
-                tooltip: 'Close',
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
+              trailing: side
+                  ? null
+                  : IconButton(
+                      tooltip: 'Close',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
             ),
           ],
         );
@@ -918,12 +909,14 @@ class _QuickAddTransactionSheetState
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () {
-                  Navigator.of(context).maybePop();
-                },
-              ),
+              if (!side)
+                IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () {
+                    Navigator.of(context).maybePop();
+                  },
+                ),
             ],
           ),
           Text(

@@ -15,10 +15,12 @@ class AccountLedgerScreen extends ConsumerStatefulWidget {
     super.key,
     required this.accountId,
     this.accountName,
+    this.embedded = false,
   });
 
   final String accountId;
   final String? accountName;
+  final bool embedded;
 
   @override
   ConsumerState<AccountLedgerScreen> createState() =>
@@ -67,6 +69,7 @@ class _AccountLedgerScreenState extends ConsumerState<AccountLedgerScreen> {
 
     return AdaptiveScaffold(
       title: widget.accountName ?? 'Account ledger',
+      automaticallyImplyLeading: !widget.embedded,
       body: reportAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
@@ -118,11 +121,17 @@ class _AccountLedgerScreenState extends ConsumerState<AccountLedgerScreen> {
                       ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Row(
                   children: [
                     ActionChip(
-                      avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+                      avatar: const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 16,
+                      ),
                       label: Text(
                         _range == null
                             ? 'All dates'
@@ -191,8 +200,8 @@ class _SummaryHeader extends StatelessWidget {
                 child: Text(
                   '${report.accountCode} · ${report.accountName}',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               Chip(
@@ -320,15 +329,15 @@ class _LedgerLineCard extends StatelessWidget {
                     '${DateFormatter.formatShortDate(entry.date)} · $sourceLabel'
                     '${entry.partyName != null ? ' · ${entry.partyName}' : ''}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 Text(
                   'Bal ${money(entry.runningBalanceInCents)}',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/widgets/adaptive_sheet.dart';
 import '../../core/constants/colors.dart';
 import '../../core/services/expense_receipt_store.dart';
 import '../../core/theme/adaptive_theme.dart';
@@ -30,7 +31,14 @@ enum _TransactionAction { edit, delete }
 class TransactionDetailsScreen extends ConsumerWidget {
   final VoucherModel transaction;
 
-  const TransactionDetailsScreen({super.key, required this.transaction});
+  const TransactionDetailsScreen({
+    super.key,
+    required this.transaction,
+    this.onClose,
+  });
+
+  final VoidCallback? onClose;
+  bool get _inline => onClose != null;
 
   static Future<void> show(
     BuildContext context,
@@ -40,7 +48,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
     HapticFeedback.lightImpact();
     final isIos = AdaptiveThemeHelper.isIos(context);
     final theme = Theme.of(context);
-    final action = await showModalBottomSheet<_TransactionAction>(
+    final action = await showAdaptiveSheet<_TransactionAction>(
       context: context,
       showDragHandle: false,
       isScrollControlled: true,
@@ -241,12 +249,16 @@ class TransactionDetailsScreen extends ConsumerWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+        // Leave room below detail actions for the workspace FAB.
+        padding: EdgeInsets.fromLTRB(20, 10, 20, _inline && !isIos ? 96 : 24),
         child: Column(
-          mainAxisSize: hasReceipt ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisSize: hasReceipt || _inline
+              ? MainAxisSize.max
+              : MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ModalDragHandle(margin: EdgeInsets.only(bottom: 12)),
+            if (!_inline && !isAdaptiveSideSheet(context))
+              const ModalDragHandle(margin: EdgeInsets.only(bottom: 12)),
             Row(
               children: [
                 Icon(
@@ -265,11 +277,13 @@ class TransactionDetailsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
+                if (_inline || !isAdaptiveSideSheet(context))
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed:
+                        onClose ?? () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -329,8 +343,14 @@ class TransactionDetailsScreen extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.of(context).pop(_TransactionAction.edit),
+                      onPressed: _inline
+                          ? () => QuickAddTransactionSheet.show(
+                              context,
+                              initialVoucher: transaction,
+                            )
+                          : () => Navigator.of(
+                              context,
+                            ).pop(_TransactionAction.edit),
                       icon: Icon(
                         isIos ? CupertinoIcons.pencil : Icons.edit_outlined,
                         size: 18,
@@ -351,8 +371,18 @@ class TransactionDetailsScreen extends ConsumerWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton.tonalIcon(
-                      onPressed: () =>
-                          Navigator.of(context).pop(_TransactionAction.delete),
+                      onPressed: _inline
+                          ? () async {
+                              await confirmVoidExpenseTransaction(
+                                context,
+                                ref,
+                                transaction,
+                              );
+                              if (context.mounted) onClose?.call();
+                            }
+                          : () => Navigator.of(
+                              context,
+                            ).pop(_TransactionAction.delete),
                       icon: Icon(
                         isIos
                             ? CupertinoIcons.trash
@@ -501,7 +531,11 @@ class _InvoiceImage extends ConsumerWidget {
       );
     }
     if (kIsWeb) {
-      return unavailable(context, StateError('Receipt is local to another device'), null);
+      return unavailable(
+        context,
+        StateError('Receipt is local to another device'),
+        null,
+      );
     }
     return Image.file(
       uri?.scheme == 'file' ? File.fromUri(uri!) : File(source),

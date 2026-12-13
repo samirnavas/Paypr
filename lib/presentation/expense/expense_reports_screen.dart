@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_surface_card.dart';
 import '../../core/constants/colors.dart';
 import '../../core/constants/typography.dart';
 import '../../core/services/browser_download.dart';
@@ -22,7 +24,6 @@ import '../../core/widgets/adaptive_form_sheet.dart';
 import '../../core/widgets/adaptive_list_row.dart';
 import '../../core/widgets/adaptive_page_entrance.dart';
 import '../../core/widgets/adaptive_section_header.dart';
-import '../../core/widgets/adaptive_surface_card.dart';
 
 import '../../core/widgets/app_feedback.dart';
 import '../../data/models/account_model.dart';
@@ -65,9 +66,12 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
     final filters = ref.read(transactionFiltersProvider);
     final month = ref.read(selectedMonthProvider);
     final start = filters.startDate ?? DateTime(month.year, month.month);
-    final end = filters.endDate ??
-        DateTime(month.year, month.month + 1)
-            .subtract(const Duration(milliseconds: 1));
+    final end =
+        filters.endDate ??
+        DateTime(
+          month.year,
+          month.month + 1,
+        ).subtract(const Duration(milliseconds: 1));
     try {
       final transactions = await ref.read(transactionsProvider.future);
       if (!isCurrent() || !context.mounted) return;
@@ -183,7 +187,8 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       final walNames = {for (final w in wallets) w.id: w.name};
 
       if (kIsWeb) {
-        if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) {
+        if (!context.mounted ||
+            ref.read(activeCompanyProvider).id != company.id) {
           return;
         }
         final csv = ReportExportService.buildTransactionsCsv(
@@ -253,7 +258,8 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
       final catNames = {for (final c in categories) c.id: c.name};
       final walNames = {for (final w in wallets) w.id: w.name};
 
-      if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) {
+      if (!context.mounted ||
+          ref.read(activeCompanyProvider).id != company.id) {
         return;
       }
       if (kIsWeb) {
@@ -265,7 +271,8 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
           startDate: startDate,
           endDate: endDate,
         );
-        if (context.mounted && ref.read(activeCompanyProvider).id == company.id) {
+        if (context.mounted &&
+            ref.read(activeCompanyProvider).id == company.id) {
           downloadInBrowser('Paypr-transactions.pdf', 'application/pdf', bytes);
         }
         return;
@@ -295,6 +302,8 @@ class ExpenseReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
+  final _trendCardKey = GlobalKey();
+  final _categoryCardSlot = GlobalKey();
   ReportDateFilter _selectedFilter = ReportDateFilter.thisMonth;
   late DateTime _customStartDate;
   late DateTime _customEndDate;
@@ -390,152 +399,150 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
                       .toList(),
                 );
 
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                24 + MediaQuery.paddingOf(context).bottom,
-              ),
-              children: [
-                AdaptiveDropdownField<String>(
-                  key: const Key('report_category_selector'),
-                  label: 'Category',
-                  value: filters.categoryIds?.isNotEmpty == true
-                      ? (filters.categoryIds!.length == 1
-                            ? filters.categoryIds!.first
-                            : 'selected_categories')
-                      : 'all_categories',
-                  items: [
-                    const AdaptivePickerItem(
-                      value: 'all_categories',
-                      label: 'All categories',
-                    ),
-                    if ((filters.categoryIds?.length ?? 0) > 1)
+            return AdaptiveContentWidth(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  12,
+                  16,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  AdaptiveDropdownField<String>(
+                    key: const Key('report_category_selector'),
+                    label: 'Category',
+                    value: filters.categoryIds?.isNotEmpty == true
+                        ? (filters.categoryIds!.length == 1
+                              ? filters.categoryIds!.first
+                              : 'selected_categories')
+                        : 'all_categories',
+                    items: [
                       const AdaptivePickerItem(
-                        value: 'selected_categories',
-                        label: 'Selected categories',
+                        value: 'all_categories',
+                        label: 'All categories',
                       ),
-                    ...categories.map(
-                      (category) => AdaptivePickerItem(
-                        value: category.id,
-                        label: category.name,
-                        icon: Icon(categoryIcon(category)),
-                      ),
-                    ),
-                  ],
-                  onChanged: (categoryId) {
-                    if (categoryId == null ||
-                        categoryId == 'selected_categories') {
-                      return;
-                    }
-                    ref
-                        .read(transactionFiltersProvider.notifier)
-                        .updateFilters(
-                          filters.copyWith(
-                            categoryIds: categoryId == 'all_categories'
-                                ? null
-                                : [categoryId],
-                          ),
-                        );
-                  },
-                ),
-                const SizedBox(height: 12),
-                // Period Selector using AdaptiveChipRow
-                AdaptiveChipRow<ReportDateFilter>(
-                  padding: EdgeInsets.zero,
-                  selectedValue: _selectedFilter,
-                  onSelected: (val) {
-                    if (val != null) {
-                      setState(() => _selectedFilter = val);
-                    }
-                  },
-                  items: ReportDateFilter.values
-                      .map((f) => AdaptiveChipItem(value: f, label: f.label))
-                      .toList(),
-                ),
-
-                if (_selectedFilter == ReportDateFilter.custom) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AdaptiveDateField(
-                          label: 'Start Date',
-                          selectedDate: _customStartDate,
-                          onDateSelected: (d) =>
-                              setState(() => _customStartDate = d),
+                      if ((filters.categoryIds?.length ?? 0) > 1)
+                        const AdaptivePickerItem(
+                          value: 'selected_categories',
+                          label: 'Selected categories',
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AdaptiveDateField(
-                          label: 'End Date',
-                          selectedDate: _customEndDate,
-                          onDateSelected: (d) =>
-                              setState(() => _customEndDate = d),
+                      ...categories.map(
+                        (category) => AdaptivePickerItem(
+                          value: category.id,
+                          label: category.name,
+                          icon: Icon(categoryIcon(category)),
                         ),
                       ),
                     ],
+                    onChanged: (categoryId) {
+                      if (categoryId == null ||
+                          categoryId == 'selected_categories') {
+                        return;
+                      }
+                      ref
+                          .read(transactionFiltersProvider.notifier)
+                          .updateFilters(
+                            filters.copyWith(
+                              categoryIds: categoryId == 'all_categories'
+                                  ? null
+                                  : [categoryId],
+                            ),
+                          );
+                    },
                   ),
-                ],
-                const SizedBox(height: 16),
+                  const SizedBox(height: 12),
+                  // Period Selector using AdaptiveChipRow
+                  AdaptiveChipRow<ReportDateFilter>(
+                    padding: EdgeInsets.zero,
+                    selectedValue: _selectedFilter,
+                    onSelected: (val) {
+                      if (val != null) {
+                        setState(() => _selectedFilter = val);
+                      }
+                    },
+                    items: ReportDateFilter.values
+                        .map((f) => AdaptiveChipItem(value: f, label: f.label))
+                        .toList(),
+                  ),
 
-                // 1. Monthly Trend Card
-                _MonthlyTrendCard(
-                  report: trendReport,
-                  currencyCode: currencyCode,
-                ),
-                const SizedBox(height: 16),
+                  if (_selectedFilter == ReportDateFilter.custom) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AdaptiveDateField(
+                            label: 'Start Date',
+                            selectedDate: _customStartDate,
+                            onDateSelected: (d) =>
+                                setState(() => _customStartDate = d),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AdaptiveDateField(
+                            label: 'End Date',
+                            selectedDate: _customEndDate,
+                            onDateSelected: (d) =>
+                                setState(() => _customEndDate = d),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 16),
 
-                // 2. Spending by Category Card
-                CategoryBreakdownCard(
-                  key: ValueKey((company.id, range, filters)),
-                  title: 'Spending by category',
-                  emptyMessage:
-                      'No expense transactions recorded in this period',
-                  categoryTotalsInCents: {
-                    for (final item in catReport.categories)
-                      item.categoryId: item.totalSpentInCents,
-                  },
-                  categories: categories,
-                  fallbackCategoryNames: {
-                    for (final item in catReport.categories)
-                      item.categoryId: item.categoryName,
-                  },
-                  currencyCode: currencyCode,
-                ),
-                const SizedBox(height: 16),
-
-                // 3. Income vs Expense Card
-                _IncomeVsExpenseCard(
-                  report: incExpReport,
-                  currencyCode: currencyCode,
-                ),
-                const SizedBox(height: 16),
-
-                // 4. Wallet Balance History Card
-                _WalletDistributionCard(
-                  report: walletReport,
-                  currencyCode: currencyCode,
-                  hideBalances: ref.watch(hideWalletBalancesProvider),
-                  creditWalletIds: {
-                    for (final wallet in wallets)
-                      if (wallet.type == AccountType.liability) wallet.id,
-                  },
-                  onWalletTap: (id) {
-                    final wallet = wallets.firstWhere(
-                      (wallet) => wallet.id == id,
-                    );
-                    Navigator.of(context).push(
-                      createAdaptivePageRoute<void>(
-                        builder: (_) => WalletReportScreen(wallet: wallet),
+                  _ReportCardLayout(
+                    trend: _MonthlyTrendCard(
+                      key: _trendCardKey,
+                      report: trendReport,
+                      currencyCode: currencyCode,
+                    ),
+                    categories: KeyedSubtree(
+                      key: _categoryCardSlot,
+                      child: CategoryBreakdownCard(
+                        key: ValueKey((company.id, range, filters)),
+                        title: 'Spending by category',
+                        emptyMessage:
+                            'No expense transactions recorded in this period',
+                        categoryTotalsInCents: {
+                          for (final item in catReport.categories)
+                            item.categoryId: item.totalSpentInCents,
+                        },
+                        categories: categories,
+                        fallbackCategoryNames: {
+                          for (final item in catReport.categories)
+                            item.categoryId: item.categoryName,
+                        },
+                        currencyCode: currencyCode,
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 32),
-              ],
+                    ),
+                    incomeVsExpense: _IncomeVsExpenseCard(
+                      report: incExpReport,
+                      currencyCode: currencyCode,
+                    ),
+                    walletHistory: _WalletDistributionCard(
+                      report: walletReport,
+                      currencyCode: currencyCode,
+                      hideBalances: ref.watch(hideWalletBalancesProvider),
+                      creditWalletIds: {
+                        for (final wallet in wallets)
+                          if (wallet.type == AccountType.liability) wallet.id,
+                      },
+                      onWalletTap: (id) {
+                        final wallet = wallets.firstWhere(
+                          (wallet) => wallet.id == id,
+                        );
+                        Navigator.of(context).push(
+                          createAdaptivePageRoute<void>(
+                            builder: (_) => WalletReportScreen(wallet: wallet),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                ],
+              ),
             );
           },
           loading: () => const Column(
@@ -557,6 +564,47 @@ class _ExpenseReportsScreenState extends ConsumerState<ExpenseReportsScreen> {
   }
 }
 
+class _ReportCardLayout extends StatelessWidget {
+  const _ReportCardLayout({
+    required this.trend,
+    required this.categories,
+    required this.incomeVsExpense,
+    required this.walletHistory,
+  });
+
+  final Widget trend;
+  final Widget categories;
+  final Widget incomeVsExpense;
+  final Widget walletHistory;
+
+  static const _gap = 16.0;
+  static const _minColumnWidth = 350.0;
+
+  Widget _column(List<Widget> cards) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: _gap,
+    children: cards,
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < _minColumnWidth * 2 + _gap) {
+        return _column([trend, categories, incomeVsExpense, walletHistory]);
+      }
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: _gap,
+        children: [
+          Expanded(child: _column([trend, walletHistory])),
+          Expanded(child: _column([categories, incomeVsExpense])),
+        ],
+      );
+    },
+  );
+}
+
 // ==========================================
 // MONTHLY TREND CARD
 // ==========================================
@@ -565,7 +613,11 @@ class _MonthlyTrendCard extends StatefulWidget {
   final MonthlyTrendReport report;
   final String currencyCode;
 
-  const _MonthlyTrendCard({required this.report, required this.currencyCode});
+  const _MonthlyTrendCard({
+    super.key,
+    required this.report,
+    required this.currencyCode,
+  });
 
   @override
   State<_MonthlyTrendCard> createState() => _MonthlyTrendCardState();
@@ -1104,7 +1156,8 @@ class _WalletDistributionCard extends StatelessWidget {
                                     style: AppTypography.amountMedium.copyWith(
                                       color:
                                           !hideBalances &&
-                                              wallet.currentBalanceInCents < 0 &&
+                                              wallet.currentBalanceInCents <
+                                                  0 &&
                                               !creditWalletIds.contains(
                                                 wallet.walletId,
                                               )
@@ -1139,7 +1192,9 @@ class _WalletDistributionCard extends StatelessWidget {
                                       child: Text(
                                         'Credit',
                                         style: theme.textTheme.labelSmall
-                                            ?.copyWith(color: colors.adjustment),
+                                            ?.copyWith(
+                                              color: colors.adjustment,
+                                            ),
                                       ),
                                     ),
                                   ),

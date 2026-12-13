@@ -1,3 +1,5 @@
+import '../../core/widgets/adaptive_layout.dart';
+import '../../core/widgets/adaptive_sheet.dart';
 import 'widgets/ledger_date_filter.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/cupertino.dart';
@@ -6,7 +8,6 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/adaptive_theme.dart';
-import '../../core/utils/adaptive_page_route.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/widgets/adaptive_confirm_dialog.dart';
 import '../../core/widgets/adaptive_icon_surface_button.dart';
@@ -207,17 +208,16 @@ Future<void> openLedgerTransaction(
       ref.read(activeCompanyIdProvider) != companyId) {
     return;
   }
-  await Navigator.of(context).push(
-    createAdaptivePageRoute(
-      builder: (_) => type == VoucherType.journal
-          ? const ManualJournalScreen()
-          : VoucherComposerScreen(initialType: type, initialPartyId: party?.id),
-    ),
+  await openAdaptiveContextualPage<void>(
+    context,
+    builder: (_) => type == VoucherType.journal
+        ? const ManualJournalScreen()
+        : VoucherComposerScreen(initialType: type, initialPartyId: party?.id),
   );
 }
 
 void _entrySheet(BuildContext context, Party party, [LedgerEntry? entry]) {
-  showModalBottomSheet<void>(
+  showAdaptiveSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -244,7 +244,7 @@ Future<void> showArchivedLedgerParties(
     if (!context.mounted || ref.read(activeCompanyProvider).id != company.id) {
       return;
     }
-    await showModalBottomSheet<void>(
+    await showAdaptiveSheet<void>(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
@@ -292,7 +292,7 @@ Future<void> showArchivedLedgerParties(
                             },
                             child: const Text('Restore'),
                           ),
-                          onTap: () => showModalBottomSheet<void>(
+                          onTap: () => showAdaptiveSheet<void>(
                             context: sheetContext,
                             useSafeArea: true,
                             isScrollControlled: true,
@@ -511,13 +511,29 @@ class LedgerTransactionsView extends ConsumerStatefulWidget {
 class _LedgerTransactionsViewState
     extends ConsumerState<LedgerTransactionsView> {
   static const _pageSize = 50;
+  final _historyScroll = ScrollController();
+  final _searchController = TextEditingController();
   int _limit = _pageSize;
   String _query = '';
   String? _partyId;
   VoucherType? _type;
   DateTimeRange? _range;
   _TransactionScope _scope = _TransactionScope.all;
+  String? _selectedTransactionId;
   bool _fabExtended = true;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _historyScroll.dispose();
+    super.dispose();
+  }
+
+  void _returnToTop() {
+    if (_historyScroll.hasClients && _historyScroll.offset != 0) {
+      _historyScroll.jumpTo(0);
+    }
+  }
 
   bool _handleScroll(UserScrollNotification notification) {
     if (notification.depth == 0 &&
@@ -551,11 +567,12 @@ class _LedgerTransactionsViewState
         onPressed: () async {
           final type = await showTransactionTypeSheet(context);
           if (!context.mounted || type == null) return;
-          await Navigator.of(context).push(createAdaptivePageRoute(
+          await openAdaptiveContextualPage<void>(
+            context,
             builder: (_) => type == VoucherType.journal
                 ? const ManualJournalScreen()
                 : VoucherComposerScreen(initialType: type),
-          ));
+          );
         },
       ),
       body: NotificationListener<UserScrollNotification>(
@@ -606,168 +623,205 @@ class _LedgerTransactionsViewState
     final filtered = rows.take(_limit).toList();
 
     final isIos = AdaptiveThemeHelper.isIos(context);
-    return CustomScrollView(
-      key: PageStorageKey((companyId, activeParty, _type, _range, _query)),
-      physics: const AlwaysScrollableScrollPhysics(),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverFloatingHeader(
-          child: Material(
-            color:
-                Scaffold.maybeOf(context)?.widget.backgroundColor ??
-                Theme.of(context).scaffoldBackgroundColor,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AdaptiveSearchField(
-                          hint: 'Search transactions',
-                          onChanged: _search,
+    final selected = filtered
+        .where((row) => _historyId(row) == _selectedTransactionId)
+        .firstOrNull;
+    final legacy = selected?.legacy;
+    return AdaptiveListDetail(
+      detail: selected == null
+          ? const Center(child: Text('Select a transaction'))
+          : legacy != null
+          ? PartyTransactionDetails(
+              key: PageStorageKey(_selectedTransactionId),
+              entry: legacy.entry,
+              party: legacy.party,
+              readOnly: legacy.archived || legacy.entry.id.startsWith('open_'),
+              editable: !legacy.entry.id.startsWith('vch_entry_'),
+              currencyCode: ref.watch(activeCompanyProvider).currencyCode,
+              inline: true,
+              onEditEntry: () =>
+                  _entrySheet(context, legacy.party, legacy.entry),
+              onVoidEntry: () =>
+                  _voidHistoryEntry(context, ref, legacy.entry, legacy.party),
+              onShowReceipt: showReceiptImageDialog,
+            )
+          : LedgerTransactionDetails(
+              key: PageStorageKey(_selectedTransactionId),
+              voucher: selected.voucher,
+              journal: selected.journal,
+              inline: true,
+            ),
+      list: CustomScrollView(
+        key: PageStorageKey((companyId, widget.partyId, 'ledger-transactions')),
+        controller: _historyScroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverFloatingHeader(
+            child: Material(
+              color:
+                  Scaffold.maybeOf(context)?.widget.backgroundColor ??
+                  Theme.of(context).scaffoldBackgroundColor,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: AdaptiveSearchField(
+                            controller: _searchController,
+                            hint: 'Search transactions',
+                            onChanged: _search,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      AdaptiveIconSurfaceButton(
-                        icon: isIos
-                            ? CupertinoIcons.slider_horizontal_3
-                            : Icons.filter_list_rounded,
-                        isActive:
-                            activeParty != null ||
-                            _type != null ||
-                            _range != null,
-                        filledActive: true,
-                        tooltip:
-                            activeParty != null ||
-                                _type != null ||
-                                _range != null
-                            ? 'Filters applied'
-                            : 'Filters',
-                        onTap: () => _showFilters(parties, activeParty),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        AdaptiveIconSurfaceButton(
+                          icon: isIos
+                              ? CupertinoIcons.slider_horizontal_3
+                              : Icons.filter_list_rounded,
+                          isActive:
+                              activeParty != null ||
+                              _type != null ||
+                              _range != null,
+                          filledActive: true,
+                          tooltip:
+                              activeParty != null ||
+                                  _type != null ||
+                                  _range != null
+                              ? 'Filters applied'
+                              : 'Filters',
+                          onTap: () => _showFilters(parties, activeParty),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: isIos
-                            ? CupertinoSlidingSegmentedControl<_TransactionScope>(
-                                groupValue: _scope,
-                                children: const {
-                                  _TransactionScope.all: Text('All'),
-                                  _TransactionScope.moneyMovement: Text(
-                                    'Money',
-                                  ),
-                                  _TransactionScope.obligations: Text(
-                                    'Pending',
-                                  ),
-                                },
-                                onValueChanged: (v) {
-                                  if (v != null) {
-                                    setState(() {
-                                      _scope = v;
-                                      _limit = _pageSize;
-                                    });
-                                  }
-                                },
-                              )
-                            : SegmentedButton<_TransactionScope>(
-                                showSelectedIcon: false,
-                                segments: const [
-                                  ButtonSegment(
-                                    value: _TransactionScope.all,
-                                    label: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text('All', maxLines: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: isIos
+                              ? CupertinoSlidingSegmentedControl<
+                                  _TransactionScope
+                                >(
+                                  groupValue: _scope,
+                                  children: const {
+                                    _TransactionScope.all: Text('All'),
+                                    _TransactionScope.moneyMovement: Text(
+                                      'Money',
                                     ),
-                                  ),
-                                  ButtonSegment(
-                                    value: _TransactionScope.moneyMovement,
-                                    label: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        'Money Movement',
-                                        maxLines: 1,
+                                    _TransactionScope.obligations: Text(
+                                      'Pending',
+                                    ),
+                                  },
+                                  onValueChanged: (v) {
+                                    if (v != null) {
+                                      setState(() {
+                                        _scope = v;
+                                        _limit = _pageSize;
+                                      });
+                                    }
+                                  },
+                                )
+                              : SegmentedButton<_TransactionScope>(
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: _TransactionScope.all,
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text('All', maxLines: 1),
                                       ),
                                     ),
-                                  ),
-                                  ButtonSegment(
-                                    value: _TransactionScope.obligations,
-                                    label: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text('Pending', maxLines: 1),
+                                    ButtonSegment(
+                                      value: _TransactionScope.moneyMovement,
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          'Money Movement',
+                                          maxLines: 1,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ],
-                                selected: {_scope},
-                                onSelectionChanged: (s) => setState(() {
-                                  _scope = s.first;
-                                  _limit = _pageSize;
-                                }),
-                              ),
-                      ),
-                    ],
+                                    ButtonSegment(
+                                      value: _TransactionScope.obligations,
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text('Pending', maxLines: 1),
+                                      ),
+                                    ),
+                                  ],
+                                  selected: {_scope},
+                                  onSelectionChanged: (s) => setState(() {
+                                    _scope = s.first;
+                                    _limit = _pageSize;
+                                  }),
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Divider(height: 1),
-              ],
-            ),
-          ),
-        ),
-        if (result.isLoading && !result.hasValue)
-          const SliverFillRemaining(hasScrollBody: false, child: _Loading())
-        else if (result.hasError)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: _Retry(onRetry: () => ref.invalidate(page)),
-          )
-        else if (filtered.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Text(
-                activeParty == null &&
-                        _type == null &&
-                        _range == null &&
-                        _query.isEmpty
-                    ? 'No transactions yet'
-                    : 'No matching transactions',
+                  const Divider(height: 1),
+                ],
               ),
             ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.only(bottom: 104),
-            sliver: SliverList.separated(
-              itemCount: filtered.length + (rows.length > _limit ? 1 : 0),
-              separatorBuilder: (_, _) => const Divider(height: 1, indent: 64),
-              itemBuilder: (_, index) => index == filtered.length
-                  ? TextButton(
-                      onPressed: () => setState(() => _limit += _pageSize),
-                      child: const Text('Load more'),
-                    )
-                  : _historyTile(filtered[index]),
-            ),
           ),
-      ],
+          if (result.isLoading && !result.hasValue)
+            const SliverFillRemaining(hasScrollBody: false, child: _Loading())
+          else if (result.hasError)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _Retry(onRetry: () => ref.invalidate(page)),
+            )
+          else if (filtered.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Text(
+                  activeParty == null &&
+                          _type == null &&
+                          _range == null &&
+                          _query.isEmpty
+                      ? 'No transactions yet'
+                      : 'No matching transactions',
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 104),
+              sliver: SliverList.separated(
+                itemCount: filtered.length + (rows.length > _limit ? 1 : 0),
+                separatorBuilder: (_, _) =>
+                    const Divider(height: 1, indent: 64),
+                itemBuilder: (context, index) => index == filtered.length
+                    ? TextButton(
+                        onPressed: () => setState(() => _limit += _pageSize),
+                        child: const Text('Load more'),
+                      )
+                    : _historyTile(context, filtered[index]),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  void _search(String value) => setState(() {
-    _query = value.trim().toLowerCase();
-    _limit = _pageSize;
-  });
+  void _search(String value) {
+    setState(() {
+      _query = value.trim().toLowerCase();
+      _limit = _pageSize;
+    });
+    _returnToTop();
+  }
 
   void _showFilters(Map<String, String> parties, String? activeParty) async {
     var party = activeParty;
     var type = _type;
     var range = _range;
-    final apply = await showModalBottomSheet<bool>(
+    final apply = await showAdaptiveSheet<bool>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -864,15 +918,19 @@ class _LedgerTransactionsViewState
         _range = range;
         _limit = _pageSize;
       });
+      _returnToTop();
     }
   }
 
-  Widget _historyTile(_HistoryRow row) {
+  Widget _historyTile(BuildContext context, _HistoryRow row) {
     if (row.legacy case final legacy?) {
       return _TransactionTile(
         party: legacy.party,
         entry: legacy.entry,
         archived: legacy.archived,
+        onSelect: AdaptiveListDetail.isSplit(context)
+            ? () => setState(() => _selectedTransactionId = _historyId(row))
+            : null,
       );
     }
     final v = row.voucher;
@@ -941,6 +999,10 @@ class _LedgerTransactionsViewState
       isDraft: isDraft,
       statusBadge: statusBadge,
       onTap: () {
+        if (AdaptiveListDetail.isSplit(context)) {
+          setState(() => _selectedTransactionId = _historyId(row));
+          return;
+        }
         showLedgerTransactionDetailSheet(
           context: context,
           ref: ref,
@@ -957,10 +1019,12 @@ class _TransactionTile extends ConsumerWidget {
     required this.party,
     required this.entry,
     required this.archived,
+    this.onSelect,
   });
   final Party party;
   final LedgerEntry entry;
   final bool archived;
+  final VoidCallback? onSelect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -990,45 +1054,58 @@ class _TransactionTile extends ConsumerWidget {
       isIncoming: !gave,
       isObligation: isObligation,
       isVoided: entry.isVoided,
-      onTap: () {
-        showTransactionDetailSheet(
-          context: context,
-          entry: entry,
-          party: party,
-          readOnly: archived || entry.id.startsWith('open_'),
-          editable: !entry.id.startsWith('vch_entry_'),
-          currencyCode: currency,
-          onEditEntry: () => _entrySheet(context, party, entry),
-          onVoidEntry: () => _void(context, ref),
-          onShowReceipt: showReceiptImageDialog,
-        );
-      },
+      onTap:
+          onSelect ??
+          () {
+            showTransactionDetailSheet(
+              context: context,
+              entry: entry,
+              party: party,
+              readOnly: archived || entry.id.startsWith('open_'),
+              editable: !entry.id.startsWith('vch_entry_'),
+              currencyCode: currency,
+              onEditEntry: () => _entrySheet(context, party, entry),
+              onVoidEntry: () => _voidHistoryEntry(context, ref, entry, party),
+              onShowReceipt: showReceiptImageDialog,
+            );
+          },
     );
   }
+}
 
-  Future<void> _void(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showAdaptiveConfirmDialog(
-      context: context,
-      title: 'Void transaction?',
-      message:
-          'The transaction will be excluded from balances and kept in the audit history.',
-      confirmLabel: 'Void transaction',
-      cancelLabel: 'Cancel',
-      isDestructive: true,
-    );
-    if (!confirmed || !context.mounted) return;
-    try {
-      await ref
-          .read(ledgerActionControllerProvider)
-          .deleteEntry(entry.id, party.id);
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not void the transaction. Please try again.'),
-          ),
-        );
-      }
+String _historyId(_HistoryRow row) {
+  if (row.legacy case final legacy?) return 'legacy-${legacy.entry.id}';
+  if (row.voucher case final voucher?) return 'voucher-${voucher.id}';
+  return 'journal-${row.journal!.id}';
+}
+
+Future<void> _voidHistoryEntry(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerEntry entry,
+  Party party,
+) async {
+  final confirmed = await showAdaptiveConfirmDialog(
+    context: context,
+    title: 'Void transaction?',
+    message:
+        'The transaction will be excluded from balances and kept in the audit history.',
+    confirmLabel: 'Void transaction',
+    cancelLabel: 'Cancel',
+    isDestructive: true,
+  );
+  if (!confirmed || !context.mounted) return;
+  try {
+    await ref
+        .read(ledgerActionControllerProvider)
+        .deleteEntry(entry.id, party.id);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not void the transaction. Please try again.'),
+        ),
+      );
     }
   }
 }
