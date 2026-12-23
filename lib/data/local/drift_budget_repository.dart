@@ -102,11 +102,19 @@ class DriftBudgetRepository {
     if (_cachedCompany != null && _cachedCompany!.id == _currentCompanyId) {
       return _cachedCompany!;
     }
+    // Check canonical profiles table first so a stale legacy companies row
+    // (for example mode='ledger') cannot block an expense workspace.
+    final prof = await (_db.select(
+      _db.profiles,
+    )..where((t) => t.id.equals(_currentCompanyId))).getSingleOrNull();
     final row = await (_db.select(
       _db.companies,
     )..where((t) => t.id.equals(_currentCompanyId))).getSingleOrNull();
 
-    if (row != null) {
+    if (row != null &&
+        (prof == null ||
+            CompanyMode.fromName(row.mode) ==
+                CompanyMode.fromName(prof.profileType))) {
       _cachedCompany = Company(
         id: row.id,
         name: row.name,
@@ -126,18 +134,13 @@ class DriftBudgetRepository {
       return _cachedCompany!;
     }
 
-    final prof = await (_db.select(
-      _db.profiles,
-    )..where((t) => t.id.equals(_currentCompanyId))).getSingleOrNull();
     if (prof != null) {
       _cachedCompany = Company(
         id: prof.id,
         name: prof.name,
         legalName: prof.name,
         currencyCode: prof.currencyCode,
-        mode: prof.profileType == 'expense'
-            ? CompanyMode.expenseTracker
-            : CompanyMode.ledger,
+        mode: CompanyMode.fromName(prof.profileType),
         enabledModules: const {AppModule.vouchers, AppModule.budgets},
         createdAt: prof.createdAt,
         updatedAt: prof.updatedAt,

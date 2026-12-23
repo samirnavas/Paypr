@@ -968,6 +968,252 @@ void main() {
 
       expect(count, 50); // Capped at exactly 50 iterations!
     });
+
+    test(
+      'Turning off automation today and turning on after 3 days skips those 3 days',
+      () async {
+        final wallet = await expenseRepo.createWallet(
+          name: 'Daily Pause Wallet',
+          type: AccountType.asset,
+        );
+        final cat = await expenseRepo.createCategory(
+          name: 'Coffee',
+          type: AccountType.expense,
+        );
+
+        final day0 = DateTime(2026, 12, 23, 9, 0);
+        final rule = await recurringService.createRule(
+          template: RecurringTemplate(
+            type: VoucherType.expense,
+            amountInCents: 20000,
+            walletAccountId: wallet.id,
+            categoryAccountId: cat.id,
+            narration: 'Morning Coffee',
+          ),
+          interval: RecurringIntervalType.daily,
+          nextRunDate: day0,
+        );
+
+        // Turn off today before/at day0 run.
+        await recurringService.toggleRuleActive(
+          rule.id,
+          false,
+          now: DateTime(2026, 12, 23, 8, 30),
+        );
+
+        // While off, nothing is generated during the 3 days.
+        final day3 = DateTime(2026, 12, 26, 11, 0);
+        expect(await recurringService.generateDue(day3), 0);
+        expect(await expenseRepo.getTransactions(), isEmpty);
+
+        // Turn back on 3 days later (after that day's 9:00 AM time).
+        await recurringService.toggleRuleActive(rule.id, true, now: day3);
+
+        final resumed = await recurringService.getRuleById(rule.id);
+        expect(resumed.isActive, isTrue);
+        expect(resumed.nextRunDate, DateTime(2026, 12, 27, 9, 0));
+
+        // Even after turning on, NO transactions are added for the paused days.
+        expect(await recurringService.generateDue(day3), 0);
+        expect(
+          await recurringService.generateDue(
+            day3.add(const Duration(hours: 2)),
+          ),
+          0,
+        );
+        expect(await expenseRepo.getTransactions(), isEmpty);
+
+        // On day 4 at scheduled time, only that single occurrence is posted.
+        expect(
+          await recurringService.generateDue(DateTime(2026, 12, 27, 9, 0)),
+          1,
+        );
+        final txns = await expenseRepo.getTransactions();
+        expect(txns, hasLength(1));
+        expect(txns.single.date, DateTime(2026, 12, 27, 9, 0));
+
+        // Outbox uses snake_case profile_id so cloud sync picks it up.
+        final outboxRow =
+            await (db.select(db.syncOutbox)..where(
+                  (t) =>
+                      t.targetTable.equals('exp_recurring_rules') &
+                      t.recordId.equals(rule.id),
+                ))
+                .getSingle();
+        expect(outboxRow.payload, contains('"profile_id":"$testCompanyId"'));
+        expect(outboxRow.payload, contains('"is_active":true'));
+      },
+    );
+
+    test(
+      'Resuming before today scheduled time skips prior paused days and keeps upcoming run',
+      () async {
+        final wallet = await expenseRepo.createWallet(
+          name: 'Morning Wallet',
+          type: AccountType.asset,
+        );
+        final cat = await expenseRepo.createCategory(
+          name: 'Transit',
+          type: AccountType.expense,
+        );
+
+        final rule = await recurringService.createRule(
+          template: RecurringTemplate(
+            type: VoucherType.expense,
+            amountInCents: 10000,
+            walletAccountId: wallet.id,
+            categoryAccountId: cat.id,
+          ),
+          interval: RecurringIntervalType.daily,
+          nextRunDate: DateTime(2026, 12, 23, 9, 0),
+        );
+
+        await recurringService.toggleRuleActive(
+          rule.id,
+          false,
+          now: DateTime(2026, 12, 23, 8, 0),
+        );
+        await recurringService.toggleRuleActive(
+          rule.id,
+          true,
+          now: DateTime(2026, 12, 26, 8, 0),
+        );
+
+        final resumed = await recurringService.getRuleById(rule.id);
+        expect(resumed.isActive, isTrue);
+        expect(resumed.nextRunDate, DateTime(2026, 12, 26, 9, 0));
+        expect(
+          await recurringService.generateDue(DateTime(2026, 12, 26, 8, 0)),
+          0,
+        );
+      },
+    );
+
+    test(
+      'Resuming a paused automation past its end date keeps it inactive',
+      () async {
+        final wallet = await expenseRepo.createWallet(
+          name: 'Expired Wallet',
+          type: AccountType.asset,
+        );
+        final cat = await expenseRepo.createCategory(
+          name: 'Temp Plan',
+          type: AccountType.expense,
+        );
+
+        final rule = await recurringService.createRule(
+          template: RecurringTemplate(
+            type: VoucherType.expense,
+            amountInCents: 5000,
+            walletAccountId: wallet.id,
+            categoryAccountId: cat.id,
+          ),
+          interval: RecurringIntervalType.daily,
+          nextRunDate: DateTime(2026, 12, 20, 9, 0),
+          endDate: DateTime(2026, 12, 22, 9, 0),
+        );
+
+        await recurringService.toggleRuleActive(
+          rule.id,
+          false,
+          now: DateTime(2026, 12, 20, 8, 0),
+        );
+        await recurringService.toggleRuleActive(
+          rule.id,
+          true,
+          now: DateTime(2026, 12, 25, 10, 0),
+        );
+
+        final resumed = await recurringService.getRuleById(rule.id);
+        expect(resumed.isActive, isFalse);
+        expect(
+          await recurringService.generateDue(DateTime(2026, 12, 25, 10, 0)),
+          0,
+        );
+        expect(await expenseRepo.getTransactions(), isEmpty);
+      },
+    );
+
+    test(
+      'Canonical expense profile takes precedence over stale legacy ledger company row for budgets and automation',
+      () async {
+        const workspaceId = 'exp_stale_legacy_budget_rec';
+        await db
+            .into(db.profiles)
+            .insertOnConflictUpdate(
+              ProfilesCompanion.insert(
+                id: workspaceId,
+                name: 'Personal',
+                profileType: const Value('expense'),
+                currencyCode: const Value('INR'),
+                createdAt: Value(now),
+                updatedAt: Value(now),
+              ),
+            );
+        await db
+            .into(db.companies)
+            .insertOnConflictUpdate(
+              CompaniesCompanion.insert(
+                id: workspaceId,
+                profileId: const Value(workspaceId),
+                name: 'Personal',
+                legalName: 'Personal',
+                currencyCode: const Value('INR'),
+                mode: const Value('ledger'),
+                createdAt: Value(now),
+                updatedAt: Value(now),
+              ),
+            );
+
+        final localExpenseRepo = DriftExpenseRepository(
+          db: db,
+          auditService: auditService,
+          currentCompanyId: workspaceId,
+        );
+        final localBudgetRepo = DriftBudgetRepository(
+          db: db,
+          auditService: auditService,
+          currentCompanyId: workspaceId,
+        );
+        final localRecurringService = RecurringService(
+          db: db,
+          expenseRepo: localExpenseRepo,
+          auditService: auditService,
+          currentCompanyId: workspaceId,
+        );
+        addTearDown(() {
+          localBudgetRepo.dispose();
+          localRecurringService.dispose();
+          localExpenseRepo.dispose();
+        });
+
+        final wallet = await localExpenseRepo.createWallet(
+          name: 'Cash',
+          type: AccountType.asset,
+        );
+        final category = await localExpenseRepo.createCategory(
+          name: 'Bills',
+          type: AccountType.expense,
+        );
+        final budget = await localBudgetRepo.createBudget(
+          categoryId: category.id,
+          amountInCents: 10000,
+        );
+        final rule = await localRecurringService.createRule(
+          template: RecurringTemplate(
+            type: VoucherType.expense,
+            amountInCents: 5000,
+            walletAccountId: wallet.id,
+            categoryAccountId: category.id,
+          ),
+          interval: RecurringIntervalType.monthly,
+          nextRunDate: DateTime(2026, 12, 24, 9, 0),
+        );
+
+        expect((await localBudgetRepo.getBudgetById(budget.id)).id, budget.id);
+        expect((await localRecurringService.getRuleById(rule.id)).id, rule.id);
+      },
+    );
   });
 
   group('Disabled Module Behavior', () {

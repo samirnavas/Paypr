@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/company_mode.dart';
@@ -51,6 +52,11 @@ final recurringRulesListProvider = FutureProvider<List<RecurringRuleModel>>((
     ref.invalidateSelf();
   });
   ref.onDispose(sub.cancel);
+  final db = ref.watch(appDatabaseProvider);
+  final projection = db
+      .tableUpdates(TableUpdateQuery.onTable(db.expenseRecurringRules))
+      .listen((_) => ref.invalidateSelf());
+  ref.onDispose(projection.cancel);
 
   return await service.getRules(includeInactive: true);
 });

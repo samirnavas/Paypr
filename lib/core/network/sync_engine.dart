@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
+import '../../data/local/guest_workspace_transfer.dart';
 import '../../data/local/ledger_entry_balance.dart';
 import '../../data/local/ledger_command_writer.dart';
 import '../../data/local/outbox_helper.dart';
@@ -13,9 +14,11 @@ import '../../data/models/account_model.dart';
 import '../../data/models/expense/expense_wallet_model.dart';
 import '../../data/models/company_mode.dart';
 import '../../data/models/party_model.dart';
+import '../../data/models/recurring_rule_model.dart';
 import '../../data/models/transaction_model.dart';
 import '../config/supabase_config.dart';
 import '../services/browser_lock.dart';
+import '../services/expense_receipt_store.dart';
 import 'sync_codec.dart';
 import 'workspace_sync_engine.dart';
 
@@ -5104,11 +5107,6 @@ class SyncEngine {
       }
     }
 
-    final pendingRecurrence = rows.any(
-      (row) =>
-          row.targetTable == "exp_recurring_rules" &&
-          decode(row)?["profile_id"] == workspace,
-    );
     rows.sort(
       (a, b) => tableDependencyRank(
         a.targetTable,
@@ -5230,6 +5228,18 @@ class SyncEngine {
         continue;
       }
 
+      if (row.targetTable == 'exp_recurring_rules') {
+        if (!await _queueRecurringRuleCommand(
+          normalized,
+          workspace,
+          row,
+          afterPull,
+        )) {
+          complete = false;
+        }
+        continue;
+      }
+
       final mappings = isLedger
           ? null
           : _expenseCommandColumns[row.targetTable];
@@ -5277,14 +5287,10 @@ class SyncEngine {
         }
         continue;
       }
-      if ((pendingRecurrence && row.targetTable == 'exp_transactions') ||
-          !_isValidUuid(row.recordId) ||
+      if (!_isValidUuid(row.recordId) ||
           payload['payee_or_payer'] != null ||
           payload['receipt_photo_url'] != null ||
-          payload['is_cleared'] == false ||
-          payload['end_date'] != null ||
-          (payload['alert_threshold_percent'] != null &&
-              payload['alert_threshold_percent'] != 80)) {
+          payload['is_cleared'] == false) {
         complete = false;
         continue;
       }
@@ -5312,21 +5318,29 @@ class SyncEngine {
         continue;
       }
       final localRevision = existing.read<int>('revision');
-      final revision = table == 'expense_wallets'
+      final revision =
+          (table == 'expense_wallets' || table == 'expense_budgets')
           ? await normalized.nextEditRevision(
               workspace,
               localRevision,
-              walletId: row.recordId,
+              entityTable: table,
+              entityId: row.recordId,
             )
           : localRevision;
-      final fields = <String, dynamic>{
-        for (final entry in mappings.entries)
-          if (payload.containsKey(entry.key)) entry.value: payload[entry.key],
-      };
+      final fields = payload['is_deleted'] == true
+          ? <String, dynamic>{}
+          : <String, dynamic>{
+              for (final entry in mappings.entries)
+                if (payload.containsKey(entry.key))
+                  entry.value: payload[entry.key],
+            };
       if (fields['start_on'] case final String date) {
-        fields['start_on'] = date.split('T').first;
+        fields['start_on'] = guestCalendarDate(decodeTime(date));
       }
-      if (payload.containsKey('is_archived')) {
+      if (fields['end_on'] case final String date) {
+        fields['end_on'] = guestCalendarDate(decodeTime(date));
+      }
+      if (payload['is_deleted'] != true && payload.containsKey('is_archived')) {
         fields['archived_at'] = payload['is_archived'] == true
             ? payload['updated_at']
             : null;
@@ -5476,6 +5490,86 @@ class SyncEngine {
         }
       });
 
+  Future<bool> _queueRecurringRuleCommand(
+    WorkspaceSyncEngine normalized,
+    String workspace,
+    SyncOutboxTableData row,
+    bool afterPull,
+  ) async {
+    if (!_isValidUuid(row.recordId)) return false;
+    final rule =
+        await (db.select(db.expenseRecurringRules)..where(
+              (entry) =>
+                  entry.id.equals(row.recordId) &
+                  entry.profileId.equals(workspace),
+            ))
+            .getSingleOrNull();
+    if (rule == null) return false;
+    final revision = await normalized.nextEditRevision(
+      workspace,
+      rule.revision,
+      entityTable: 'expense_recurring_rules',
+      entityId: rule.id,
+    );
+    if (rule.isDeleted) {
+      if (revision == 0) {
+        if (!afterPull) return false;
+        await db.transaction(() async {
+          await _removeConvertedEntry(row);
+          await (db.update(db.expenseRecurringRules)..where(
+                (entry) =>
+                    entry.id.equals(rule.id) &
+                    entry.profileId.equals(workspace),
+              ))
+              .write(
+                const ExpenseRecurringRulesCompanion(
+                  syncStatus: Value(SyncRecordStatus.synced),
+                ),
+              );
+        });
+        return true;
+      }
+      await _queueConverted(normalized, workspace, row, 'write_entity', {
+        'table': 'expense_recurring_rules',
+        'id': rule.id,
+        'expected_revision': revision,
+        'fields': {'is_active': false, 'deleted_at': true},
+      });
+      return true;
+    }
+
+    final RecurringTemplate template;
+    try {
+      template = RecurringTemplate.fromJson(rule.templateJson);
+    } catch (_) {
+      return false;
+    }
+    if (!_isValidUuid(template.walletAccountId) ||
+        (template.toWalletAccountId != null &&
+            !_isValidUuid(template.toWalletAccountId)) ||
+        (template.categoryAccountId != null &&
+            !_isValidUuid(template.categoryAccountId))) {
+      return false;
+    }
+    String? receiptObjectKey;
+    final receipt = template.receiptPhotoUrl;
+    if (receipt != null && receipt.isNotEmpty) {
+      if (!receipt.startsWith(cloudExpenseReceiptPrefix)) return false;
+      receiptObjectKey = receipt.substring(cloudExpenseReceiptPrefix.length);
+    }
+    final fields = recurringFields(rule);
+    if (receiptObjectKey != null) {
+      fields['receipt_object_key'] = receiptObjectKey;
+    }
+    await _queueConverted(normalized, workspace, row, 'write_entity', {
+      'table': 'expense_recurring_rules',
+      'id': rule.id,
+      'expected_revision': revision,
+      'fields': fields,
+    });
+    return true;
+  }
+
   Future<bool> _queueCategoryCommand(
     WorkspaceSyncEngine normalized,
     String workspace,
@@ -5599,6 +5693,8 @@ class SyncEngine {
       'period_type': 'period_type',
       'amount_in_cents': 'amount_minor',
       'start_date': 'start_on',
+      'end_date': 'end_on',
+      'alert_threshold_percent': 'alert_threshold_percent',
       'rollover_enabled': 'rollover_enabled',
       'is_active': 'is_active',
     },

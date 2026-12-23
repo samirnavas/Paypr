@@ -128,9 +128,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         existingBudget?.period ?? BudgetPeriodType.monthly;
     bool rolloverEnabled = existingBudget?.rolloverEnabled ?? false;
 
+    bool saving = false;
     Future<void> doSave(BuildContext sheetCtx) async {
+      if (saving) return;
       final parsedAmount = double.tryParse(amountController.text.trim()) ?? 0;
-      if (parsedAmount <= 0) {
+      if (!parsedAmount.isFinite || (parsedAmount * 100).round() <= 0) {
         showAppFeedback(context, 'Please enter a valid amount', isError: true);
         return;
       }
@@ -142,26 +144,40 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       final amountInCents = (parsedAmount * 100).round();
       final budgetRepo = ref.read(budgetRepositoryProvider);
 
+      saving = true;
       HapticFeedback.mediumImpact();
-      if (existingBudget == null) {
-        await budgetRepo.createBudget(
-          categoryId: selectedCategoryId!,
-          allocatedInCents: amountInCents,
-          period: selectedPeriod,
-          rolloverEnabled: rolloverEnabled,
-        );
-      } else {
-        await budgetRepo.updateBudget(
-          budget: existingBudget.copyWith(
+      try {
+        if (existingBudget == null) {
+          await budgetRepo.createBudget(
             categoryId: selectedCategoryId!,
             allocatedInCents: amountInCents,
             period: selectedPeriod,
             rolloverEnabled: rolloverEnabled,
-          ),
-        );
+          );
+        } else {
+          await budgetRepo.updateBudget(
+            budget: existingBudget.copyWith(
+              categoryId: selectedCategoryId!,
+              allocatedInCents: amountInCents,
+              period: selectedPeriod,
+              rolloverEnabled: rolloverEnabled,
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          showAppFeedback(
+            context,
+            'Could not save budget: $e',
+            isError: true,
+          );
+        }
+        return;
+      } finally {
+        saving = false;
       }
 
-      if (context.mounted) {
+      if (context.mounted && sheetCtx.mounted) {
         Navigator.of(sheetCtx).pop();
         showAppFeedback(
           context,

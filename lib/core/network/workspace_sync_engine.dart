@@ -443,8 +443,12 @@ final class WorkspaceSyncEngine {
     String workspace,
     int localRevision, {
     String? walletId,
+    String? entityTable,
+    String? entityId,
   }) async {
     await _initialize();
+    final table = entityTable ?? (walletId != null ? 'expense_wallets' : null);
+    final id = entityId ?? walletId;
     final row = await db
         .customSelect(
           r'''
@@ -455,13 +459,14 @@ final class WorkspaceSyncEngine {
         AND ((? IS NULL AND kind IN
               ('create_workspace', 'rename_workspace', 'set_workspace_currency', 'workspace_state'))
           OR (kind = 'write_entity'
-              AND json_extract(payload, '$.table') = 'expense_wallets'
+              AND json_extract(payload, '$.table') = ?
               AND json_extract(payload, '$.id') = ?))
       ''',
           variables: [
             Variable(workspace),
-            Variable<String>(walletId),
-            Variable<String>(walletId),
+            Variable<String>(id),
+            Variable<String>(table),
+            Variable<String>(id),
           ],
         )
         .getSingle();

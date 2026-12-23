@@ -1265,10 +1265,12 @@ void main() {
 
       await recurringService.toggleRuleActive(rule.id, true);
       await tester.pumpAndSettle();
-      await tester.tap(play);
-      await tester.pumpAndSettle();
-      expect(find.text('Transactions added: 1'), findsOneWidget);
+      // Resuming a paused overdue rule skips missed occurrences rather than backfilling them.
       expect(play, findsNothing);
+      final resumed = await recurringService.getRuleById(rule.id);
+      expect(resumed.isActive, isTrue);
+      expect(resumed.nextRunDate.isAfter(DateTime.now()), isTrue);
+      expect(await expenseRepo.getTransactions(), isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });

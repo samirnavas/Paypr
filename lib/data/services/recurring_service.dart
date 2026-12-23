@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/network/sync_codec.dart';
 import '../../core/network/sync_engine.dart';
 import '../local/audit_service.dart';
 import '../local/database.dart';
@@ -96,11 +97,19 @@ class RecurringService {
     if (_cachedCompany != null && _cachedCompany!.id == _currentCompanyId) {
       return _cachedCompany!;
     }
+    // Check canonical profiles table first so a stale legacy companies row
+    // (for example mode='ledger') cannot block an expense workspace.
+    final prof = await (_db.select(
+      _db.profiles,
+    )..where((t) => t.id.equals(_currentCompanyId))).getSingleOrNull();
     final row = await (_db.select(
       _db.companies,
     )..where((t) => t.id.equals(_currentCompanyId))).getSingleOrNull();
 
-    if (row != null) {
+    if (row != null &&
+        (prof == null ||
+            CompanyMode.fromName(row.mode) ==
+                CompanyMode.fromName(prof.profileType))) {
       _cachedCompany = Company(
         id: row.id,
         name: row.name,
@@ -120,18 +129,13 @@ class RecurringService {
       return _cachedCompany!;
     }
 
-    final prof = await (_db.select(
-      _db.profiles,
-    )..where((t) => t.id.equals(_currentCompanyId))).getSingleOrNull();
     if (prof != null) {
       _cachedCompany = Company(
         id: prof.id,
         name: prof.name,
         legalName: prof.name,
         currencyCode: prof.currencyCode,
-        mode: prof.profileType == 'expense'
-            ? CompanyMode.expenseTracker
-            : CompanyMode.ledger,
+        mode: CompanyMode.fromName(prof.profileType),
         enabledModules: const {AppModule.vouchers, AppModule.recurring},
         createdAt: prof.createdAt,
         updatedAt: prof.updatedAt,
@@ -400,7 +404,7 @@ class RecurringService {
           table: 'exp_recurring_rules',
           recordId: rule.id,
           type: 'UPDATE',
-          fullRowMap: updatedRule.toMap(),
+          fullRowMap: _outboxRow(updatedRule),
         );
       });
     }
@@ -465,6 +469,47 @@ class RecurringService {
     }
   }
 
+  /// Returns the first scheduled occurrence strictly after [after],
+  /// advancing from [scheduled] in steps of [intervalCount] [intervalType].
+  /// Used when resuming a paused automation so missed occurrences during the
+  /// pause are skipped and never backfilled.
+  static DateTime nextScheduledAfter(
+    DateTime scheduled,
+    DateTime after,
+    RecurringIntervalType intervalType, [
+    int intervalCount = 1,
+  ]) {
+    if (scheduled.isAfter(after)) return scheduled;
+    final count = intervalCount < 1 ? 1 : intervalCount;
+    var next = scheduled;
+    if (intervalType == RecurringIntervalType.daily ||
+        intervalType == RecurringIntervalType.weekly) {
+      final stepDays =
+          intervalType == RecurringIntervalType.daily ? count : 7 * count;
+      final scheduledDay = DateTime.utc(next.year, next.month, next.day);
+      final afterDay = DateTime.utc(after.year, after.month, after.day);
+      final diffDays = afterDay.difference(scheduledDay).inDays;
+      if (diffDays > stepDays) {
+        final jumps = (diffDays ~/ stepDays) - 1;
+        final buildDate = next.isUtc ? DateTime.utc : DateTime.new;
+        next = buildDate(
+          next.year,
+          next.month,
+          next.day + jumps * stepDays,
+          next.hour,
+          next.minute,
+          next.second,
+          next.millisecond,
+          next.microsecond,
+        );
+      }
+    }
+    while (!next.isAfter(after)) {
+      next = advanceDate(next, intervalType, count);
+    }
+    return next;
+  }
+
   // ==========================================
   // CRUD OPERATIONS FOR RECURRING RULES
   // ==========================================
@@ -510,8 +555,6 @@ class RecurringService {
       syncStatus: const Value(SyncRecordStatus.pending),
     );
 
-    await _db.into(_db.expenseRecurringRules).insertOnConflictUpdate(companion);
-
     final model = RecurringRuleModel(
       id: ruleId,
       companyId: _currentCompanyId,
@@ -527,22 +570,28 @@ class RecurringService {
       syncStatus: SyncRecordStatus.pending,
     );
 
-    await _auditService.recordLog(
-      companyId: _currentCompanyId,
-      userId: _currentUserId,
-      entityType: 'recurring_rule',
-      entityId: ruleId,
-      action: AuditAction.insert,
-      newState: model.toMap(),
-    );
+    await _db.transaction(() async {
+      await _db
+          .into(_db.expenseRecurringRules)
+          .insertOnConflictUpdate(companion);
 
-    await enqueueMutation(
-      db: _db,
-      table: 'exp_recurring_rules',
-      recordId: ruleId,
-      type: 'INSERT',
-      fullRowMap: model.toMap(),
-    );
+      await _auditService.recordLog(
+        companyId: _currentCompanyId,
+        userId: _currentUserId,
+        entityType: 'recurring_rule',
+        entityId: ruleId,
+        action: AuditAction.insert,
+        newState: model.toMap(),
+      );
+
+      await enqueueMutation(
+        db: _db,
+        table: 'exp_recurring_rules',
+        recordId: ruleId,
+        type: 'INSERT',
+        fullRowMap: _outboxRow(model),
+      );
+    });
 
     _notifyUpdates();
     return model;
@@ -558,6 +607,7 @@ class RecurringService {
     DateTime? nextRunDate,
     DateTime? endDate,
     bool? isActive,
+    DateTime? now,
   }) async {
     final effectiveId = id ?? rule?.id;
     if (effectiveId == null) throw ArgumentError('Rule id is required');
@@ -571,109 +621,140 @@ class RecurringService {
     await _ensureRecurringEnabled();
     AccessControlService.verifyPermission(_currentRole, UserAction.editExpense);
 
-    final existing = await getRuleById(effectiveId);
-    final now = DateTime.now();
+    final updated = await _db.transaction(() async {
+      final existing = await getRuleById(effectiveId);
+      final effectiveNow = now ?? DateTime.now();
 
-    final updated = existing.copyWith(
-      template: effectiveTemplate,
-      intervalType: effectiveInterval,
-      intervalCount: effectiveCount,
-      nextRunDate: effectiveNextRun,
-      endDate: effectiveEndDate,
-      isActive: effectiveActive,
-      updatedAt: now,
-    );
+      var next = existing.copyWith(
+        template: effectiveTemplate,
+        intervalType: effectiveInterval,
+        intervalCount: effectiveCount,
+        nextRunDate: effectiveNextRun,
+        endDate: effectiveEndDate,
+        isActive: effectiveActive,
+        updatedAt: effectiveNow,
+      );
 
-    _validateTemplate(updated.template);
-    if (updated.intervalCount < 1) {
-      throw ArgumentError('Interval count must be positive.');
-    }
+      _validateTemplate(next.template);
+      if (next.intervalCount < 1) {
+        throw ArgumentError('Interval count must be positive.');
+      }
 
-    await (_db.update(_db.expenseRecurringRules)..where(
-          (t) =>
-              t.id.equals(effectiveId) & t.profileId.equals(_currentCompanyId),
-        ))
-        .write(
-          ExpenseRecurringRulesCompanion(
-            templateJson: Value(updated.template.toJson()),
-            intervalType: Value(updated.intervalType.name),
-            intervalCount: Value(updated.intervalCount),
-            nextRunDate: Value(updated.nextRunDate),
-            endDate: Value(updated.endDate),
-            isActive: Value(updated.isActive),
-            updatedAt: Value(now),
-            syncStatus: const Value(SyncRecordStatus.pending),
-          ),
+      // When resuming a paused automation without explicitly setting a new
+      // next run date, skip any occurrences that elapsed while paused.
+      final explicitNextRunChange =
+          (nextRunDate != null && nextRunDate != existing.nextRunDate) ||
+          (rule != null && rule.nextRunDate != existing.nextRunDate);
+      if (!existing.isActive && next.isActive && !explicitNextRunChange) {
+        final resumedNextRun = nextScheduledAfter(
+          next.nextRunDate,
+          effectiveNow,
+          next.intervalType,
+          next.intervalCount,
         );
+        final pastEndDate =
+            next.endDate != null && resumedNextRun.isAfter(next.endDate!);
+        next = next.copyWith(
+          nextRunDate: resumedNextRun,
+          isActive: !pastEndDate,
+        );
+      }
 
-    await _auditService.recordLog(
-      companyId: _currentCompanyId,
-      userId: _currentUserId,
-      entityType: 'recurring_rule',
-      entityId: effectiveId,
-      action: AuditAction.update,
-      oldState: existing.toMap(),
-      newState: updated.toMap(),
-    );
+      await (_db.update(_db.expenseRecurringRules)..where(
+            (t) =>
+                t.id.equals(effectiveId) &
+                t.profileId.equals(_currentCompanyId),
+          ))
+          .write(
+            ExpenseRecurringRulesCompanion(
+              templateJson: Value(next.template.toJson()),
+              intervalType: Value(next.intervalType.name),
+              intervalCount: Value(next.intervalCount),
+              nextRunDate: Value(next.nextRunDate),
+              endDate: Value(next.endDate),
+              isActive: Value(next.isActive),
+              updatedAt: Value(effectiveNow),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
 
-    await enqueueMutation(
-      db: _db,
-      table: 'exp_recurring_rules',
-      recordId: effectiveId,
-      type: 'UPDATE',
-      fullRowMap: updated.toMap(),
-    );
+      await _auditService.recordLog(
+        companyId: _currentCompanyId,
+        userId: _currentUserId,
+        entityType: 'recurring_rule',
+        entityId: effectiveId,
+        action: AuditAction.update,
+        oldState: existing.toMap(),
+        newState: next.toMap(),
+      );
+
+      await enqueueMutation(
+        db: _db,
+        table: 'exp_recurring_rules',
+        recordId: effectiveId,
+        type: 'UPDATE',
+        fullRowMap: _outboxRow(next),
+      );
+
+      return next;
+    });
 
     _notifyUpdates();
     return updated;
   }
 
-  Future<void> toggleRuleActive(String id, bool isActive) async {
-    await updateRule(id: id, isActive: isActive);
+  Future<void> toggleRuleActive(
+    String id,
+    bool isActive, {
+    DateTime? now,
+  }) async {
+    await updateRule(id: id, isActive: isActive, now: now);
   }
 
   Future<bool> deleteRule(String id) async {
     await _ensureRecurringEnabled();
     AccessControlService.verifyPermission(_currentRole, UserAction.editExpense);
 
-    final existing = await getRuleById(id);
-    final now = DateTime.now();
+    await _db.transaction(() async {
+      final existing = await getRuleById(id);
+      final now = DateTime.now();
 
-    final updated = existing.copyWith(
-      isDeleted: true,
-      isActive: false,
-      updatedAt: now,
-    );
+      final updated = existing.copyWith(
+        isDeleted: true,
+        isActive: false,
+        updatedAt: now,
+      );
 
-    await (_db.update(_db.expenseRecurringRules)..where(
-          (t) => t.id.equals(id) & t.profileId.equals(_currentCompanyId),
-        ))
-        .write(
-          ExpenseRecurringRulesCompanion(
-            isDeleted: const Value(true),
-            isActive: const Value(false),
-            updatedAt: Value(now),
-            syncStatus: const Value(SyncRecordStatus.pending),
-          ),
-        );
+      await (_db.update(_db.expenseRecurringRules)..where(
+            (t) => t.id.equals(id) & t.profileId.equals(_currentCompanyId),
+          ))
+          .write(
+            ExpenseRecurringRulesCompanion(
+              isDeleted: const Value(true),
+              isActive: const Value(false),
+              updatedAt: Value(now),
+              syncStatus: const Value(SyncRecordStatus.pending),
+            ),
+          );
 
-    await _auditService.recordLog(
-      companyId: _currentCompanyId,
-      userId: _currentUserId,
-      entityType: 'recurring_rule',
-      entityId: id,
-      action: AuditAction.delete,
-      oldState: existing.toMap(),
-      newState: updated.toMap(),
-    );
+      await _auditService.recordLog(
+        companyId: _currentCompanyId,
+        userId: _currentUserId,
+        entityType: 'recurring_rule',
+        entityId: id,
+        action: AuditAction.delete,
+        oldState: existing.toMap(),
+        newState: updated.toMap(),
+      );
 
-    await enqueueMutation(
-      db: _db,
-      table: 'exp_recurring_rules',
-      recordId: id,
-      type: 'UPDATE',
-      fullRowMap: updated.toMap(),
-    );
+      await enqueueMutation(
+        db: _db,
+        table: 'exp_recurring_rules',
+        recordId: id,
+        type: 'UPDATE',
+        fullRowMap: _outboxRow(updated),
+      );
+    });
 
     _notifyUpdates();
     return true;
@@ -755,6 +836,22 @@ class RecurringService {
       default:
         throw ArgumentError('Unsupported recurring transaction type.');
     }
+  }
+
+  Map<String, dynamic> _outboxRow(RecurringRuleModel model) {
+    return {
+      'id': model.id,
+      'profile_id': model.companyId,
+      'template_json': model.template.toJson(),
+      'interval_type': model.intervalType.name,
+      'interval_count': model.intervalCount,
+      'next_run_date': encodeTime(model.nextRunDate),
+      'end_date': model.endDate != null ? encodeTime(model.endDate!) : null,
+      'is_active': model.isActive,
+      'created_at': encodeTime(model.createdAt),
+      'updated_at': encodeTime(model.updatedAt),
+      'is_deleted': model.isDeleted,
+    };
   }
 
   RecurringRuleModel _ruleFromRow(ExpenseRecurringRuleTableData r) {

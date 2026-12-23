@@ -200,8 +200,32 @@ class DriftExpenseRepository {
         DateTime.now().difference(_companyCacheTime!).inSeconds < 10) {
       return _cachedCompany!;
     }
-    final row = await (_db.select(_db.companies)
+    // Check canonical profiles table first so a stale legacy companies row
+    // (for example mode='ledger' or unreadable legacy metadata) cannot break
+    // an expense workspace after the 10s cache expires.
+    final prof = await (_db.select(_db.profiles)
           ..where((t) => t.id.equals(_currentCompanyId)))
+        .getSingleOrNull();
+    if (prof != null) {
+      final comp = Company(
+        id: prof.id,
+        name: prof.name,
+        legalName: prof.name,
+        currencyCode: prof.currencyCode,
+        mode: CompanyMode.fromName(prof.profileType),
+        isActive: prof.isActive,
+        createdAt: prof.createdAt,
+        updatedAt: prof.updatedAt,
+      );
+      _cachedCompany = comp;
+      _companyCacheTime = DateTime.now();
+      return comp;
+    }
+
+    final row = await (_db.select(_db.companies)
+          ..where((t) =>
+              t.id.equals(_currentCompanyId) |
+              t.profileId.equals(_currentCompanyId)))
         .getSingleOrNull();
     if (row != null) {
       _cachedCompany = Company(
@@ -232,28 +256,6 @@ class DriftExpenseRepository {
       );
       _companyCacheTime = DateTime.now();
       return _cachedCompany!;
-    }
-
-    // Check profiles table for canonical profile
-    final prof = await (_db.select(_db.profiles)
-          ..where((t) => t.id.equals(_currentCompanyId)))
-        .getSingleOrNull();
-    if (prof != null) {
-      final comp = Company(
-        id: prof.id,
-        name: prof.name,
-        legalName: prof.name,
-        currencyCode: prof.currencyCode,
-        mode: prof.profileType == 'expense'
-            ? CompanyMode.expenseTracker
-            : CompanyMode.ledger,
-        isActive: prof.isActive,
-        createdAt: prof.createdAt,
-        updatedAt: prof.updatedAt,
-      );
-      _cachedCompany = comp;
-      _companyCacheTime = DateTime.now();
-      return comp;
     }
 
     throw Exception('Active profile/company not found: $_currentCompanyId');

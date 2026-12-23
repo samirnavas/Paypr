@@ -163,6 +163,46 @@ void main() {
         throwsA(isA<ExpenseModeRequiredException>()),
       );
     });
+
+    test('canonical expense profile takes precedence over stale legacy ledger company row', () async {
+      const workspaceId = 'exp_canonical_override';
+      await db.into(db.profiles).insertOnConflictUpdate(
+            ProfilesCompanion.insert(
+              id: workspaceId,
+              name: 'Personal',
+              profileType: const Value('expense'),
+              currencyCode: const Value('INR'),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+      await db.into(db.companies).insertOnConflictUpdate(
+            CompaniesCompanion.insert(
+              id: workspaceId,
+              profileId: const Value(workspaceId),
+              name: 'Personal',
+              legalName: 'Personal',
+              currencyCode: const Value('INR'),
+              mode: const Value('ledger'),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+
+      final repo = DriftExpenseRepository(
+        db: db,
+        auditService: auditService,
+        currentCompanyId: workspaceId,
+        currentUserId: 'usr_test_admin',
+        currentRole: Role.admin,
+      );
+      addTearDown(repo.dispose);
+
+      final wallets = await repo.getWallets();
+      expect(wallets, isEmpty);
+      final summary = await repo.getMonthSummary(now);
+      expect(summary.totalExpenseInCents, 0);
+    });
   });
 
   group('Prompt 9 - RBAC Permissions & Denial', () {

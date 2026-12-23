@@ -1030,7 +1030,6 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     final email = repository.currentUserEmail;
     final hasEmail = email?.isNotEmpty ?? false;
     final verified = repository.isCurrentEmailVerified;
-    final pending = repository.pendingEmail;
     final status = switch (verified) {
       true => 'Verified',
       false => 'Verification pending',
@@ -1038,29 +1037,12 @@ class _ExpenseAccountsScreenState extends ConsumerState<ExpenseAccountsScreen> {
     };
     return Column(
       children: [
-        AdaptiveListRow(
-          leading: Icon(Icons.email_outlined, color: color),
-          title: hasEmail ? email! : 'Add email address',
-          subtitle: pending?.isNotEmpty == true
-              ? 'Continue email verification'
-              : hasEmail
-              ? status
-              : 'Add email and password sign-in',
-          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          onTap: () async {
-            final verified = await Navigator.of(context).push<bool>(
-              createAdaptivePageRoute(
-                builder: (_) => AuthAddressScreen(
-                  purpose: AuthAddressPurpose.emailChange,
-                  initialAddress: pending ?? '',
-                ),
-              ),
-            );
-            if (verified == true && context.mounted) {
-              showAppFeedback(context, 'Email address verified.');
-            }
-          },
-        ),
+        if (hasEmail)
+          AdaptiveListRow(
+            leading: Icon(Icons.email_outlined, color: color),
+            title: email!,
+            subtitle: status,
+          ),
         if (hasEmail && verified == true)
           AdaptiveListRow(
             leading: Icon(Icons.lock_outline_rounded, color: color),

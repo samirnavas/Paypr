@@ -36,6 +36,195 @@ const recordId = '30000000-0000-4000-8000-000000000001';
 const uuid = Uuid();
 
 void main() {
+  test('budgets and recurring rules sync to Supabase and replicate across devices', () async {
+    final server = _Server();
+    final first = AppDatabase(NativeDatabase.memory(), actor);
+    final second = AppDatabase(NativeDatabase.memory(), actor);
+    SyncEngine syncFor(AppDatabase db) {
+      addTearDown(db.close);
+      final sync = SyncEngine(
+        db: db,
+        activeUserId: actor,
+        gateway: FakeGateway(),
+        workspaceSync: WorkspaceSyncEngine(
+          db: db,
+          gateway: _Gateway(server),
+          replica: DriftWorkspaceReplica(db),
+        ),
+      );
+      addTearDown(sync.dispose);
+      return sync;
+    }
+
+    final firstSync = syncFor(first);
+    final secondSync = syncFor(second);
+    server.submit(workspace, uuid.v4(), 'create_workspace', {
+      'workspace_type': 'expense',
+      'name': 'Expense',
+      'currency_code': 'INR',
+    });
+    expect((await firstSync.syncAll(companyId: workspace)).success, isTrue);
+
+    final walletId = uuid.v4();
+    final categoryId = uuid.v4();
+    final budgetId = uuid.v4();
+    final ruleId = uuid.v4();
+    final startLocal = DateTime(2026, 12, 1, 0, 30);
+    final endLocal = DateTime(2026, 12, 31, 23, 0);
+    final nextRun = DateTime.utc(2026, 12, 27, 9, 0);
+
+    await first.into(first.expenseWallets).insert(
+          ExpenseWalletsCompanion.insert(
+            id: walletId,
+            profileId: workspace,
+            name: 'Cash',
+          ),
+        );
+    await enqueueMutation(
+      db: first,
+      table: 'exp_wallets',
+      recordId: walletId,
+      type: 'INSERT',
+      fullRowMap: {
+        'id': walletId,
+        'profile_id': workspace,
+        'name': 'Cash',
+        'wallet_type': 'cash',
+        'starting_balance_in_cents': 0,
+      },
+    );
+
+    await first.into(first.expenseCategories).insert(
+          ExpenseCategoriesCompanion.insert(
+            id: categoryId,
+            profileId: workspace,
+            name: 'Utilities',
+            categoryType: const Value('expense'),
+          ),
+        );
+    await enqueueMutation(
+      db: first,
+      table: 'exp_categories',
+      recordId: categoryId,
+      type: 'INSERT',
+      fullRowMap: {
+        'id': categoryId,
+        'profile_id': workspace,
+        'name': 'Utilities',
+        'category_type': 'expense',
+      },
+    );
+
+    await first.into(first.expenseBudgets).insert(
+          ExpenseBudgetsCompanion.insert(
+            id: budgetId,
+            profileId: workspace,
+            categoryId: Value(categoryId),
+            periodType: const Value('monthly'),
+            amountInCents: 250000,
+            startDate: startLocal,
+            endDate: Value(endLocal),
+            alertThresholdPercent: const Value(75),
+            rolloverEnabled: const Value(true),
+          ),
+        );
+    await enqueueMutation(
+      db: first,
+      table: 'exp_budgets',
+      recordId: budgetId,
+      type: 'INSERT',
+      fullRowMap: {
+        'id': budgetId,
+        'profile_id': workspace,
+        'category_id': categoryId,
+        'period_type': 'monthly',
+        'amount_in_cents': 250000,
+        'start_date': startLocal.toUtc().toIso8601String(),
+        'end_date': endLocal.toUtc().toIso8601String(),
+        'alert_threshold_percent': 75,
+        'rollover_enabled': true,
+        'is_active': true,
+        'is_deleted': false,
+      },
+    );
+
+    await first.into(first.expenseRecurringRules).insert(
+          ExpenseRecurringRulesCompanion.insert(
+            id: ruleId,
+            profileId: workspace,
+            templateJson: jsonEncode({
+              'type': 'expense',
+              'amountInCents': 50000,
+              'walletAccountId': walletId,
+              'categoryAccountId': categoryId,
+              'narration': 'Internet bill',
+            }),
+            intervalType: 'daily',
+            intervalCount: const Value(1),
+            nextRunDate: nextRun,
+            endDate: Value(endLocal),
+            isActive: const Value(false),
+          ),
+        );
+    await enqueueMutation(
+      db: first,
+      table: 'exp_recurring_rules',
+      recordId: ruleId,
+      type: 'INSERT',
+      fullRowMap: {
+        'id': ruleId,
+        'profile_id': workspace,
+        'template_json': jsonEncode({
+          'type': 'expense',
+          'amountInCents': 50000,
+          'walletAccountId': walletId,
+          'categoryAccountId': categoryId,
+          'narration': 'Internet bill',
+        }),
+        'interval_type': 'daily',
+        'interval_count': 1,
+        'next_run_date': nextRun.toIso8601String(),
+        'end_date': endLocal.toUtc().toIso8601String(),
+        'is_active': false,
+        'is_deleted': false,
+      },
+    );
+
+    final pushResult = await firstSync.syncAll(companyId: workspace);
+    expect(pushResult.success, isTrue);
+    expect(await first.select(first.syncOutbox).get(), isEmpty);
+
+    // Server received both budget and recurring rule with normalized fields.
+    final serverBudget = server.transactions[(workspace, budgetId)]!;
+    expect(serverBudget['amount_minor'], 250000);
+    expect(serverBudget['start_on'], '2026-12-01');
+    expect(serverBudget['end_on'], '2026-12-31');
+    expect(serverBudget['alert_threshold_percent'], 75);
+    expect(serverBudget['rollover_enabled'], isTrue);
+
+    final serverRule = server.transactions[(workspace, ruleId)]!;
+    expect(serverRule['transaction_type'], 'expense');
+    expect(serverRule['amount_minor'], 50000);
+    expect(serverRule['interval_unit'], 'day');
+    expect(serverRule['is_active'], isFalse);
+    expect(serverRule['next_run_at'], nextRun.toIso8601String());
+
+    // Second device pulls both budget and paused recurring rule cleanly.
+    expect((await secondSync.syncAll(companyId: workspace)).success, isTrue);
+    final pulledBudget = await second.select(second.expenseBudgets).getSingle();
+    expect(pulledBudget.id, budgetId);
+    expect(pulledBudget.amountInCents, 250000);
+    expect(pulledBudget.alertThresholdPercent, 75);
+    expect(pulledBudget.rolloverEnabled, isTrue);
+
+    final pulledRule =
+        await second.select(second.expenseRecurringRules).getSingle();
+    expect(pulledRule.id, ruleId);
+    expect(pulledRule.isActive, isFalse);
+    expect(pulledRule.nextRunDate.toUtc(), nextRun);
+    expect(pulledRule.intervalType, 'daily');
+  });
+
   test('sync retires expense bootstrap entries and shares the default wallet', () async {
     final server = _Server();
     final first = AppDatabase(NativeDatabase.memory(), actor);

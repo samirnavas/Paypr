@@ -792,9 +792,19 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                     value: rule.isActive,
                     onChanged: (value) async {
                       HapticFeedback.lightImpact();
-                      await ref
-                          .read(recurringServiceProvider)
-                          .toggleRuleActive(rule.id, value);
+                      try {
+                        await ref
+                            .read(recurringServiceProvider)
+                            .toggleRuleActive(rule.id, value);
+                      } catch (e) {
+                        if (context.mounted) {
+                          showAppFeedback(
+                            context,
+                            'Could not update automation: $e',
+                            isError: true,
+                          );
+                        }
+                      }
                     },
                   ),
                 ),
